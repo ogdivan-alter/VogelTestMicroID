@@ -1,0 +1,22 @@
+@namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmSystem
+
+<InfoViewFrame Title="Catálogo de Sistemas Soportados">
+    <div class="vogel-master-card">
+        <div class="vogel-master-field">
+            <span class="vogel-master-field__label">Total registrados:</span>
+            <strong class="vogel-master-field__value">@AdmSystemState.TotalCount</strong>
+        </div>
+        <div class="vogel-master-field">
+            <span class="vogel-master-field__label">Activos:</span>
+            <span class="vogel-badge vogel-badge--info">@AdmSystemState.ActiveCount</span>
+        </div>
+        <div class="vogel-master-field">
+            <span class="vogel-master-field__label">Inactivos:</span>
+            <span class="vogel-badge vogel-badge--muted">@AdmSystemState.InactiveCount</span>
+        </div>
+        <div class="vogel-master-field">
+            <span class="vogel-master-field__label">Mostrados:</span>
+            <strong class="vogel-master-field__value">@AdmSystemState.TotalFilteredCount</strong>
+        </div>
+    </div>
+</InfoViewFrame>

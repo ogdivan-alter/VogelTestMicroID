@@ -66,14 +66,14 @@ public partial class SecondaryMenu : ComponentBase
             {
                 source = Privileges.Where(p => p.IdParent == IdParent).ToList();
             }
-            else if (SessionState.CurrentUser?.Privileges != null)
+            else if (SessionState?.CurrentUser?.Privileges != null)
             {
                 source = SessionState.CurrentUser.Privileges
                     .Where(p => p.IdParent == IdParent)
                     .ToList();
 
                 // Si no hay hijos en sesión y estamos en modo Mock, consultar MockDataService como fallback
-                if (!source.Any())
+                if (!source.Any() && Configuration != null && MockDataService != null)
                 {
                     var authProvider = Configuration.GetValue<string>("AuthProvider", "Api") ?? "Api";
                     if (string.Equals(authProvider, "Mock", StringComparison.OrdinalIgnoreCase))
@@ -82,13 +82,20 @@ public partial class SecondaryMenu : ComponentBase
                     }
                 }
             }
-            else
+            else if (Configuration != null && MockDataService != null)
             {
                 var authProvider = Configuration.GetValue<string>("AuthProvider", "Api") ?? "Api";
                 if (string.Equals(authProvider, "Mock", StringComparison.OrdinalIgnoreCase))
                 {
                     source = await MockDataService.GetSubPrivilegesAsync(IdParent);
                 }
+            }
+
+            if (SessionState?.IsMicroIdSystemAdmin != true)
+            {
+                source = source
+                    .Where(p => !SessionState.IsSystemAdminModuleAction(p.Action))
+                    .ToList();
             }
 
             // Agrupar por 'Group' (o "General" si viene vacío/nulo) y ordenar cada grupo por 'Order'
