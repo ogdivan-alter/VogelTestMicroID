@@ -99,6 +99,19 @@ builder.Services.AddScoped<IPrivilegeAdminProviderService>(sp =>
         : sp.GetRequiredService<MicroIdPrivilegeAdminService>();
 });
 
+// Proveedores de administración de sistemas soportados desacoplados para el BFF (Api [MicroID] por defecto, Mock explícito)
+builder.Services.AddScoped<MicroIdSystemAdminService>();
+builder.Services.AddSingleton<MockSystemAdminService>();
+builder.Services.AddScoped<ISystemAdminProviderService>(sp =>
+{
+    var configuration = sp.GetRequiredService<IConfiguration>();
+    var authProvider = configuration.GetValue<string>("AuthProvider", "Api") ?? "Api";
+
+    return string.Equals(authProvider, "Mock", StringComparison.OrdinalIgnoreCase)
+        ? sp.GetRequiredService<MockSystemAdminService>()
+        : sp.GetRequiredService<MicroIdSystemAdminService>();
+});
+
 // Cliente HTTP del BFF hacia el Backend de negocio y autenticación externo
 var apiBackendBaseUrl = builder.Configuration["ApiBackend:BaseUrl"];
 builder.Services.AddHttpClient<IBackendApiService, BackendApiService>(client =>
