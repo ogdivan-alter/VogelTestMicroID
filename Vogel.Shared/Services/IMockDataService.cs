@@ -4,8 +4,8 @@ using Vogel.Shared.Models;
 namespace Vogel.Shared.Services;
 
 /// <summary>
-/// Contrato del servicio de datos simulados (Mock) para usuarios, privilegios y bloques de trabajo.
-/// Requerido para la Fase 2 y Sprint 1 según el Requerimiento Maestro.
+/// Contrato del servicio de datos simulados (Mock) para usuarios, privilegios, sistemas, roles y bloques de trabajo.
+/// Requerido para el modo AuthProvider = "Mock".
 /// </summary>
 public interface IMockDataService
 {
@@ -50,4 +50,35 @@ public interface IMockDataService
     /// Obtiene datos de detalle simulados para la tabla paginada de ListViewFrame.
     /// </summary>
     Task<(List<Dictionary<string, object>> Items, int TotalCount)> GetDetailDataPagedAsync(string blockWorkCodename, int pageNumber, int pageSize);
+
+    /// <summary>
+    /// Obtiene una copia de los sistemas soportados semilla para el modo Mock.
+    /// </summary>
+    Task<List<SystemAdminItemDto>> GetSupportedSystemsAsync();
+
+    /// <summary>
+    /// Obtiene una copia de los roles semilla para el modo Mock.
+    /// </summary>
+    Task<List<RoleAdminItemDto>> GetRolesAsync();
+
+    /// <summary>
+    /// Obtiene una copia del catálogo administrativo de usuarios semilla para el modo Mock.
+    /// </summary>
+    Task<List<UserAdminItemDto>> GetAdminUsersAsync();
+
+    /// <summary>
+    /// Obtiene una copia de las vinculaciones usuario-sistema semilla (user_system) en modo Mock.
+    /// </summary>
+    Task<List<(int IdUser, int IdSystem)>> GetUserSystemLinksAsync();
+
+    /// <summary>
+    /// Obtiene una copia de las asignaciones usuario-rol semilla (user_role) en modo Mock.
+    /// </summary>
+    Task<List<(int IdUser, int IdRole)>> GetUserRoleLinksAsync();
+
+    /// <summary>
+    /// Evalúa sobre el modelo semilla Mock si el usuario indicado está activo, vinculado al sistema
+    /// MICROID (IdSystem = 1, activo) y posee al menos un rol activo con IsAdmin = true en MICROID.
+    /// </summary>
+    Task<bool> HasActiveMicroIdAdminRoleAsync(string username);
 }

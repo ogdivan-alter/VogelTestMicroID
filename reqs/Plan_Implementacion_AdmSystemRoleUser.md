@@ -1,0 +1,114 @@
+# Plan de Implementación: Módulos CRUD `system`, `role` y `user`
+
+**Fecha:** 2026-11-27  
+**Rama:** `adm-system-role-user`  
+**Documento de Requerimiento:** [Requerimiento_AdmSystemRoleUser.md](./Requerimiento_AdmSystemRoleUser.md)  
+**Estado:** Aprobado — En implementación
+
+---
+
+## 1. Tablero de Seguimiento General
+
+| Fase | Descripción | Estado | Responsable |
+|---|---|---|---|
+| **Fase 1** | Contratos compartidos (`Vogel.Shared`), `User.IsMicroIdSystemAdmin` y datos `Mock` RBAC | `[x]` Completada | Dev Full-Stack |
+| **Fase 2** | Autorización Admin MicroID y filtrado de menú/privilegios en BFF (`Vogel.Server`) | `[ ]` Pendiente | Dev Backend |
+| **Fase 3** | Backend BFF Módulo `system` (`SystemsController`, `Api` + `Mock`) | `[ ]` Pendiente | Dev Backend |
+| **Fase 4** | Backend BFF Módulo `role` (`RolesController`, `Api` + `Mock`) | `[ ]` Pendiente | Dev Backend |
+| **Fase 5** | Backend BFF Módulo `user` (`UsersController`, `Api` + `Mock` + auto-vinculación `/sysusr/create`) | `[ ]` Pendiente | Dev Backend |
+| **Fase 6** | Frontend Blazor `AdmSystem` + ocultamiento estricto en menú/navegación (`Vogel.Client`) | `[ ]` Pendiente | Dev Frontend |
+| **Fase 7** | Frontend Blazor `AdmRole` y `AdmUser` (`Vogel.Client`) | `[ ]` Pendiente | Dev Frontend |
+| **Fase 8** | Pruebas unitarias completas (`Vogel.Tests`) y compilación limpia | `[ ]` Pendiente | Dev Full-Stack |
+| **Fase 9** | Auditoría de Seguridad de la Información (`vogel-infosec-guardian`) | `[ ]` Pendiente | `vogel-infosec-guardian` |
+| **Fase 10** | Verificación QA End-to-End en modos `Mock` y `Api` (`vogel-qa-verifier`) | `[ ]` Pendiente | `vogel-qa-verifier` |
+| **Fase 11** | Archivo documental en `VogelTestMicroID-Docs`, limpieza de `reqs/` y Pull Request a `main` | `[ ]` Pendiente | `vogel-req-analyst` |
+
+---
+
+## 2. Desglose de Fases y Tareas Verificables
+
+### Fase 1 — Contratos Compartidos (`Vogel.Shared`) y Datos `Mock`
+- `[x]` **T1.1** Crear `Vogel.Shared/DTOs/SystemAdminDtos.cs` (`SystemAdminItemDto`, `SystemAdminListResponseDto`, `CreateSystemRequestDto`, `CreateSystemResponseDto`, `UpdateSystemRequestDto`, `UpdateSystemResponseDto`, `DeactivateSystemRequestDto`, `DeactivateSystemResponseDto`, `ReactivateSystemResponseDto`).
+- `[x]` **T1.2** Crear `Vogel.Shared/DTOs/RoleAdminDtos.cs` (`RoleAdminItemDto`, `RoleAdminListResponseDto`, `CreateRoleRequestDto`, `CreateRoleResponseDto`, `UpdateRoleRequestDto`, `UpdateRoleResponseDto`, `DeactivateRoleRequestDto`, `DeactivateRoleResponseDto`, `ReactivateRoleResponseDto`).
+- `[x]` **T1.3** Crear `Vogel.Shared/DTOs/UserAdminDtos.cs` (`UserAdminItemDto`, `UserAdminListResponseDto`, `CreateUserRequestDto`, `CreateUserResponseDto`, `UpdateUserRequestDto`, `UpdateUserResponseDto`, `DeactivateUserRequestDto`, `DeactivateUserResponseDto`, `ReactivateUserResponseDto`).
+- `[x]` **T1.4** Agregar `public bool IsMicroIdSystemAdmin { get; set; }` en `Vogel.Shared/Models/User.cs` (por defecto `false`, calculado únicamente en servidor).
+- `[x]` **T1.5** Extender `Vogel.Shared/Services/MockDataService.cs` (sin romper pruebas existentes) con:
+  - Privilegios `/admsec/system`, `/admsec/role`, `/admsec/user` bajo el árbol de Administración/Seguridad.
+  - Permisos RBAC en `admin`, `jdoe`, `readonly_user`, `read_delete_user`, `create_only_user`.
+  - Usuario de prueba `non_admin_sys_user` con privilegio `/admsec/system` (`Read/Create/Modify/Delete = true`) pero **sin rol `is_admin = true` en `MICROID`**.
+
+### Fase 2 — Autorización Admin MicroID y Filtrado en BFF (`Vogel.Server`)
+- `[ ]` **T2.1** Extender `Vogel.Server/Configuration/MicroIdOptions.cs` y `appsettings.json` con `List<string> SystemAdminUsers { get; set; } = [];` (vacía por defecto, *fail-closed*).
+- `[ ]` **T2.2** Crear interfaz `Vogel.Server/Services/ISystemAdminAuthorizationService.cs` con `IsMicroIdSystemAdminAsync(string token, string? username, CancellationToken ct)` y `AuthorizeMicroIdSystemAdminAsync(string token, CancellationToken ct)`.
+- `[ ]` **T2.3** Implementar `MicroIdSystemAdminAuthorizationService` (valida `SystemId == "MICROID"`, `SystemNumericId == 1` y `username` autenticado en `SystemAdminUsers`, *fail-closed*) y `MockSystemAdminAuthorizationService` (valida rol activo con `is_admin = true` en `MICROID` / `id_system = 1`).
+- `[ ]` **T2.4** Actualizar `MicroIdAuthService` y `MockAuthProviderService` para asignar `User.IsMicroIdSystemAdmin` en login y **excluir** el privilegio `/admsec/system` en `LoginAsync` y `GetPrivilegesAsync` cuando el usuario no es administrador del sistema `MICROID`.
+- `[ ]` **T2.5** Actualizar `Vogel.Server/Middleware/SecurityHeadersMiddleware.cs` para incluir `/api/systems`, `/api/roles`, `/api/users` (y `/api/v1/*`) con `Cache-Control: no-store, no-cache` y `Pragma: no-cache`.
+
+### Fase 3 — Backend BFF Módulo `system` (`Vogel.Server`)
+- `[ ]` **T3.1** Crear `Vogel.Server/Services/ISystemAdminProviderService.cs` con resultados tipados y los 6 métodos CRUD (`ListSystemsAsync`, `GetSystemAsync`, `CreateSystemAsync`, `UpdateSystemAsync`, `DeactivateSystemAsync`, `ReactivateSystemAsync`).
+- `[ ]` **T3.2** Crear `Vogel.Server/Models/MicroId/MicroIdSystemModels.cs` y `Vogel.Server/Services/MicroId/MicroIdSystemAdminService.cs` consumiendo `/supsys/list`, `/supsys/get`, `/supsys/create`, `/supsys/update`, `/supsys/delete`, `/supsys/reactivate` vía `IMicroIdApiClient`, bloqueando la inactivación del sistema base `MICROID` (`id == 1`).
+- `[ ]` **T3.3** Crear `Vogel.Server/Services/MockSystemAdminService.cs` thread-safe (`SemaphoreSlim`) replicando validaciones de `alias`, `auth_options`, unicidad y protección de `MICROID`.
+- `[ ]` **T3.4** Crear `Vogel.Server/Controllers/SystemsController.cs` (`api/systems`, `api/v1/systems`) validando en cada acción: token (`401`) → `ISystemAdminAuthorizationService` (`403`) → `IPrivilegeAuthorizationService.AuthorizeByActionAsync(token, "/admsec/system", ...)` (`403`) → validación payload (`400`/`422`) → proveedor.
+- `[ ]` **T3.5** Registrar `ISystemAdminAuthorizationService` e `ISystemAdminProviderService` en `Vogel.Server/Program.cs` según `AuthProvider`.
+
+### Fase 4 — Backend BFF Módulo `role` (`Vogel.Server`)
+- `[ ]` **T4.1** Crear `Vogel.Server/Services/IRoleAdminProviderService.cs` con resultados tipados y los 6 métodos CRUD.
+- `[ ]` **T4.2** Crear `Vogel.Server/Models/MicroId/MicroIdRoleModels.cs` y `Vogel.Server/Services/MicroId/MicroIdRoleAdminService.cs` consumiendo `/role/*`, con *ownership check* anti-BOLA/IDOR contra `MicroIdOptions.SystemNumericId` en `Get`, `Update`, `Delete` y `Reactivate`.
+- `[ ]` **T4.3** Crear `Vogel.Server/Services/MockRoleAdminService.cs` thread-safe (`SemaphoreSlim`) replicando unicidad de `codename`, `is_admin`, inactivación y reactivación.
+- `[ ]` **T4.4** Crear `Vogel.Server/Controllers/RolesController.cs` (`api/roles`, `api/v1/roles`) con `AuthorizeByActionAsync(token, "/admsec/role", ...)` y registrar en `Program.cs`.
+
+### Fase 5 — Backend BFF Módulo `user` (`Vogel.Server`)
+- `[ ]` **T5.1** Crear `Vogel.Server/Services/IUserAdminProviderService.cs` con resultados tipados y los 6 métodos CRUD.
+- `[ ]` **T5.2** Extender `Vogel.Server/Models/MicroId/MicroIdUserModels.cs` (y `MicroIdUserSystemModels.cs` para `/sysusr/create` y `/sysusr/get`) y crear `Vogel.Server/Services/MicroId/MicroIdUserAdminService.cs` con:
+  - Auto-vinculación `POST /sysusr/create` tras `POST /user/create` usando `SystemNumericId`.
+  - *Ownership check* anti-BOLA/IDOR vía `POST /sysusr/get` en `Get`, `Update` y `Delete`.
+  - Bloqueo de auto-inactivación (`422`) comparando con el `username` del JWT.
+  - Re-vinculación tras `POST /user/reactivate` si es necesario.
+  - Cero logging de contraseñas.
+- `[ ]` **T5.3** Crear `Vogel.Server/Services/MockUserAdminService.cs` thread-safe (`SemaphoreSlim`) replicando reglas de negocio (`username` único, `sysauth`, `mfa`, `email`, bloqueo de auto-inactivación).
+- `[ ]` **T5.4** Crear `Vogel.Server/Controllers/UsersController.cs` (`api/users`, `api/v1/users`) con `AuthorizeByActionAsync(token, "/admsec/user", ...)` y registrar en `Program.cs`.
+
+### Fase 6 — Frontend Blazor `AdmSystem` y Restricción de Menú (`Vogel.Client`)
+- `[ ]` **T6.1** Exponer `SessionState.IsMicroIdSystemAdmin` y actualizar `MainMenu.razor.cs` y `SecondaryMenu.razor.cs` para omitir defensivamente cualquier privilegio cuya acción sea `/admsec/system` cuando `!SessionState.IsMicroIdSystemAdmin` (nunca presente en DOM).
+- `[ ]` **T6.2** Crear `IAdmSystemStateService` / `AdmSystemStateService` y registrarlo en `Vogel.Client/Program.cs`.
+- `[ ]` **T6.3** Crear los componentes Code-Behind en `Vogel.Client/Pages/TreeWork/AdmTools/AdmSecurity/AdmSystem/`:
+  - `AdmSystem.razor` / `.razor.cs` (`/admsec/system`)
+  - `AdmSystemInfo.razor` / `.razor.cs`
+  - `AdmSystemCapture.razor` / `.razor.cs` / `.razor.css`
+  - `AdmSystemFilter.razor` / `.razor.cs` / `.razor.css`
+  - `AdmSystemList.razor` / `.razor.cs` / `.razor.css`
+  - `AdmSystemForm.razor` / `.razor.cs` (`/admsec/system/create` y `/admsec/system/edit`)
+- `[ ]` **T6.4** Verificar guard doble (`IsMicroIdSystemAdmin` + permisos RBAC) en `AdmSystem` y `AdmSystemForm` con redirección segura si `!IsMicroIdSystemAdmin`.
+
+### Fase 7 — Frontend Blazor `AdmRole` y `AdmUser` (`Vogel.Client`)
+- `[ ]` **T7.1** Crear `IAdmRoleStateService` / `AdmRoleStateService` y `IAdmUserStateService` / `AdmUserStateService`, registrándolos en `Vogel.Client/Program.cs`.
+- `[ ]` **T7.2** Crear los componentes Code-Behind de `AdmRole` en `Vogel.Client/Pages/TreeWork/AdmTools/AdmSecurity/AdmRole/` (`AdmRole`, `AdmRoleInfo`, `AdmRoleCapture`, `AdmRoleFilter`, `AdmRoleList`, `AdmRoleForm` en `/admsec/role`, `/admsec/role/create`, `/admsec/role/edit`).
+- `[ ]` **T7.3** Crear los componentes Code-Behind de `AdmUser` en `Vogel.Client/Pages/TreeWork/AdmTools/AdmSecurity/AdmUser/` (`AdmUser`, `AdmUserInfo`, `AdmUserCapture`, `AdmUserFilter`, `AdmUserList`, `AdmUserForm` en `/admsec/user`, `/admsec/user/create`, `/admsec/user/edit`, con campo contraseña únicamente en creación `self`, `autocomplete="new-password"` y limpieza en memoria tras envío).
+
+### Fase 8 — Pruebas Unitarias (`Vogel.Tests`) y Compilación
+- `[ ]` **T8.1** Pruebas unitarias de `SystemsController`, `RolesController` y `UsersController` (`401`, `403` RBAC, `403` no-admin MicroID en `SystemsController`, `400`/`422`, `200`/`201`, `Reactivate` exigiendo `Create`).
+- `[ ]` **T8.2** Pruebas unitarias de `MicroIdSystemAdminAuthorizationService`, `MockSystemAdminAuthorizationService` y exclusión de `/admsec/system` en `MicroIdAuthService`/`MockAuthProviderService`.
+- `[ ]` **T8.3** Pruebas unitarias de proveedores `Api` (anti-BOLA/IDOR, auto-vinculación `/sysusr/create`, bloqueo inactivación `MICROID`, bloqueo auto-inactivación usuario) y `Mock`.
+- `[ ]` **T8.4** Pruebas unitarias de `AdmSystemStateService`, `AdmRoleStateService`, `AdmUserStateService` y filtrado de menú para usuarios no-admin de MicroID.
+- `[ ]` **T8.5** Ejecutar `dotnet build Vogel.slnx` (0 errores, 0 advertencias) y `dotnet test Vogel.slnx --no-build` (100% en verde).
+
+### Fase 9 — Auditoría de Seguridad de la Información (`vogel-infosec-guardian`)
+- `[ ]` **T9.1** Ejecutar auditoría completa de `vogel-infosec-guardian` cubriendo OWASP A01, *fail-closed*, restricción exclusiva Admin MicroID en backend/menú/DOM, anti-BOLA/IDOR, no-logging de contraseñas, `Cache-Control: no-store, no-cache`, cero URLs hardcodeadas y SVGs seguros.
+- `[ ]` **T9.2** Remediación de cualquier hallazgo crítico/alto/medio antes de avanzar a QA.
+
+### Fase 10 — Verificación QA End-to-End (`vogel-qa-verifier`)
+- `[ ]` **T10.1** Pruebas E2E en modo **`Mock`** con los perfiles `admin`, `non_admin_sys_user` (verificando ausencia total en menú/DOM y `403` en `/api/systems`), `readonly_user`, `read_delete_user` y `create_only_user` sobre `system`, `role` y `user`.
+- `[ ]` **T10.2** Pruebas E2E en modo **`Api`** contra instancia real de MicroID validando CRUD completo, auto-vinculación `/sysusr/create`, autorización en tiempo real vía `POST /auth`, restricción Admin MicroID y limpieza de datos temporales.
+
+### Fase 11 — Cierre Documental y Pull Request (`vogel-req-analyst`)
+- `[ ]` **T11.1** Archivar los 2 documentos finales y generar `Cierre_RFC.md` en `VogelTestMicroID-Docs/rfc/rfc_YYYYMMDD_adm_system_role_user/`, actualizar `README.md`, hacer `commit` y `push`.
+- `[ ]` **T11.2** Eliminar los documentos temporales de `reqs/` en la rama `adm-system-role-user`, subir la rama y abrir el Pull Request hacia `main`.
+
+---
+
+## 3. Registro de Seguimiento
+
+| Fecha | Evento | Detalle |
+|---|---|---|
+| 2026-11-27 | Creación de rama y documentación | Rama `adm-system-role-user` creada desde `main`. Consultados contratos reales de MicroID en modo solo lectura. Definidas Opción B (validación Admin MicroID encapsulada) y Opción 1 (CRUD maestro + auto-vinculación `/sysusr/create`). Documentos generados en `reqs/` para revisión del usuario. |
+| 2026-11-27 | Fase 1 completada | Aprobados documentos en `reqs/`. Implementados DTOs compartidos (`SystemAdminDtos.cs`, `RoleAdminDtos.cs`, `UserAdminDtos.cs` alineados con longitudes y validaciones reales de MicroID y sin exposición de contraseñas), propiedad `User.IsMicroIdSystemAdmin` (`false` por defecto) y extensión de `IMockDataService` / `MockDataService` con árbol de Seguridad (`Id = 3` `/admsec/menu`), privilegios `/admsec/system`, `/admsec/role`, `/admsec/user`, perfiles RBAC, `non_admin_sys_user` sin rol admin en `MICROID` y catálogos semilla de sistemas, roles, usuarios y relaciones. |
