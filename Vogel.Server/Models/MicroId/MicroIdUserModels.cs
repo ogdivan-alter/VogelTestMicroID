@@ -76,3 +76,105 @@ public sealed record MicroIdChangePasswordResponse(
     [property: JsonPropertyName("id_user")] int IdUser,
     [property: JsonPropertyName("password_updated_in_idp")] bool PasswordUpdatedInIdp,
     [property: JsonPropertyName("date_modification")] DateTimeOffset DateModification);
+
+/// <summary>
+/// Filtro de consulta para POST /user/list en MicroID.
+/// </summary>
+public sealed record MicroIdListUserFilter(
+    [property: JsonPropertyName("status")] string? Status = null,
+    [property: JsonPropertyName("sysauth")] string? Sysauth = null,
+    [property: JsonPropertyName("search")] string? Search = null);
+
+/// <summary>
+/// Payload de solicitud para POST /user/list en MicroID.
+/// </summary>
+public sealed record MicroIdListUserRequest(
+    [property: JsonPropertyName("id_system")] int IdSystem,
+    [property: JsonPropertyName("filter")] MicroIdListUserFilter? Filter = null);
+
+/// <summary>
+/// Respuesta de POST /user/list en MicroID.
+/// </summary>
+public sealed record MicroIdListUserResponse(
+    [property: JsonPropertyName("items")] IReadOnlyList<UserDetailResponse> Items,
+    [property: JsonPropertyName("total")] int Total);
+
+/// <summary>
+/// Payload de solicitud para POST /user/create en MicroID.
+/// La propiedad Password nunca debe registrarse en logs.
+/// </summary>
+public sealed record MicroIdCreateUserRequest(
+    [property: JsonPropertyName("username")] string Username,
+    [property: JsonPropertyName("password")] string? Password,
+    [property: JsonPropertyName("sysauth")] string Sysauth,
+    [property: JsonPropertyName("mfa")] string Mfa,
+    [property: JsonPropertyName("alias")] string? Alias,
+    [property: JsonPropertyName("first_name")] string FirstName,
+    [property: JsonPropertyName("last_name")] string? LastName,
+    [property: JsonPropertyName("email")] string Email,
+    [property: JsonPropertyName("avatar")] string? Avatar);
+
+/// <summary>
+/// Respuesta de POST /user/create en MicroID.
+/// </summary>
+public sealed record MicroIdCreateUserResponse(
+    [property: JsonPropertyName("id_user")] int IdUser,
+    [property: JsonPropertyName("external_id")] string ExternalId,
+    [property: JsonPropertyName("username")] string Username,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("date_creation")] DateTimeOffset DateCreation);
+
+/// <summary>
+/// Payload de solicitud para POST /user/update en MicroID.
+/// </summary>
+public sealed record MicroIdUpdateUserRequest(
+    [property: JsonPropertyName("id_user")] int IdUser,
+    [property: JsonPropertyName("sysauth")] string Sysauth,
+    [property: JsonPropertyName("mfa")] string Mfa,
+    [property: JsonPropertyName("alias")] string? Alias,
+    [property: JsonPropertyName("first_name")] string FirstName,
+    [property: JsonPropertyName("last_name")] string? LastName,
+    [property: JsonPropertyName("email")] string Email,
+    [property: JsonPropertyName("avatar")] string? Avatar);
+
+/// <summary>
+/// Respuesta de POST /user/update en MicroID.
+/// </summary>
+public sealed record MicroIdUpdateUserResponse(
+    [property: JsonPropertyName("id_user")] int IdUser,
+    [property: JsonPropertyName("external_id")] string ExternalId,
+    [property: JsonPropertyName("updated")] bool Updated,
+    [property: JsonPropertyName("idp_synced")] bool IdpSynced,
+    [property: JsonPropertyName("date_modification")] DateTimeOffset DateModification);
+
+/// <summary>
+/// Payload de solicitud para POST /user/delete en MicroID.
+/// </summary>
+public sealed record MicroIdDeleteUserRequest(
+    [property: JsonPropertyName("id_user")] int IdUser,
+    [property: JsonPropertyName("del_description")] string? DelDescription = null);
+
+/// <summary>
+/// Respuesta de POST /user/delete en MicroID.
+/// </summary>
+public sealed record MicroIdDeleteUserResponse(
+    [property: JsonPropertyName("id_user")] int IdUser,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("idp_disabled")] bool IdpDisabled,
+    [property: JsonPropertyName("cascaded_systems")] int CascadedSystems,
+    [property: JsonPropertyName("cascaded_roles")] int CascadedRoles);
+
+/// <summary>
+/// Payload de solicitud para POST /user/reactivate en MicroID.
+/// </summary>
+public sealed record MicroIdReactivateUserRequest(
+    [property: JsonPropertyName("id_user")] int IdUser);
+
+/// <summary>
+/// Respuesta de POST /user/reactivate en MicroID.
+/// </summary>
+public sealed record MicroIdReactivateUserResponse(
+    [property: JsonPropertyName("id_user")] int IdUser,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("idp_enabled")] bool IdpEnabled,
+    [property: JsonPropertyName("date_modification")] DateTimeOffset DateModification);

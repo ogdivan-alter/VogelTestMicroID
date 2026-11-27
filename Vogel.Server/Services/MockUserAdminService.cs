@@ -1,0 +1,794 @@
+using System.ComponentModel.DataAnnotations;
+using Vogel.Shared.DTOs;
+using Vogel.Shared.Services;
+
+namespace Vogel.Server.Services;
+
+/// <summary>
+/// Implementación local thread-safe de <see cref="IUserAdminProviderService"/> basada en <see cref="IMockDataService"/>
+/// para soportar el módulo administrativo de usuarios en modo AuthProvider = "Mock".
+/// Nunca almacena ni registra contraseñas en logs.
+/// </summary>
+public sealed class MockUserAdminService : IUserAdminProviderService
+{
+    private const string MockSystemCode = "MICROID";
+    private const int MockSystemId = 1;
+
+    private const int MaxUsernameLength = 100;
+    private const int MaxPasswordLength = 128;
+    private const int MaxAliasLength = 50;
+    private const int MaxFirstNameLength = 100;
+    private const int MaxLastNameLength = 100;
+    private const int MaxEmailLength = 150;
+    private const int MaxAvatarLength = 500;
+    private const int MaxSearchLength = 150;
+    private const int MaxDelDescriptionLength = 500;
+
+    private static readonly EmailAddressAttribute EmailValidator = new();
+
+    private static readonly HashSet<string> AllowedSysauthMethods = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "self",
+        "LDAP",
+        "OIDC"
+    };
+
+    private static readonly HashSet<string> AllowedMfaModes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "NO",
+        "TOTP",
+        "EMAIL"
+    };
+
+    private readonly IMockDataService _mockDataService;
+    private readonly MockSessionStore _sessionStore;
+    private readonly ILogger<MockUserAdminService> _logger;
+    private readonly SemaphoreSlim _syncLock = new(1, 1);
+
+    private readonly List<UserAdminItemDto> _users = new();
+    private readonly HashSet<(int IdUser, int IdSystem)> _userSystemLinks = new();
+    private bool _initialized;
+    private int _nextUserId = 1;
+    private int _nextUserSystemId = 1;
+
+    public MockUserAdminService(
+        IMockDataService mockDataService,
+        MockSessionStore sessionStore,
+        ILogger<MockUserAdminService> logger)
+    {
+        _mockDataService = mockDataService;
+        _sessionStore = sessionStore;
+        _logger = logger;
+    }
+
+    public async Task<UserAdminListResult> ListUsersAsync(
+        string token,
+        string? status = null,
+        string? sysauth = null,
+        string? search = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new UserAdminListResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        var trimmedSearch = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
+        if (trimmedSearch is { Length: > MaxSearchLength })
+        {
+            return new UserAdminListResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, $"El filtro de búsqueda no puede exceder los {MaxSearchLength} caracteres."));
+        }
+
+        await EnsureInitializedAsync(cancellationToken);
+
+        var normalizedStatus = string.IsNullOrWhiteSpace(status)
+            ? null
+            : status.Trim().ToUpperInvariant();
+
+        var normalizedSysauth = string.IsNullOrWhiteSpace(sysauth) ||
+                                string.Equals(sysauth.Trim(), "ALL", StringComparison.OrdinalIgnoreCase)
+            ? null
+            : sysauth.Trim();
+
+        List<UserAdminItemDto> snapshot;
+        await _syncLock.WaitAsync(cancellationToken);
+        try
+        {
+            IEnumerable<UserAdminItemDto> query = _users
+                .Where(u => _userSystemLinks.Contains((u.IdUser, MockSystemId)));
+
+            if (normalizedStatus is "A" or "I")
+            {
+                query = query.Where(u => string.Equals(u.Status, normalizedStatus, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (!string.IsNullOrWhiteSpace(normalizedSysauth))
+            {
+                query = query.Where(u => string.Equals(u.Sysauth, normalizedSysauth, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (!string.IsNullOrWhiteSpace(trimmedSearch))
+            {
+                query = query.Where(u =>
+                    u.Username.Contains(trimmedSearch, StringComparison.OrdinalIgnoreCase) ||
+                    u.FirstName.Contains(trimmedSearch, StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrEmpty(u.LastName) && u.LastName.Contains(trimmedSearch, StringComparison.OrdinalIgnoreCase)) ||
+                    u.Email.Contains(trimmedSearch, StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrEmpty(u.Alias) && u.Alias.Contains(trimmedSearch, StringComparison.OrdinalIgnoreCase)));
+            }
+
+            snapshot = query
+                .OrderBy(u => u.IdUser)
+                .Select(CloneItem)
+                .ToList();
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+
+        var response = new UserAdminListResponseDto
+        {
+            SystemCode = MockSystemCode,
+            IdSystem = MockSystemId,
+            Items = snapshot,
+            Total = snapshot.Count
+        };
+
+        _logger.LogInformation(
+            "Consulta administrativa de usuarios (Mock BFF) exitosa ({Count} registros).",
+            response.Items.Count);
+
+        return new UserAdminListResult(true, StatusCodes.Status200OK, response, null);
+    }
+
+    public async Task<UserAdminDetailResult> GetUserAsync(
+        string token,
+        int idUser,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new UserAdminDetailResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        if (idUser <= 0)
+        {
+            return new UserAdminDetailResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
+        }
+
+        await EnsureInitializedAsync(cancellationToken);
+
+        await _syncLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (!_userSystemLinks.Contains((idUser, MockSystemId)))
+            {
+                return new UserAdminDetailResult(
+                    false,
+                    StatusCodes.Status404NotFound,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status404NotFound, "El usuario solicitado no existe o no se encuentra vinculado al sistema configurado."));
+            }
+
+            var item = _users.FirstOrDefault(u => u.IdUser == idUser);
+            if (item is null || !string.Equals(item.Status, "A", StringComparison.OrdinalIgnoreCase))
+            {
+                return new UserAdminDetailResult(
+                    false,
+                    StatusCodes.Status404NotFound,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status404NotFound, "El usuario solicitado no existe o se encuentra inactivo."));
+            }
+
+            return new UserAdminDetailResult(true, StatusCodes.Status200OK, CloneItem(item), null);
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+    }
+
+    public async Task<CreateUserResult> CreateUserAsync(
+        string token,
+        CreateUserRequestDto request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new CreateUserResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        var validationError = ValidateCreatePayload(request);
+        if (validationError is not null || request is null)
+        {
+            return new CreateUserResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, validationError ?? "Solicitud de creación de usuario inválida."));
+        }
+
+        await EnsureInitializedAsync(cancellationToken);
+
+        var trimmedUsername = request.Username.Trim();
+        var normalizedSysauth = NormalizeCanonicalSysauth(request.Sysauth);
+        var normalizedMfa = request.Mfa.Trim().ToUpperInvariant();
+        var executingUser = ResolveExecutingUser(token);
+
+        await _syncLock.WaitAsync(cancellationToken);
+        try
+        {
+            var duplicate = _users.Any(u => string.Equals(u.Username, trimmedUsername, StringComparison.OrdinalIgnoreCase));
+            if (duplicate)
+            {
+                return new CreateUserResult(
+                    false,
+                    StatusCodes.Status422UnprocessableEntity,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "El nombre de usuario especificado ya se encuentra registrado."));
+            }
+
+            var newId = _nextUserId++;
+            var newUserSystemId = _nextUserSystemId++;
+            var now = DateTimeOffset.UtcNow;
+            var externalId = Guid.NewGuid().ToString("D");
+
+            var newItem = new UserAdminItemDto
+            {
+                IdUser = newId,
+                ExternalId = externalId,
+                Username = trimmedUsername,
+                Sysauth = normalizedSysauth,
+                Mfa = normalizedMfa,
+                Alias = string.IsNullOrWhiteSpace(request.Alias) ? trimmedUsername : request.Alias.Trim(),
+                FirstName = request.FirstName.Trim(),
+                LastName = string.IsNullOrWhiteSpace(request.LastName) ? null : request.LastName.Trim(),
+                Email = request.Email.Trim(),
+                Avatar = string.IsNullOrWhiteSpace(request.Avatar) ? null : request.Avatar.Trim(),
+                Status = "A",
+                DateCreation = now,
+                UserCreation = executingUser
+            };
+
+            _users.Add(newItem);
+            _userSystemLinks.Add((newId, MockSystemId));
+
+            var response = new CreateUserResponseDto
+            {
+                IdUser = newId,
+                ExternalId = externalId,
+                Username = trimmedUsername,
+                IdSystem = MockSystemId,
+                IdUserSystem = newUserSystemId,
+                Status = "A",
+                DateCreation = now
+            };
+
+            _logger.LogInformation(
+                "Usuario {UserId} ('{Username}') creado y vinculado al sistema en proveedor Mock BFF.",
+                newId,
+                SanitizeForLog(trimmedUsername));
+
+            return new CreateUserResult(true, StatusCodes.Status201Created, response, null);
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+    }
+
+    public async Task<UpdateUserResult> UpdateUserAsync(
+        string token,
+        int idUser,
+        UpdateUserRequestDto request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new UpdateUserResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        if (idUser <= 0)
+        {
+            return new UpdateUserResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
+        }
+
+        var validationError = ValidateUpdatePayload(request);
+        if (validationError is not null || request is null)
+        {
+            return new UpdateUserResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, validationError ?? "Solicitud de actualización de usuario inválida."));
+        }
+
+        await EnsureInitializedAsync(cancellationToken);
+        var executingUser = ResolveExecutingUser(token);
+
+        await _syncLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (!_userSystemLinks.Contains((idUser, MockSystemId)))
+            {
+                return new UpdateUserResult(
+                    false,
+                    StatusCodes.Status404NotFound,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status404NotFound, "El usuario solicitado no existe o no se encuentra vinculado al sistema configurado."));
+            }
+
+            var item = _users.FirstOrDefault(u => u.IdUser == idUser);
+            if (item is null || !string.Equals(item.Status, "A", StringComparison.OrdinalIgnoreCase))
+            {
+                return new UpdateUserResult(
+                    false,
+                    StatusCodes.Status422UnprocessableEntity,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "El usuario solicitado no existe o se encuentra inactivo."));
+            }
+
+            var now = DateTimeOffset.UtcNow;
+            item.Sysauth = NormalizeCanonicalSysauth(request.Sysauth);
+            item.Mfa = request.Mfa.Trim().ToUpperInvariant();
+            if (!string.IsNullOrWhiteSpace(request.Alias))
+            {
+                item.Alias = request.Alias.Trim();
+            }
+
+            item.FirstName = request.FirstName.Trim();
+            item.LastName = string.IsNullOrWhiteSpace(request.LastName) ? null : request.LastName.Trim();
+            item.Email = request.Email.Trim();
+            item.Avatar = string.IsNullOrWhiteSpace(request.Avatar) ? null : request.Avatar.Trim();
+            item.DateModification = now;
+            item.UserModification = executingUser;
+
+            var response = new UpdateUserResponseDto
+            {
+                IdUser = item.IdUser,
+                ExternalId = item.ExternalId,
+                Updated = true,
+                IdpSynced = true,
+                DateModification = now
+            };
+
+            _logger.LogInformation(
+                "Usuario {UserId} actualizado exitosamente en proveedor Mock BFF.",
+                item.IdUser);
+
+            return new UpdateUserResult(true, StatusCodes.Status200OK, response, null);
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+    }
+
+    public async Task<DeactivateUserResult> DeactivateUserAsync(
+        string token,
+        int idUser,
+        DeactivateUserRequestDto? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new DeactivateUserResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        if (idUser <= 0)
+        {
+            return new DeactivateUserResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
+        }
+
+        if (request?.DelDescription is { Length: > MaxDelDescriptionLength })
+        {
+            return new DeactivateUserResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, $"El motivo de inactivación no puede exceder los {MaxDelDescriptionLength} caracteres."));
+        }
+
+        await EnsureInitializedAsync(cancellationToken);
+        var executingUser = ResolveExecutingUser(token);
+        _sessionStore.TryGetUsername(token, out var sessionUsername);
+
+        await _syncLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (!_userSystemLinks.Contains((idUser, MockSystemId)))
+            {
+                return new DeactivateUserResult(
+                    false,
+                    StatusCodes.Status404NotFound,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status404NotFound, "El usuario solicitado no existe o no se encuentra vinculado al sistema configurado."));
+            }
+
+            var item = _users.FirstOrDefault(u => u.IdUser == idUser);
+            if (item is null || !string.Equals(item.Status, "A", StringComparison.OrdinalIgnoreCase))
+            {
+                return new DeactivateUserResult(
+                    false,
+                    StatusCodes.Status422UnprocessableEntity,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "El usuario solicitado no existe o ya se encuentra inactivo."));
+            }
+
+            if (!string.IsNullOrWhiteSpace(sessionUsername) &&
+                string.Equals(item.Username, sessionUsername, StringComparison.OrdinalIgnoreCase))
+            {
+                return new DeactivateUserResult(
+                    false,
+                    StatusCodes.Status422UnprocessableEntity,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "No está permitido inactivar su propia cuenta de usuario."));
+            }
+
+            item.Status = "I";
+            item.DateModification = DateTimeOffset.UtcNow;
+            item.UserModification = executingUser;
+
+            var response = new DeactivateUserResponseDto
+            {
+                IdUser = item.IdUser,
+                Status = "I",
+                IdpDisabled = true,
+                CascadedSystems = 1,
+                CascadedRoles = 0
+            };
+
+            _logger.LogInformation(
+                "Usuario {UserId} inactivado exitosamente en proveedor Mock BFF.",
+                item.IdUser);
+
+            return new DeactivateUserResult(true, StatusCodes.Status200OK, response, null);
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+    }
+
+    public async Task<ReactivateUserResult> ReactivateUserAsync(
+        string token,
+        int idUser,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new ReactivateUserResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        if (idUser <= 0)
+        {
+            return new ReactivateUserResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
+        }
+
+        await EnsureInitializedAsync(cancellationToken);
+        var executingUser = ResolveExecutingUser(token);
+
+        await _syncLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (!_userSystemLinks.Contains((idUser, MockSystemId)))
+            {
+                return new ReactivateUserResult(
+                    false,
+                    StatusCodes.Status422UnprocessableEntity,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "El usuario solicitado no existe en el sistema configurado."));
+            }
+
+            var item = _users.FirstOrDefault(u => u.IdUser == idUser);
+            if (item is null)
+            {
+                return new ReactivateUserResult(
+                    false,
+                    StatusCodes.Status422UnprocessableEntity,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "El usuario solicitado no existe."));
+            }
+
+            if (string.Equals(item.Status, "A", StringComparison.OrdinalIgnoreCase))
+            {
+                return new ReactivateUserResult(
+                    false,
+                    StatusCodes.Status400BadRequest,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status400BadRequest, "El usuario ya se encuentra activo."));
+            }
+
+            var now = DateTimeOffset.UtcNow;
+            item.Status = "A";
+            item.DateModification = now;
+            item.UserModification = executingUser;
+            _userSystemLinks.Add((item.IdUser, MockSystemId));
+
+            var response = new ReactivateUserResponseDto
+            {
+                IdUser = item.IdUser,
+                Status = "A",
+                IdpEnabled = true,
+                DateModification = now
+            };
+
+            _logger.LogInformation(
+                "Usuario {UserId} reactivado exitosamente en proveedor Mock BFF.",
+                item.IdUser);
+
+            return new ReactivateUserResult(true, StatusCodes.Status200OK, response, null);
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+    }
+
+    private async Task EnsureInitializedAsync(CancellationToken cancellationToken)
+    {
+        if (_initialized)
+        {
+            return;
+        }
+
+        await _syncLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (_initialized)
+            {
+                return;
+            }
+
+            var seedUsers = await _mockDataService.GetAdminUsersAsync();
+            var seedLinks = await _mockDataService.GetUserSystemLinksAsync();
+
+            _users.Clear();
+            foreach (var user in seedUsers)
+            {
+                _users.Add(CloneItem(user));
+            }
+
+            _userSystemLinks.Clear();
+            foreach (var link in seedLinks)
+            {
+                _userSystemLinks.Add(link);
+            }
+
+            _nextUserId = _users.Count > 0 ? _users.Max(u => u.IdUser) + 1 : 1;
+            _nextUserSystemId = _userSystemLinks.Count + 1;
+            _initialized = true;
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+    }
+
+    private string ResolveExecutingUser(string token)
+    {
+        return _sessionStore.TryGetUsername(token, out var username) && !string.IsNullOrWhiteSpace(username)
+            ? username
+            : "SYSTEM";
+    }
+
+    private static UserAdminItemDto CloneItem(UserAdminItemDto item)
+    {
+        return new UserAdminItemDto
+        {
+            IdUser = item.IdUser,
+            ExternalId = item.ExternalId,
+            Username = item.Username,
+            Sysauth = item.Sysauth,
+            Mfa = item.Mfa,
+            Alias = item.Alias,
+            FirstName = item.FirstName,
+            LastName = item.LastName,
+            Email = item.Email,
+            Avatar = item.Avatar,
+            Status = item.Status,
+            DateCreation = item.DateCreation,
+            UserCreation = item.UserCreation,
+            DateModification = item.DateModification,
+            UserModification = item.UserModification
+        };
+    }
+
+    private static string NormalizeCanonicalSysauth(string sysauth)
+    {
+        var trimmed = sysauth.Trim();
+        if (string.Equals(trimmed, "self", StringComparison.OrdinalIgnoreCase))
+        {
+            return "self";
+        }
+
+        if (string.Equals(trimmed, "LDAP", StringComparison.OrdinalIgnoreCase))
+        {
+            return "LDAP";
+        }
+
+        return "OIDC";
+    }
+
+    private static string? ValidateCreatePayload(CreateUserRequestDto? request)
+    {
+        if (request is null)
+        {
+            return "Los datos del usuario son obligatorios.";
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Username))
+        {
+            return "El campo username es obligatorio.";
+        }
+
+        if (request.Username.Trim().Length > MaxUsernameLength)
+        {
+            return $"El campo username no puede exceder los {MaxUsernameLength} caracteres.";
+        }
+
+        var normalizedSysauth = request.Sysauth?.Trim() ?? string.Empty;
+        if (!AllowedSysauthMethods.Contains(normalizedSysauth))
+        {
+            return "El campo sysauth solo admite 'self', 'LDAP' u 'OIDC'.";
+        }
+
+        if (string.Equals(normalizedSysauth, "self", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(request.Password))
+            {
+                return "El campo password es obligatorio cuando el método de autenticación es 'self'.";
+            }
+
+            if (request.Password.Length > MaxPasswordLength)
+            {
+                return $"El campo password no puede exceder los {MaxPasswordLength} caracteres.";
+            }
+        }
+        else if (!string.IsNullOrEmpty(request.Password) && request.Password.Length > MaxPasswordLength)
+        {
+            return $"El campo password no puede exceder los {MaxPasswordLength} caracteres.";
+        }
+
+        return ValidateCommonFields(
+            request.Mfa,
+            request.Alias,
+            request.FirstName,
+            request.LastName,
+            request.Email,
+            request.Avatar);
+    }
+
+    private static string? ValidateUpdatePayload(UpdateUserRequestDto? request)
+    {
+        if (request is null)
+        {
+            return "Los datos del usuario son obligatorios.";
+        }
+
+        var normalizedSysauth = request.Sysauth?.Trim() ?? string.Empty;
+        if (!AllowedSysauthMethods.Contains(normalizedSysauth))
+        {
+            return "El campo sysauth solo admite 'self', 'LDAP' u 'OIDC'.";
+        }
+
+        return ValidateCommonFields(
+            request.Mfa,
+            request.Alias,
+            request.FirstName,
+            request.LastName,
+            request.Email,
+            request.Avatar);
+    }
+
+    private static string? ValidateCommonFields(
+        string? mfa,
+        string? alias,
+        string? firstName,
+        string? lastName,
+        string? email,
+        string? avatar)
+    {
+        var normalizedMfa = mfa?.Trim() ?? string.Empty;
+        if (!AllowedMfaModes.Contains(normalizedMfa))
+        {
+            return "El campo mfa solo admite 'NO', 'TOTP' o 'EMAIL'.";
+        }
+
+        if (!string.IsNullOrWhiteSpace(alias) && alias.Trim().Length > MaxAliasLength)
+        {
+            return $"El campo alias no puede exceder los {MaxAliasLength} caracteres.";
+        }
+
+        if (string.IsNullOrWhiteSpace(firstName))
+        {
+            return "El campo first_name es obligatorio.";
+        }
+
+        if (firstName.Trim().Length > MaxFirstNameLength)
+        {
+            return $"El campo first_name no puede exceder los {MaxFirstNameLength} caracteres.";
+        }
+
+        if (!string.IsNullOrWhiteSpace(lastName) && lastName.Trim().Length > MaxLastNameLength)
+        {
+            return $"El campo last_name no puede exceder los {MaxLastNameLength} caracteres.";
+        }
+
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            return "El campo email es obligatorio.";
+        }
+
+        var trimmedEmail = email.Trim();
+        if (trimmedEmail.Length > MaxEmailLength)
+        {
+            return $"El campo email no puede exceder los {MaxEmailLength} caracteres.";
+        }
+
+        if (!EmailValidator.IsValid(trimmedEmail))
+        {
+            return "El campo email debe tener un formato de correo electrónico válido.";
+        }
+
+        if (!string.IsNullOrWhiteSpace(avatar) && avatar.Trim().Length > MaxAvatarLength)
+        {
+            return $"El campo avatar no puede exceder los {MaxAvatarLength} caracteres.";
+        }
+
+        return null;
+    }
+
+    private static string SanitizeForLog(string? value)
+    {
+        return string.IsNullOrEmpty(value)
+            ? string.Empty
+            : value.Replace("\r", string.Empty, StringComparison.Ordinal)
+                   .Replace("\n", string.Empty, StringComparison.Ordinal);
+    }
+}
