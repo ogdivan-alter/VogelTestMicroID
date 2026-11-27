@@ -17,7 +17,7 @@
 | **Fase 4** | Backend BFF Módulo `role` (`RolesController`, `Api` + `Mock`) | `[x]` Completada | Dev Backend |
 | **Fase 5** | Backend BFF Módulo `user` (`UsersController`, `Api` + `Mock` + auto-vinculación `/sysusr/create`) | `[x]` Completada | Dev Backend |
 | **Fase 6** | Frontend Blazor `AdmSystem` + ocultamiento estricto en menú/navegación (`Vogel.Client`) | `[x]` Completada | Dev Frontend |
-| **Fase 7** | Frontend Blazor `AdmRole` y `AdmUser` (`Vogel.Client`) | `[ ]` Pendiente | Dev Frontend |
+| **Fase 7** | Frontend Blazor `AdmRole` y `AdmUser` (`Vogel.Client`) | `[x]` Completada | Dev Frontend |
 | **Fase 8** | Pruebas unitarias completas (`Vogel.Tests`) y compilación limpia | `[ ]` Pendiente | Dev Full-Stack |
 | **Fase 9** | Auditoría de Seguridad de la Información (`vogel-infosec-guardian`) | `[ ]` Pendiente | `vogel-infosec-guardian` |
 | **Fase 10** | Verificación QA End-to-End en modos `Mock` y `Api` (`vogel-qa-verifier`) | `[ ]` Pendiente | `vogel-qa-verifier` |
@@ -81,9 +81,9 @@
 - `[x]` **T6.4** Verificar guard doble (`IsMicroIdSystemAdmin` + permisos RBAC) en `AdmSystem` y `AdmSystemForm` con redirección segura si `!IsMicroIdSystemAdmin`.
 
 ### Fase 7 — Frontend Blazor `AdmRole` y `AdmUser` (`Vogel.Client`)
-- `[ ]` **T7.1** Crear `IAdmRoleStateService` / `AdmRoleStateService` y `IAdmUserStateService` / `AdmUserStateService`, registrándolos en `Vogel.Client/Program.cs`.
-- `[ ]` **T7.2** Crear los componentes Code-Behind de `AdmRole` en `Vogel.Client/Pages/TreeWork/AdmTools/AdmSecurity/AdmRole/` (`AdmRole`, `AdmRoleInfo`, `AdmRoleCapture`, `AdmRoleFilter`, `AdmRoleList`, `AdmRoleForm` en `/admsec/role`, `/admsec/role/create`, `/admsec/role/edit`).
-- `[ ]` **T7.3** Crear los componentes Code-Behind de `AdmUser` en `Vogel.Client/Pages/TreeWork/AdmTools/AdmSecurity/AdmUser/` (`AdmUser`, `AdmUserInfo`, `AdmUserCapture`, `AdmUserFilter`, `AdmUserList`, `AdmUserForm` en `/admsec/user`, `/admsec/user/create`, `/admsec/user/edit`, con campo contraseña únicamente en creación `self`, `autocomplete="new-password"` y limpieza en memoria tras envío).
+- `[x]` **T7.1** Crear `IAdmRoleStateService` / `AdmRoleStateService` y `IAdmUserStateService` / `AdmUserStateService`, registrándolos en `Vogel.Client/Program.cs`.
+- `[x]` **T7.2** Crear los componentes Code-Behind de `AdmRole` en `Vogel.Client/Pages/TreeWork/AdmTools/AdmSecurity/AdmRole/` (`AdmRole`, `AdmRoleInfo`, `AdmRoleCapture`, `AdmRoleFilter`, `AdmRoleList`, `AdmRoleForm` en `/admsec/role`, `/admsec/role/create`, `/admsec/role/edit`).
+- `[x]` **T7.3** Crear los componentes Code-Behind de `AdmUser` en `Vogel.Client/Pages/TreeWork/AdmTools/AdmSecurity/AdmUser/` (`AdmUser`, `AdmUserInfo`, `AdmUserCapture`, `AdmUserFilter`, `AdmUserList`, `AdmUserForm` en `/admsec/user`, `/admsec/user/create`, `/admsec/user/edit`, con campo contraseña únicamente en creación `self`, `autocomplete="new-password"` y limpieza en memoria tras envío).
 
 ### Fase 8 — Pruebas Unitarias (`Vogel.Tests`) y Compilación
 - `[ ]` **T8.1** Pruebas unitarias de `SystemsController`, `RolesController` y `UsersController` (`401`, `403` RBAC, `403` no-admin MicroID en `SystemsController`, `400`/`422`, `200`/`201`, `Reactivate` exigiendo `Create`).
@@ -117,3 +117,4 @@
 | 2026-11-27 | Fase 4 completada | Implementados `IRoleAdminProviderService`, `MicroIdRoleModels`, `MicroIdRoleAdminService` (`/role/*` con *ownership check* anti-BOLA/IDOR contra `MicroIdOptions.SystemNumericId`), `MockRoleAdminService` (`SemaphoreSlim`, unicidad de `codename` y `is_admin`) y `RolesController` (`api/roles`, `api/v1/roles` con `AuthorizeByActionAsync` sobre `/admsec/role`), registrados en `Program.cs`. |
 | 2026-11-27 | Fase 5 completada | Implementados `IUserAdminProviderService`, `MicroIdUserSystemModels` + extensión de `MicroIdUserModels`, `MicroIdUserAdminService` (`/user/*` + auto-vinculación `/sysusr/create`, *ownership check* `/sysusr/get`, bloqueo de auto-inactivación `422`, re-vinculación en reactivación y cero logging de contraseñas), `MockUserAdminService` (`SemaphoreSlim`) y `UsersController` (`api/users`, `api/v1/users` con `AuthorizeByActionAsync` sobre `/admsec/user`), registrados en `Program.cs`. |
 | 2026-11-27 | Fase 6 completada | Expuesto `SessionState.IsMicroIdSystemAdmin` con filtrado *fail-closed* de `/admsec/system` en `SessionState`, `MainMenu` y `SecondaryMenu`. Implementados `IAdmSystemStateService` / `AdmSystemStateService` y componentes Code-Behind completos de `AdmSystem` (`AdmSystem`, `AdmSystemInfo`, `AdmSystemCapture`, `AdmSystemFilter`, `AdmSystemList`, `AdmSystemForm`) con guard doble y ausencia total en DOM para no-admins de `MICROID`. |
+| 2026-11-27 | Fase 7 completada | Implementados `IAdmRoleStateService` / `AdmRoleStateService` e `IAdmUserStateService` / `AdmUserStateService` registrados en `Vogel.Client/Program.cs`. Creados los componentes Code-Behind completos de `AdmRole` (`/admsec/role*`) y `AdmUser` (`/admsec/user*`, con campo de contraseña exclusivo para creación `self`, `autocomplete="new-password"` y limpieza inmediata en memoria). |

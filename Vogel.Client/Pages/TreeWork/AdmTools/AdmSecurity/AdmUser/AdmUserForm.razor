@@ -1,0 +1,379 @@
+@page "/admsec/user/create"
+@page "/admsec/user/edit"
+@namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmUser
+
+<PageTitle>@PageTitleText</PageTitle>
+
+<div class="vogel-form-mock-view">
+    <HeaderWork Title="@HeaderTitle"
+                Color="#0c0e14"
+                TextExit="Salir"
+                ActionExit="/admsec/user"
+                OnExit="HandleExitRequest" />
+
+    <main class="vogel-form-mock-body" role="main">
+        <div class="vogel-form-mock-container">
+            @if (ShowExitConfirm)
+            {
+                <div class="vogel-form-danger-confirm" role="alertdialog" aria-labelledby="confirm-exit-user-title" style="margin-bottom: 1rem;">
+                    <p id="confirm-exit-user-title" class="vogel-form-danger-confirm__text">
+                        ¿Desea salir del formulario? Los cambios no guardados se perderán.
+                    </p>
+                    <div class="vogel-form-danger-confirm__buttons">
+                        <button type="button"
+                                class="vogel-btn-form-danger"
+                                @onclick="ConfirmExit"
+                                disabled="@(IsSaving || IsDeactivating)">
+                            Salir sin guardar
+                        </button>
+                        <button type="button"
+                                class="vogel-btn-form-cancel"
+                                @onclick="CancelExitConfirmation"
+                                disabled="@(IsSaving || IsDeactivating)">
+                            Continuar editando
+                        </button>
+                    </div>
+                </div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(SuccessMessage))
+            {
+                <div class="vogel-form-alert-success" role="alert">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                        <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                    </svg>
+                    <span>@SuccessMessage</span>
+                    <button type="button" class="vogel-alert-close" aria-label="Cerrar alerta" @onclick="ClearSuccessMessage">&times;</button>
+                </div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+            {
+                <div class="vogel-form-alert-error" role="alert">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="12" y1="8" x2="12" y2="12"></line>
+                        <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                    </svg>
+                    <span>@ErrorMessage</span>
+                    <button type="button" class="vogel-alert-close" aria-label="Cerrar alerta" @onclick="ClearErrorMessage">&times;</button>
+                </div>
+            }
+
+            <div class="vogel-form-card">
+                @if (IsLoadingInitial)
+                {
+                    <div class="vogel-form-loading" role="status" aria-live="polite">
+                        <span class="vogel-spinner-small"></span>
+                        <span>Cargando información del usuario...</span>
+                    </div>
+                }
+                else
+                {
+                    <!-- SECCIÓN 1: CREDENCIALES Y AUTENTICACIÓN -->
+                    <section class="vogel-form-section" aria-labelledby="section-user-auth">
+                        <h3 id="section-user-auth" class="vogel-form-section-title">Identidad y Autenticación</h3>
+
+                        <div class="vogel-form-row @(IsEditMode ? "vogel-form-row--3col" : "vogel-form-row--2col")">
+                            <div class="vogel-form-group">
+                                <label class="vogel-form-label" for="txtUserSystem">Sistema</label>
+                                <input id="txtUserSystem"
+                                       type="text"
+                                       class="vogel-form-input"
+                                       value="@SystemDisplayText"
+                                       readonly
+                                       disabled />
+                                <small class="vogel-form-helper">Matriculación automática en el sistema configurado.</small>
+                            </div>
+
+                            @if (IsEditMode)
+                            {
+                                <div class="vogel-form-group">
+                                    <label class="vogel-form-label" for="txtUserId">ID Usuario</label>
+                                    <input id="txtUserId"
+                                           type="text"
+                                           class="vogel-form-input"
+                                           value="@IdUser"
+                                           readonly
+                                           disabled />
+                                </div>
+                            }
+
+                            <div class="vogel-form-group">
+                                <label class="vogel-form-label" for="txtUserStatus">Estado</label>
+                                <input id="txtUserStatus"
+                                       type="text"
+                                       class="vogel-form-input"
+                                       value="@StatusDisplayText"
+                                       readonly
+                                       disabled />
+                            </div>
+                        </div>
+
+                        <div class="vogel-form-row vogel-form-row--2col">
+                            <div class="vogel-form-group">
+                                <label class="vogel-form-label" for="txtUsername">Nombre de Usuario (username) *</label>
+                                <input id="txtUsername"
+                                       type="text"
+                                       class="vogel-form-input @(HasFieldError("Username") ? "vogel-form-input--error" : string.Empty)"
+                                       maxlength="@MaxUsernameLength"
+                                       @bind="Username"
+                                       readonly="@IsEditMode"
+                                       disabled="@(IsFormDisabled || IsEditMode)"
+                                       autocomplete="off"
+                                       placeholder="Ej. carlos.gomez" />
+                                @if (HasFieldError("Username"))
+                                {
+                                    <span class="vogel-form-field-error">@GetFieldError("Username")</span>
+                                }
+                                else if (IsEditMode)
+                                {
+                                    <small class="vogel-form-helper">El identificador username del usuario es inmutable.</small>
+                                }
+                            </div>
+
+                            <div class="vogel-form-group">
+                                <label class="vogel-form-label" for="selUserSysauth">Método de Autenticación (sysauth) *</label>
+                                <div class="vogel-select-container">
+                                    <select id="selUserSysauth"
+                                            class="vogel-form-select @(HasFieldError("Sysauth") ? "vogel-form-select--error" : string.Empty)"
+                                            value="@Sysauth"
+                                            @onchange="HandleSysauthChanged"
+                                            disabled="@IsFormDisabled">
+                                        <option value="self">self (Interna)</option>
+                                        <option value="LDAP">LDAP</option>
+                                        <option value="OIDC">OIDC</option>
+                                    </select>
+                                    <span class="vogel-select-chevron" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                                            <polyline points="6 9 12 15 18 9"></polyline>
+                                        </svg>
+                                    </span>
+                                </div>
+                                @if (HasFieldError("Sysauth"))
+                                {
+                                    <span class="vogel-form-field-error">@GetFieldError("Sysauth")</span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="vogel-form-row vogel-form-row--2col">
+                            @if (ShouldShowPasswordField)
+                            {
+                                <div class="vogel-form-group">
+                                    <label class="vogel-form-label" for="txtUserPassword">Contraseña Inicial *</label>
+                                    <input id="txtUserPassword"
+                                           type="password"
+                                           class="vogel-form-input @(HasFieldError("Password") ? "vogel-form-input--error" : string.Empty)"
+                                           maxlength="@MaxPasswordLength"
+                                           @bind="Password"
+                                           disabled="@IsFormDisabled"
+                                           autocomplete="new-password"
+                                           placeholder="Ingrese la contraseña inicial..." />
+                                    @if (HasFieldError("Password"))
+                                    {
+                                        <span class="vogel-form-field-error">@GetFieldError("Password")</span>
+                                    }
+                                    else
+                                    {
+                                        <small class="vogel-form-helper">Obligatoria para autenticación interna ('self'). Se limpia de memoria tras enviarse.</small>
+                                    }
+                                </div>
+                            }
+
+                            <div class="vogel-form-group">
+                                <label class="vogel-form-label" for="selUserMfa">Doble Factor (MFA) *</label>
+                                <div class="vogel-select-container">
+                                    <select id="selUserMfa"
+                                            class="vogel-form-select @(HasFieldError("Mfa") ? "vogel-form-select--error" : string.Empty)"
+                                            @bind="Mfa"
+                                            disabled="@IsFormDisabled">
+                                        <option value="NO">NO (Deshabilitado)</option>
+                                        <option value="TOTP">TOTP (Aplicación autenticadora)</option>
+                                        <option value="EMAIL">EMAIL (Código por correo)</option>
+                                    </select>
+                                    <span class="vogel-select-chevron" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                                            <polyline points="6 9 12 15 18 9"></polyline>
+                                        </svg>
+                                    </span>
+                                </div>
+                                @if (HasFieldError("Mfa"))
+                                {
+                                    <span class="vogel-form-field-error">@GetFieldError("Mfa")</span>
+                                }
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- SECCIÓN 2: DATOS DEMOGRÁFICOS Y CONTACTO -->
+                    <section class="vogel-form-section" aria-labelledby="section-user-profile">
+                        <h3 id="section-user-profile" class="vogel-form-section-title">Datos Demográficos y Contacto</h3>
+
+                        <div class="vogel-form-row vogel-form-row--2col">
+                            <div class="vogel-form-group">
+                                <label class="vogel-form-label" for="txtUserFirstName">Nombres (first_name) *</label>
+                                <input id="txtUserFirstName"
+                                       type="text"
+                                       class="vogel-form-input @(HasFieldError("FirstName") ? "vogel-form-input--error" : string.Empty)"
+                                       maxlength="@MaxFirstNameLength"
+                                       @bind="FirstName"
+                                       disabled="@IsFormDisabled"
+                                       placeholder="Ej. Carlos" />
+                                @if (HasFieldError("FirstName"))
+                                {
+                                    <span class="vogel-form-field-error">@GetFieldError("FirstName")</span>
+                                }
+                            </div>
+
+                            <div class="vogel-form-group">
+                                <label class="vogel-form-label" for="txtUserLastName">Apellidos (last_name)</label>
+                                <input id="txtUserLastName"
+                                       type="text"
+                                       class="vogel-form-input @(HasFieldError("LastName") ? "vogel-form-input--error" : string.Empty)"
+                                       maxlength="@MaxLastNameLength"
+                                       @bind="LastName"
+                                       disabled="@IsFormDisabled"
+                                       placeholder="Ej. Gómez" />
+                                @if (HasFieldError("LastName"))
+                                {
+                                    <span class="vogel-form-field-error">@GetFieldError("LastName")</span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="vogel-form-row vogel-form-row--2col">
+                            <div class="vogel-form-group">
+                                <label class="vogel-form-label" for="txtUserEmail">Correo Electrónico (email) *</label>
+                                <input id="txtUserEmail"
+                                       type="email"
+                                       class="vogel-form-input @(HasFieldError("Email") ? "vogel-form-input--error" : string.Empty)"
+                                       maxlength="@MaxEmailLength"
+                                       @bind="Email"
+                                       disabled="@IsFormDisabled"
+                                       placeholder="Ej. carlos.gomez@dominio.com" />
+                                @if (HasFieldError("Email"))
+                                {
+                                    <span class="vogel-form-field-error">@GetFieldError("Email")</span>
+                                }
+                            </div>
+
+                            <div class="vogel-form-group">
+                                <label class="vogel-form-label" for="txtUserAlias">Alias</label>
+                                <input id="txtUserAlias"
+                                       type="text"
+                                       class="vogel-form-input @(HasFieldError("Alias") ? "vogel-form-input--error" : string.Empty)"
+                                       maxlength="@MaxAliasLength"
+                                       @bind="Alias"
+                                       disabled="@IsFormDisabled"
+                                       placeholder="Opcional (por defecto username)" />
+                                @if (HasFieldError("Alias"))
+                                {
+                                    <span class="vogel-form-field-error">@GetFieldError("Alias")</span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="vogel-form-row vogel-form-row--2col">
+                            <div class="vogel-form-group">
+                                <label class="vogel-form-label" for="txtUserAvatar">Avatar (URL / ruta)</label>
+                                <input id="txtUserAvatar"
+                                       type="text"
+                                       class="vogel-form-input @(HasFieldError("Avatar") ? "vogel-form-input--error" : string.Empty)"
+                                       maxlength="@MaxAvatarLength"
+                                       @bind="Avatar"
+                                       disabled="@IsFormDisabled"
+                                       placeholder="Opcional (máximo 500 caracteres)" />
+                                @if (HasFieldError("Avatar"))
+                                {
+                                    <span class="vogel-form-field-error">@GetFieldError("Avatar")</span>
+                                }
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- SECCIÓN 3: INACTIVACIÓN DEL USUARIO -->
+                    @if (CanShowDeactivateSection)
+                    {
+                        <section class="vogel-form-section vogel-form-danger-zone" aria-labelledby="section-user-deactivate">
+                            <h3 id="section-user-deactivate" class="vogel-form-section-title vogel-form-danger-zone__title">Inactivación del Usuario</h3>
+                            <p class="vogel-form-danger-zone__desc">
+                                La inactivación lógica deshabilita la cuenta en el proveedor de identidad, cambia su estado a <strong>Inactivo</strong> y revoca sus vinculaciones en sistemas y roles. No se permite inactivar la propia cuenta autenticada.
+                            </p>
+
+                            <div class="vogel-form-group">
+                                <label class="vogel-form-label" for="txtUserDelDescription">Motivo de inactivación (del_description)</label>
+                                <textarea id="txtUserDelDescription"
+                                          class="vogel-form-textarea @(HasFieldError("DelDescription") ? "vogel-form-textarea--error" : string.Empty)"
+                                          rows="3"
+                                          maxlength="@MaxDelDescriptionLength"
+                                          @bind="DelDescription"
+                                          disabled="@(IsSaving || IsDeactivating)"
+                                          placeholder="Opcional: indique el motivo de la inactivación (máximo 500 caracteres)."></textarea>
+                                @if (HasFieldError("DelDescription"))
+                                {
+                                    <span class="vogel-form-field-error">@GetFieldError("DelDescription")</span>
+                                }
+                            </div>
+
+                            @if (!ShowDeactivateConfirm)
+                            {
+                                <div class="vogel-form-danger-zone__actions">
+                                    <button type="button"
+                                            class="vogel-btn-form-danger-outline"
+                                            @onclick="RequestDeactivateConfirmation"
+                                            disabled="@(IsSaving || IsDeactivating)">
+                                        Inactivar usuario
+                                    </button>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="vogel-form-danger-confirm" role="alertdialog" aria-labelledby="confirm-deactivate-user-title">
+                                    <p id="confirm-deactivate-user-title" class="vogel-form-danger-confirm__text">
+                                        ¿Confirma que desea inactivar al usuario <strong>@Username (@FirstName @LastName)</strong>? Esta acción deshabilitará su acceso y revocará sus roles asignados.
+                                    </p>
+                                    <div class="vogel-form-danger-confirm__buttons">
+                                        <button type="button"
+                                                class="vogel-btn-form-danger"
+                                                @onclick="HandleConfirmDeactivateAsync"
+                                                disabled="@IsDeactivating">
+                                            @if (IsDeactivating)
+                                            {
+                                                <span class="vogel-spinner-small"></span>
+                                            }
+                                            <span>Confirmar inactivación</span>
+                                        </button>
+                                        <button type="button"
+                                                class="vogel-btn-form-cancel"
+                                                @onclick="CancelDeactivateConfirmation"
+                                                disabled="@IsDeactivating">
+                                            Cancelar inactivación
+                                        </button>
+                                    </div>
+                                </div>
+                            }
+                        </section>
+                    }
+
+                    @if (CanSubmitForm)
+                    {
+                        <div class="vogel-form-actions">
+                            <button type="button"
+                                    class="vogel-btn-form-save"
+                                    @onclick="HandleSubmitAsync"
+                                    disabled="@(IsSaving || IsDeactivating)">
+                                @if (IsSaving)
+                                {
+                                    <span class="vogel-spinner-small"></span>
+                                }
+                                <span>@SubmitButtonText</span>
+                            </button>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </main>
+</div>

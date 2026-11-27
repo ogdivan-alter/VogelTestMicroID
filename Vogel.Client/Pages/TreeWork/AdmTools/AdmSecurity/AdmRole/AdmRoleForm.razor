@@ -1,0 +1,258 @@
+@page "/admsec/role/create"
+@page "/admsec/role/edit"
+@namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmRole
+
+<PageTitle>@PageTitleText</PageTitle>
+
+<div class="vogel-form-mock-view">
+    <HeaderWork Title="@HeaderTitle"
+                Color="#0c0e14"
+                TextExit="Salir"
+                ActionExit="/admsec/role"
+                OnExit="HandleExitRequest" />
+
+    <main class="vogel-form-mock-body" role="main">
+        <div class="vogel-form-mock-container">
+            @if (ShowExitConfirm)
+            {
+                <div class="vogel-form-danger-confirm" role="alertdialog" aria-labelledby="confirm-exit-role-title" style="margin-bottom: 1rem;">
+                    <p id="confirm-exit-role-title" class="vogel-form-danger-confirm__text">
+                        ¿Desea salir del formulario? Los cambios no guardados se perderán.
+                    </p>
+                    <div class="vogel-form-danger-confirm__buttons">
+                        <button type="button"
+                                class="vogel-btn-form-danger"
+                                @onclick="ConfirmExit"
+                                disabled="@(IsSaving || IsDeactivating)">
+                            Salir sin guardar
+                        </button>
+                        <button type="button"
+                                class="vogel-btn-form-cancel"
+                                @onclick="CancelExitConfirmation"
+                                disabled="@(IsSaving || IsDeactivating)">
+                            Continuar editando
+                        </button>
+                    </div>
+                </div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(SuccessMessage))
+            {
+                <div class="vogel-form-alert-success" role="alert">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                        <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                    </svg>
+                    <span>@SuccessMessage</span>
+                    <button type="button" class="vogel-alert-close" aria-label="Cerrar alerta" @onclick="ClearSuccessMessage">&times;</button>
+                </div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+            {
+                <div class="vogel-form-alert-error" role="alert">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="12" y1="8" x2="12" y2="12"></line>
+                        <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                    </svg>
+                    <span>@ErrorMessage</span>
+                    <button type="button" class="vogel-alert-close" aria-label="Cerrar alerta" @onclick="ClearErrorMessage">&times;</button>
+                </div>
+            }
+
+            <div class="vogel-form-card">
+                @if (IsLoadingInitial)
+                {
+                    <div class="vogel-form-loading" role="status" aria-live="polite">
+                        <span class="vogel-spinner-small"></span>
+                        <span>Cargando información del rol...</span>
+                    </div>
+                }
+                else
+                {
+                    <section class="vogel-form-section" aria-labelledby="section-role-general">
+                        <h3 id="section-role-general" class="vogel-form-section-title">Datos Generales</h3>
+
+                        <div class="vogel-form-row @(IsEditMode ? "vogel-form-row--3col" : "vogel-form-row--2col")">
+                            <div class="vogel-form-group">
+                                <label class="vogel-form-label" for="txtRoleSystem">Sistema</label>
+                                <input id="txtRoleSystem"
+                                       type="text"
+                                       class="vogel-form-input"
+                                       value="@SystemDisplayText"
+                                       readonly
+                                       disabled />
+                                <small class="vogel-form-helper">Asignado automáticamente por la configuración del sistema.</small>
+                            </div>
+
+                            @if (IsEditMode)
+                            {
+                                <div class="vogel-form-group">
+                                    <label class="vogel-form-label" for="txtRoleId">ID Rol</label>
+                                    <input id="txtRoleId"
+                                           type="text"
+                                           class="vogel-form-input"
+                                           value="@IdRole"
+                                           readonly
+                                           disabled />
+                                </div>
+                            }
+
+                            <div class="vogel-form-group">
+                                <label class="vogel-form-label" for="txtRoleStatus">Estado</label>
+                                <input id="txtRoleStatus"
+                                       type="text"
+                                       class="vogel-form-input"
+                                       value="@StatusDisplayText"
+                                       readonly
+                                       disabled />
+                            </div>
+                        </div>
+
+                        <div class="vogel-form-row vogel-form-row--2col">
+                            <div class="vogel-form-group">
+                                <label class="vogel-form-label" for="txtRoleCodename">Codename *</label>
+                                <input id="txtRoleCodename"
+                                       type="text"
+                                       class="vogel-form-input @(HasFieldError("Codename") ? "vogel-form-input--error" : string.Empty)"
+                                       maxlength="@MaxCodenameLength"
+                                       @bind="Codename"
+                                       disabled="@IsFormDisabled"
+                                       placeholder="Ej. sec_operator" />
+                                @if (HasFieldError("Codename"))
+                                {
+                                    <span class="vogel-form-field-error">@GetFieldError("Codename")</span>
+                                }
+                            </div>
+
+                            <div class="vogel-form-group">
+                                <label class="vogel-form-label" for="txtRoleName">Nombre (Name) *</label>
+                                <input id="txtRoleName"
+                                       type="text"
+                                       class="vogel-form-input @(HasFieldError("Name") ? "vogel-form-input--error" : string.Empty)"
+                                       maxlength="@MaxNameLength"
+                                       @bind="Name"
+                                       disabled="@IsFormDisabled"
+                                       placeholder="Ej. Operador de Seguridad" />
+                                @if (HasFieldError("Name"))
+                                {
+                                    <span class="vogel-form-field-error">@GetFieldError("Name")</span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="vogel-form-row vogel-form-row--2col">
+                            <div class="vogel-form-group">
+                                <label class="vogel-form-label" for="txtRoleDescription">Descripción</label>
+                                <textarea id="txtRoleDescription"
+                                          class="vogel-form-textarea @(HasFieldError("Description") ? "vogel-form-textarea--error" : string.Empty)"
+                                          rows="3"
+                                          maxlength="@MaxDescriptionLength"
+                                          @bind="Description"
+                                          disabled="@IsFormDisabled"
+                                          placeholder="Opcional: descripción funcional del rol (máximo 300 caracteres)."></textarea>
+                                @if (HasFieldError("Description"))
+                                {
+                                    <span class="vogel-form-field-error">@GetFieldError("Description")</span>
+                                }
+                            </div>
+
+                            <div class="vogel-form-group">
+                                <span id="lblRoleIsAdmin" class="vogel-form-label">Nivel Administrativo</span>
+                                <div style="padding-top: 0.4rem;">
+                                    <label style="display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                                        <input type="checkbox"
+                                               @bind="IsAdmin"
+                                               disabled="@IsFormDisabled" />
+                                        <span>Rol de Administrador del Sistema (<code>is_admin = true</code>)</span>
+                                    </label>
+                                </div>
+                                <small class="vogel-form-helper">Otorga condición administrativa sobre el sistema configurado.</small>
+                            </div>
+                        </div>
+                    </section>
+
+                    @if (CanShowDeactivateSection)
+                    {
+                        <section class="vogel-form-section vogel-form-danger-zone" aria-labelledby="section-role-deactivate">
+                            <h3 id="section-role-deactivate" class="vogel-form-section-title vogel-form-danger-zone__title">Inactivación del Rol</h3>
+                            <p class="vogel-form-danger-zone__desc">
+                                La inactivación lógica cambia el estado del rol a <strong>Inactivo</strong> y traslada al histórico sus privilegios y usuarios asignados.
+                            </p>
+
+                            <div class="vogel-form-group">
+                                <label class="vogel-form-label" for="txtRoleDelDescription">Motivo de inactivación (del_description)</label>
+                                <textarea id="txtRoleDelDescription"
+                                          class="vogel-form-textarea @(HasFieldError("DelDescription") ? "vogel-form-textarea--error" : string.Empty)"
+                                          rows="3"
+                                          maxlength="@MaxDelDescriptionLength"
+                                          @bind="DelDescription"
+                                          disabled="@(IsSaving || IsDeactivating)"
+                                          placeholder="Opcional: indique el motivo de la inactivación (máximo 500 caracteres)."></textarea>
+                                @if (HasFieldError("DelDescription"))
+                                {
+                                    <span class="vogel-form-field-error">@GetFieldError("DelDescription")</span>
+                                }
+                            </div>
+
+                            @if (!ShowDeactivateConfirm)
+                            {
+                                <div class="vogel-form-danger-zone__actions">
+                                    <button type="button"
+                                            class="vogel-btn-form-danger-outline"
+                                            @onclick="RequestDeactivateConfirmation"
+                                            disabled="@(IsSaving || IsDeactivating)">
+                                        Inactivar rol
+                                    </button>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="vogel-form-danger-confirm" role="alertdialog" aria-labelledby="confirm-deactivate-role-title">
+                                    <p id="confirm-deactivate-role-title" class="vogel-form-danger-confirm__text">
+                                        ¿Confirma que desea inactivar el rol <strong>@Name (@Codename)</strong>? Esta acción revocará sus privilegios y asignaciones de usuarios vigentes.
+                                    </p>
+                                    <div class="vogel-form-danger-confirm__buttons">
+                                        <button type="button"
+                                                class="vogel-btn-form-danger"
+                                                @onclick="HandleConfirmDeactivateAsync"
+                                                disabled="@IsDeactivating">
+                                            @if (IsDeactivating)
+                                            {
+                                                <span class="vogel-spinner-small"></span>
+                                            }
+                                            <span>Confirmar inactivación</span>
+                                        </button>
+                                        <button type="button"
+                                                class="vogel-btn-form-cancel"
+                                                @onclick="CancelDeactivateConfirmation"
+                                                disabled="@IsDeactivating">
+                                            Cancelar inactivación
+                                        </button>
+                                    </div>
+                                </div>
+                            }
+                        </section>
+                    }
+
+                    @if (CanSubmitForm)
+                    {
+                        <div class="vogel-form-actions">
+                            <button type="button"
+                                    class="vogel-btn-form-save"
+                                    @onclick="HandleSubmitAsync"
+                                    disabled="@(IsSaving || IsDeactivating)">
+                                @if (IsSaving)
+                                {
+                                    <span class="vogel-spinner-small"></span>
+                                }
+                                <span>@SubmitButtonText</span>
+                            </button>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </main>
+</div>

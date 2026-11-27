@@ -1,0 +1,26 @@
+@page "/admsec/role"
+@namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmRole
+
+<WorkViewFrame BlockWork="@ModuleBlockWork" ShowActionToolbar="false" />
+
+@code {
+    private BlockWork CreateBlockWork() => new()
+    {
+        Codename = "adm_role",
+        Title = "Administración de Roles",
+        ShowInfo = true,
+        KeyMasterAttribute = "IdSystem",
+        KeyDetailAttribute = "IdRole",
+        ActionSet = new ActionBlockWork
+        {
+            Exit = "/admsec/menu"
+        },
+        ViewSet = new ViewBlockWork
+        {
+            Info = nameof(AdmRoleInfo),
+            Capture = nameof(AdmRoleCapture),
+            Filter = nameof(AdmRoleFilter),
+            List = nameof(AdmRoleList)
+        }
+    };
+}

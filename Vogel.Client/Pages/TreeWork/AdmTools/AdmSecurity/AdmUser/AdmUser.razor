@@ -1,0 +1,26 @@
+@page "/admsec/user"
+@namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmUser
+
+<WorkViewFrame BlockWork="@ModuleBlockWork" ShowActionToolbar="false" />
+
+@code {
+    private BlockWork CreateBlockWork() => new()
+    {
+        Codename = "adm_user",
+        Title = "Administración de Usuarios",
+        ShowInfo = true,
+        KeyMasterAttribute = "IdSystem",
+        KeyDetailAttribute = "IdUser",
+        ActionSet = new ActionBlockWork
+        {
+            Exit = "/admsec/menu"
+        },
+        ViewSet = new ViewBlockWork
+        {
+            Info = nameof(AdmUserInfo),
+            Capture = nameof(AdmUserCapture),
+            Filter = nameof(AdmUserFilter),
+            List = nameof(AdmUserList)
+        }
+    };
+}
