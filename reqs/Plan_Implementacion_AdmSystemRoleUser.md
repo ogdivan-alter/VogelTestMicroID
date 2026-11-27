@@ -18,7 +18,7 @@
 | **Fase 5** | Backend BFF Módulo `user` (`UsersController`, `Api` + `Mock` + auto-vinculación `/sysusr/create`) | `[x]` Completada | Dev Backend |
 | **Fase 6** | Frontend Blazor `AdmSystem` + ocultamiento estricto en menú/navegación (`Vogel.Client`) | `[x]` Completada | Dev Frontend |
 | **Fase 7** | Frontend Blazor `AdmRole` y `AdmUser` (`Vogel.Client`) | `[x]` Completada | Dev Frontend |
-| **Fase 8** | Pruebas unitarias completas (`Vogel.Tests`) y compilación limpia | `[ ]` Pendiente | Dev Full-Stack |
+| **Fase 8** | Pruebas unitarias completas (`Vogel.Tests`) y compilación limpia | `[x]` Completada | Dev Full-Stack |
 | **Fase 9** | Auditoría de Seguridad de la Información (`vogel-infosec-guardian`) | `[ ]` Pendiente | `vogel-infosec-guardian` |
 | **Fase 10** | Verificación QA End-to-End en modos `Mock` y `Api` (`vogel-qa-verifier`) | `[ ]` Pendiente | `vogel-qa-verifier` |
 | **Fase 11** | Archivo documental en `VogelTestMicroID-Docs`, limpieza de `reqs/` y Pull Request a `main` | `[ ]` Pendiente | `vogel-req-analyst` |
@@ -86,11 +86,11 @@
 - `[x]` **T7.3** Crear los componentes Code-Behind de `AdmUser` en `Vogel.Client/Pages/TreeWork/AdmTools/AdmSecurity/AdmUser/` (`AdmUser`, `AdmUserInfo`, `AdmUserCapture`, `AdmUserFilter`, `AdmUserList`, `AdmUserForm` en `/admsec/user`, `/admsec/user/create`, `/admsec/user/edit`, con campo contraseña únicamente en creación `self`, `autocomplete="new-password"` y limpieza en memoria tras envío).
 
 ### Fase 8 — Pruebas Unitarias (`Vogel.Tests`) y Compilación
-- `[ ]` **T8.1** Pruebas unitarias de `SystemsController`, `RolesController` y `UsersController` (`401`, `403` RBAC, `403` no-admin MicroID en `SystemsController`, `400`/`422`, `200`/`201`, `Reactivate` exigiendo `Create`).
-- `[ ]` **T8.2** Pruebas unitarias de `MicroIdSystemAdminAuthorizationService`, `MockSystemAdminAuthorizationService` y exclusión de `/admsec/system` en `MicroIdAuthService`/`MockAuthProviderService`.
-- `[ ]` **T8.3** Pruebas unitarias de proveedores `Api` (anti-BOLA/IDOR, auto-vinculación `/sysusr/create`, bloqueo inactivación `MICROID`, bloqueo auto-inactivación usuario) y `Mock`.
-- `[ ]` **T8.4** Pruebas unitarias de `AdmSystemStateService`, `AdmRoleStateService`, `AdmUserStateService` y filtrado de menú para usuarios no-admin de MicroID.
-- `[ ]` **T8.5** Ejecutar `dotnet build Vogel.slnx` (0 errores, 0 advertencias) y `dotnet test Vogel.slnx --no-build` (100% en verde).
+- `[x]` **T8.1** Pruebas unitarias de `SystemsController`, `RolesController` y `UsersController` (`401`, `403` RBAC, `403` no-admin MicroID en `SystemsController`, `400`/`422`, `200`/`201`, `Reactivate` exigiendo `Create`).
+- `[x]` **T8.2** Pruebas unitarias de `MicroIdSystemAdminAuthorizationService`, `MockSystemAdminAuthorizationService` y exclusión de `/admsec/system` en `MicroIdAuthService`/`MockAuthProviderService`.
+- `[x]` **T8.3** Pruebas unitarias de proveedores `Api` (anti-BOLA/IDOR, auto-vinculación `/sysusr/create`, bloqueo inactivación `MICROID`, bloqueo auto-inactivación usuario) y `Mock`.
+- `[x]` **T8.4** Pruebas unitarias de `AdmSystemStateService`, `AdmRoleStateService`, `AdmUserStateService` y filtrado de menú para usuarios no-admin de MicroID.
+- `[x]` **T8.5** Ejecutar `dotnet build Vogel.slnx` (0 errores, 0 advertencias) y `dotnet test Vogel.slnx --no-build` (100% en verde).
 
 ### Fase 9 — Auditoría de Seguridad de la Información (`vogel-infosec-guardian`)
 - `[ ]` **T9.1** Ejecutar auditoría completa de `vogel-infosec-guardian` cubriendo OWASP A01, *fail-closed*, restricción exclusiva Admin MicroID en backend/menú/DOM, anti-BOLA/IDOR, no-logging de contraseñas, `Cache-Control: no-store, no-cache`, cero URLs hardcodeadas y SVGs seguros.
@@ -118,3 +118,4 @@
 | 2026-11-27 | Fase 5 completada | Implementados `IUserAdminProviderService`, `MicroIdUserSystemModels` + extensión de `MicroIdUserModels`, `MicroIdUserAdminService` (`/user/*` + auto-vinculación `/sysusr/create`, *ownership check* `/sysusr/get`, bloqueo de auto-inactivación `422`, re-vinculación en reactivación y cero logging de contraseñas), `MockUserAdminService` (`SemaphoreSlim`) y `UsersController` (`api/users`, `api/v1/users` con `AuthorizeByActionAsync` sobre `/admsec/user`), registrados en `Program.cs`. |
 | 2026-11-27 | Fase 6 completada | Expuesto `SessionState.IsMicroIdSystemAdmin` con filtrado *fail-closed* de `/admsec/system` en `SessionState`, `MainMenu` y `SecondaryMenu`. Implementados `IAdmSystemStateService` / `AdmSystemStateService` y componentes Code-Behind completos de `AdmSystem` (`AdmSystem`, `AdmSystemInfo`, `AdmSystemCapture`, `AdmSystemFilter`, `AdmSystemList`, `AdmSystemForm`) con guard doble y ausencia total en DOM para no-admins de `MICROID`. |
 | 2026-11-27 | Fase 7 completada | Implementados `IAdmRoleStateService` / `AdmRoleStateService` e `IAdmUserStateService` / `AdmUserStateService` registrados en `Vogel.Client/Program.cs`. Creados los componentes Code-Behind completos de `AdmRole` (`/admsec/role*`) y `AdmUser` (`/admsec/user*`, con campo de contraseña exclusivo para creación `self`, `autocomplete="new-password"` y limpieza inmediata en memoria). |
+| 2026-11-27 | Fase 8 completada | Añadidas suites de pruebas unitarias en `Vogel.Tests` (`AdminControllersTests`, `SystemAdminAuthorizationTests`, `SystemRoleUserAdminServicesTests`, `ClientAdminStateAndMenuGuardTests`) cubriendo controladores, restricción exclusiva Admin MicroID, anti-BOLA/IDOR, auto-vinculación `/sysusr/create`, protección de `MICROID` y auto-inactivación, cero logging de contraseñas, servicios de estado y guards de menú. Compilación limpia (`0` advertencias, `0` errores) y 100% de pruebas en verde. |
