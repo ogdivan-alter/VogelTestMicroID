@@ -1,0 +1,707 @@
+using System.Net;
+using Microsoft.Extensions.Options;
+using Vogel.Server.Configuration;
+using Vogel.Server.Models.MicroId;
+using Vogel.Shared.DTOs;
+
+namespace Vogel.Server.Services.MicroId;
+
+/// <summary>
+/// Implementación de <see cref="IRoleAdminProviderService"/> contra los endpoints /role/* de MicroID,
+/// aplicando ownership check anti-BOLA/IDOR contra <see cref="MicroIdOptions.SystemNumericId"/>.
+/// </summary>
+public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
+{
+    private const int MaxCodenameLength = 100;
+    private const int MaxNameLength = 150;
+    private const int MaxDescriptionLength = 300;
+    private const int MaxSearchLength = 150;
+    private const int MaxDelDescriptionLength = 500;
+
+    private readonly IMicroIdApiClient _apiClient;
+    private readonly MicroIdOptions _options;
+    private readonly ILogger<MicroIdRoleAdminService> _logger;
+
+    public MicroIdRoleAdminService(
+        IMicroIdApiClient apiClient,
+        IOptions<MicroIdOptions> options,
+        ILogger<MicroIdRoleAdminService> logger)
+    {
+        _apiClient = apiClient;
+        _options = options.Value;
+        _logger = logger;
+    }
+
+    public async Task<RoleAdminListResult> ListRolesAsync(
+        string token,
+        string? status = null,
+        string? search = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new RoleAdminListResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        var trimmedSearch = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
+        if (trimmedSearch is { Length: > MaxSearchLength })
+        {
+            return new RoleAdminListResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, $"El filtro de búsqueda no puede exceder los {MaxSearchLength} caracteres."));
+        }
+
+        var normalizedStatus = NormalizeStatusFilter(status);
+
+        var request = new MicroIdListRoleRequest(
+            IdSystem: _options.SystemNumericId,
+            Filter: new MicroIdListRoleFilter(
+                Status: normalizedStatus,
+                Search: trimmedSearch));
+
+        var result = await _apiClient.PostAsync<MicroIdListRoleRequest, MicroIdListRoleResponse>(
+            "role/list",
+            request,
+            bearerToken: token,
+            cancellationToken: cancellationToken);
+
+        if (!result.IsSuccess || result.Data is null)
+        {
+            var (statusCode, errorMessage) = MapListError(result.Code, result.StatusCode);
+            _logger.LogWarning(
+                "Consulta administrativa de roles en MicroID (/role/list) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                statusCode,
+                SanitizeForLog(result.Code));
+
+            return new RoleAdminListResult(
+                false,
+                statusCode,
+                null,
+                new BackendErrorDto(statusCode, errorMessage));
+        }
+
+        var items = result.Data.Items
+            .Where(r => r.IdSystem == _options.SystemNumericId)
+            .Select(MapToAdminItemDto)
+            .ToList();
+
+        var response = new RoleAdminListResponseDto
+        {
+            SystemCode = _options.SystemId,
+            IdSystem = result.Data.IdSystem > 0 ? result.Data.IdSystem : _options.SystemNumericId,
+            Items = items,
+            Total = items.Count
+        };
+
+        _logger.LogInformation(
+            "Consulta administrativa de roles exitosa para sistema '{SystemCode}' ({Count} registros).",
+            SanitizeForLog(response.SystemCode),
+            response.Items.Count);
+
+        return new RoleAdminListResult(true, StatusCodes.Status200OK, response, null);
+    }
+
+    public async Task<RoleAdminDetailResult> GetRoleAsync(
+        string token,
+        int idRole,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new RoleAdminDetailResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        if (idRole <= 0)
+        {
+            return new RoleAdminDetailResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del rol debe ser mayor a 0."));
+        }
+
+        var result = await _apiClient.PostAsync<MicroIdGetRoleRequest, MicroIdRoleDetailResponse>(
+            "role/get",
+            new MicroIdGetRoleRequest(idRole),
+            bearerToken: token,
+            cancellationToken: cancellationToken);
+
+        if (!result.IsSuccess || result.Data is null)
+        {
+            var (statusCode, errorMessage) = MapOperationError(
+                result.Code,
+                result.StatusCode,
+                result.Message,
+                notFoundOnInactiveMaster: true);
+
+            _logger.LogWarning(
+                "Consulta individual de rol {RoleId} en MicroID (/role/get) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                idRole,
+                statusCode,
+                SanitizeForLog(result.Code));
+
+            return new RoleAdminDetailResult(
+                false,
+                statusCode,
+                null,
+                new BackendErrorDto(statusCode, errorMessage));
+        }
+
+        if (result.Data.IdSystem != _options.SystemNumericId)
+        {
+            _logger.LogWarning(
+                "Anti-BOLA/IDOR en /role/get: el rol {RoleId} pertenece al sistema {ReturnedSystemId} y no al sistema configurado {ConfiguredSystemId}.",
+                idRole,
+                result.Data.IdSystem,
+                _options.SystemNumericId);
+
+            return new RoleAdminDetailResult(
+                false,
+                StatusCodes.Status404NotFound,
+                null,
+                new BackendErrorDto(StatusCodes.Status404NotFound, "El rol solicitado no existe o se encuentra inactivo."));
+        }
+
+        return new RoleAdminDetailResult(
+            true,
+            StatusCodes.Status200OK,
+            MapToAdminItemDto(result.Data),
+            null);
+    }
+
+    public async Task<CreateRoleResult> CreateRoleAsync(
+        string token,
+        CreateRoleRequestDto request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new CreateRoleResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        var validationError = ValidateRolePayload(
+            request?.Codename,
+            request?.Name,
+            request?.Description);
+
+        if (validationError is not null || request is null)
+        {
+            return new CreateRoleResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, validationError ?? "Solicitud de creación de rol inválida."));
+        }
+
+        var payload = new MicroIdCreateRoleRequest(
+            IdSystem: _options.SystemNumericId,
+            Codename: request.Codename.Trim(),
+            Name: request.Name.Trim(),
+            Description: string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
+            IsAdmin: request.IsAdmin);
+
+        var result = await _apiClient.PostAsync<MicroIdCreateRoleRequest, MicroIdCreateRoleResponse>(
+            "role/create",
+            payload,
+            bearerToken: token,
+            cancellationToken: cancellationToken);
+
+        if (!result.IsSuccess || result.Data is null)
+        {
+            var (statusCode, errorMessage) = MapOperationError(
+                result.Code,
+                result.StatusCode,
+                result.Message,
+                notFoundOnInactiveMaster: false);
+
+            _logger.LogWarning(
+                "Creación de rol en MicroID (/role/create) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                statusCode,
+                SanitizeForLog(result.Code));
+
+            return new CreateRoleResult(
+                false,
+                statusCode,
+                null,
+                new BackendErrorDto(statusCode, errorMessage));
+        }
+
+        var response = new CreateRoleResponseDto
+        {
+            IdRole = result.Data.IdRole,
+            IdSystem = result.Data.IdSystem,
+            Status = result.Data.Status,
+            DateCreation = result.Data.DateCreation
+        };
+
+        _logger.LogInformation(
+            "Rol {RoleId} creado exitosamente en MicroID para sistema '{SystemCode}'.",
+            response.IdRole,
+            SanitizeForLog(_options.SystemId));
+
+        return new CreateRoleResult(true, StatusCodes.Status201Created, response, null);
+    }
+
+    public async Task<UpdateRoleResult> UpdateRoleAsync(
+        string token,
+        int idRole,
+        UpdateRoleRequestDto request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new UpdateRoleResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        if (idRole <= 0)
+        {
+            return new UpdateRoleResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del rol debe ser mayor a 0."));
+        }
+
+        var validationError = ValidateRolePayload(
+            request?.Codename,
+            request?.Name,
+            request?.Description);
+
+        if (validationError is not null || request is null)
+        {
+            return new UpdateRoleResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, validationError ?? "Solicitud de actualización de rol inválida."));
+        }
+
+        var ownershipError = await VerifyActiveRoleOwnershipAsync(token, idRole, cancellationToken);
+        if (ownershipError is not null)
+        {
+            return new UpdateRoleResult(
+                false,
+                ownershipError.Value.StatusCode,
+                null,
+                ownershipError.Value.Error);
+        }
+
+        var payload = new MicroIdUpdateRoleRequest(
+            IdRole: idRole,
+            Codename: request.Codename.Trim(),
+            Name: request.Name.Trim(),
+            Description: string.IsNullOrWhiteSpace(request.Description) ? string.Empty : request.Description.Trim(),
+            IsAdmin: request.IsAdmin);
+
+        var result = await _apiClient.PostAsync<MicroIdUpdateRoleRequest, MicroIdUpdateRoleResponse>(
+            "role/update",
+            payload,
+            bearerToken: token,
+            cancellationToken: cancellationToken);
+
+        if (!result.IsSuccess || result.Data is null)
+        {
+            var (statusCode, errorMessage) = MapOperationError(
+                result.Code,
+                result.StatusCode,
+                result.Message,
+                notFoundOnInactiveMaster: false);
+
+            _logger.LogWarning(
+                "Actualización de rol {RoleId} en MicroID (/role/update) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                idRole,
+                statusCode,
+                SanitizeForLog(result.Code));
+
+            return new UpdateRoleResult(
+                false,
+                statusCode,
+                null,
+                new BackendErrorDto(statusCode, errorMessage));
+        }
+
+        var response = new UpdateRoleResponseDto
+        {
+            IdRole = result.Data.IdRole,
+            Updated = result.Data.Updated,
+            DateModification = result.Data.DateModification
+        };
+
+        _logger.LogInformation(
+            "Rol {RoleId} actualizado exitosamente en MicroID.",
+            response.IdRole);
+
+        return new UpdateRoleResult(true, StatusCodes.Status200OK, response, null);
+    }
+
+    public async Task<DeactivateRoleResult> DeactivateRoleAsync(
+        string token,
+        int idRole,
+        DeactivateRoleRequestDto? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new DeactivateRoleResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        if (idRole <= 0)
+        {
+            return new DeactivateRoleResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del rol debe ser mayor a 0."));
+        }
+
+        var trimmedDescription = string.IsNullOrWhiteSpace(request?.DelDescription)
+            ? null
+            : request.DelDescription.Trim();
+
+        if (trimmedDescription is { Length: > MaxDelDescriptionLength })
+        {
+            return new DeactivateRoleResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, $"El motivo de inactivación no puede exceder los {MaxDelDescriptionLength} caracteres."));
+        }
+
+        var ownershipError = await VerifyActiveRoleOwnershipAsync(token, idRole, cancellationToken);
+        if (ownershipError is not null)
+        {
+            return new DeactivateRoleResult(
+                false,
+                ownershipError.Value.StatusCode,
+                null,
+                ownershipError.Value.Error);
+        }
+
+        var payload = new MicroIdDeleteRoleRequest(
+            IdRole: idRole,
+            DelDescription: trimmedDescription);
+
+        var result = await _apiClient.PostAsync<MicroIdDeleteRoleRequest, MicroIdDeleteRoleResponse>(
+            "role/delete",
+            payload,
+            bearerToken: token,
+            cancellationToken: cancellationToken);
+
+        if (!result.IsSuccess || result.Data is null)
+        {
+            var (statusCode, errorMessage) = MapOperationError(
+                result.Code,
+                result.StatusCode,
+                result.Message,
+                notFoundOnInactiveMaster: false);
+
+            _logger.LogWarning(
+                "Inactivación de rol {RoleId} en MicroID (/role/delete) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                idRole,
+                statusCode,
+                SanitizeForLog(result.Code));
+
+            return new DeactivateRoleResult(
+                false,
+                statusCode,
+                null,
+                new BackendErrorDto(statusCode, errorMessage));
+        }
+
+        var response = new DeactivateRoleResponseDto
+        {
+            IdRole = result.Data.IdRole,
+            Status = result.Data.Status,
+            CascadedPrivileges = result.Data.CascadedPrivileges,
+            CascadedUsers = result.Data.CascadedUsers
+        };
+
+        _logger.LogInformation(
+            "Rol {RoleId} inactivado exitosamente en MicroID (privilegios: {CascadedPrivileges}, usuarios: {CascadedUsers}).",
+            response.IdRole,
+            response.CascadedPrivileges,
+            response.CascadedUsers);
+
+        return new DeactivateRoleResult(true, StatusCodes.Status200OK, response, null);
+    }
+
+    public async Task<ReactivateRoleResult> ReactivateRoleAsync(
+        string token,
+        int idRole,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new ReactivateRoleResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        if (idRole <= 0)
+        {
+            return new ReactivateRoleResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del rol debe ser mayor a 0."));
+        }
+
+        var ownershipList = await ListRolesAsync(token, status: "I", search: null, cancellationToken);
+        if (!ownershipList.Success || ownershipList.Data is null)
+        {
+            return new ReactivateRoleResult(
+                false,
+                ownershipList.StatusCode,
+                null,
+                ownershipList.Error ?? new BackendErrorDto(
+                    ownershipList.StatusCode,
+                    "No fue posible validar la pertenencia del rol."));
+        }
+
+        var belongsToConfiguredSystem = ownershipList.Data.Items.Any(item =>
+            item.IdRole == idRole &&
+            item.IdSystem == _options.SystemNumericId &&
+            string.Equals(item.Status, "I", StringComparison.OrdinalIgnoreCase));
+
+        if (!belongsToConfiguredSystem)
+        {
+            _logger.LogWarning(
+                "Reactivación bloqueada en /role/reactivate: el rol {RoleId} no existe como inactivo en el sistema configurado {ConfiguredSystemId}.",
+                idRole,
+                _options.SystemNumericId);
+
+            return new ReactivateRoleResult(
+                false,
+                StatusCodes.Status422UnprocessableEntity,
+                null,
+                new BackendErrorDto(
+                    StatusCodes.Status422UnprocessableEntity,
+                    "El rol solicitado no existe como inactivo en el sistema configurado."));
+        }
+
+        var payload = new MicroIdReactivateRoleRequest(IdRole: idRole);
+
+        var result = await _apiClient.PostAsync<MicroIdReactivateRoleRequest, MicroIdReactivateRoleResponse>(
+            "role/reactivate",
+            payload,
+            bearerToken: token,
+            cancellationToken: cancellationToken);
+
+        if (!result.IsSuccess || result.Data is null)
+        {
+            var (statusCode, errorMessage) = MapOperationError(
+                result.Code,
+                result.StatusCode,
+                result.Message,
+                notFoundOnInactiveMaster: false);
+
+            _logger.LogWarning(
+                "Reactivación de rol {RoleId} en MicroID (/role/reactivate) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                idRole,
+                statusCode,
+                SanitizeForLog(result.Code));
+
+            return new ReactivateRoleResult(
+                false,
+                statusCode,
+                null,
+                new BackendErrorDto(statusCode, errorMessage));
+        }
+
+        var response = new ReactivateRoleResponseDto
+        {
+            IdRole = result.Data.IdRole,
+            Status = result.Data.Status,
+            DateModification = result.Data.DateModification
+        };
+
+        _logger.LogInformation(
+            "Rol {RoleId} reactivado exitosamente en MicroID.",
+            response.IdRole);
+
+        return new ReactivateRoleResult(true, StatusCodes.Status200OK, response, null);
+    }
+
+    private async Task<(int StatusCode, BackendErrorDto Error)?> VerifyActiveRoleOwnershipAsync(
+        string token,
+        int idRole,
+        CancellationToken cancellationToken)
+    {
+        var getResult = await _apiClient.PostAsync<MicroIdGetRoleRequest, MicroIdRoleDetailResponse>(
+            "role/get",
+            new MicroIdGetRoleRequest(idRole),
+            bearerToken: token,
+            cancellationToken: cancellationToken);
+
+        if (!getResult.IsSuccess || getResult.Data is null)
+        {
+            var (statusCode, errorMessage) = MapOperationError(
+                getResult.Code,
+                getResult.StatusCode,
+                getResult.Message,
+                notFoundOnInactiveMaster: false);
+
+            return (statusCode, new BackendErrorDto(statusCode, errorMessage));
+        }
+
+        if (getResult.Data.IdSystem != _options.SystemNumericId)
+        {
+            _logger.LogWarning(
+                "Anti-BOLA/IDOR bloqueado sobre rol {RoleId}: pertenece al sistema {ReturnedSystemId} y no al sistema configurado {ConfiguredSystemId}.",
+                idRole,
+                getResult.Data.IdSystem,
+                _options.SystemNumericId);
+
+            return (
+                StatusCodes.Status404NotFound,
+                new BackendErrorDto(StatusCodes.Status404NotFound, "El rol solicitado no existe o no pertenece al sistema configurado."));
+        }
+
+        return null;
+    }
+
+    private static RoleAdminItemDto MapToAdminItemDto(MicroIdRoleDetailResponse item)
+    {
+        return new RoleAdminItemDto
+        {
+            IdRole = item.IdRole,
+            IdSystem = item.IdSystem,
+            Codename = item.Codename,
+            Name = item.Name,
+            Description = item.Description,
+            IsAdmin = item.IsAdmin,
+            Status = item.Status,
+            DateCreation = item.DateCreation,
+            UserCreation = item.UserCreation,
+            DateModification = item.DateModification,
+            UserModification = item.UserModification
+        };
+    }
+
+    private static string? ValidateRolePayload(
+        string? codename,
+        string? name,
+        string? description)
+    {
+        if (string.IsNullOrWhiteSpace(codename))
+        {
+            return "El campo codename es obligatorio.";
+        }
+
+        if (codename.Trim().Length > MaxCodenameLength)
+        {
+            return $"El campo codename no puede exceder los {MaxCodenameLength} caracteres.";
+        }
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return "El campo name es obligatorio.";
+        }
+
+        if (name.Trim().Length > MaxNameLength)
+        {
+            return $"El campo name no puede exceder los {MaxNameLength} caracteres.";
+        }
+
+        if (!string.IsNullOrWhiteSpace(description) && description.Trim().Length > MaxDescriptionLength)
+        {
+            return $"El campo description no puede exceder los {MaxDescriptionLength} caracteres.";
+        }
+
+        return null;
+    }
+
+    private static string? NormalizeStatusFilter(string? status)
+    {
+        if (string.IsNullOrWhiteSpace(status))
+        {
+            return null;
+        }
+
+        var trimmed = status.Trim().ToUpperInvariant();
+        return trimmed is "A" or "I" ? trimmed : null;
+    }
+
+    private static (int StatusCode, string Message) MapListError(string code, HttpStatusCode httpStatus)
+    {
+        return code switch
+        {
+            MicroIdResponseCodes.AuthFailed =>
+                (StatusCodes.Status401Unauthorized, "Sesión inválida o expirada."),
+            MicroIdResponseCodes.InactiveMaster or MicroIdResponseCodes.SystemMismatch or MicroIdResponseCodes.EmptyEffectiveList =>
+                (StatusCodes.Status403Forbidden, "Acceso denegado a los roles del sistema."),
+            MicroIdResponseCodes.IdpCommunication or MicroIdResponseCodes.InternalServer =>
+                (StatusCodes.Status502BadGateway, "Error de comunicación con el servicio de identidad."),
+            _ => ((int)httpStatus >= 400 && (int)httpStatus < 500
+                ? (int)httpStatus
+                : StatusCodes.Status502BadGateway,
+                "Error al consultar los roles del sistema.")
+        };
+    }
+
+    private static (int StatusCode, string Message) MapOperationError(
+        string code,
+        HttpStatusCode httpStatus,
+        string rawMessage,
+        bool notFoundOnInactiveMaster)
+    {
+        var isDuplicateCodename = !string.IsNullOrWhiteSpace(rawMessage) &&
+                                  rawMessage.Contains("codename", StringComparison.OrdinalIgnoreCase);
+
+        if (isDuplicateCodename)
+        {
+            return (StatusCodes.Status422UnprocessableEntity, "Ya existe un rol activo con el codename especificado en el sistema.");
+        }
+
+        return code switch
+        {
+            MicroIdResponseCodes.AuthFailed =>
+                (StatusCodes.Status401Unauthorized, "Sesión inválida o expirada."),
+            MicroIdResponseCodes.InvalidPayload =>
+                (StatusCodes.Status400BadRequest, "Los datos enviados para el rol no son válidos."),
+            MicroIdResponseCodes.InactiveMaster =>
+                (notFoundOnInactiveMaster ? StatusCodes.Status404NotFound : StatusCodes.Status422UnprocessableEntity,
+                    "El rol solicitado no existe o se encuentra inactivo."),
+            MicroIdResponseCodes.SystemMismatch =>
+                (StatusCodes.Status422UnprocessableEntity, "El rol no cumple las reglas de unicidad o pertenencia al sistema configurado."),
+            MicroIdResponseCodes.IdpCommunication or MicroIdResponseCodes.InternalServer =>
+                (StatusCodes.Status502BadGateway, "Error de comunicación con el servicio de identidad."),
+            _ => ((int)httpStatus >= 400 && (int)httpStatus < 500
+                ? (int)httpStatus
+                : StatusCodes.Status502BadGateway,
+                "No fue posible completar la operación sobre el rol.")
+        };
+    }
+
+    private static string SanitizeForLog(string? value)
+    {
+        return string.IsNullOrEmpty(value)
+            ? string.Empty
+            : value.Replace("\r", string.Empty, StringComparison.Ordinal)
+                   .Replace("\n", string.Empty, StringComparison.Ordinal);
+    }
+}

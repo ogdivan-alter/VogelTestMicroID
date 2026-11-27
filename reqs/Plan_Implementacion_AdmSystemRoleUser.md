@@ -14,7 +14,7 @@
 | **Fase 1** | Contratos compartidos (`Vogel.Shared`), `User.IsMicroIdSystemAdmin` y datos `Mock` RBAC | `[x]` Completada | Dev Full-Stack |
 | **Fase 2** | Autorización Admin MicroID y filtrado de menú/privilegios en BFF (`Vogel.Server`) | `[x]` Completada | Dev Backend |
 | **Fase 3** | Backend BFF Módulo `system` (`SystemsController`, `Api` + `Mock`) | `[x]` Completada | Dev Backend |
-| **Fase 4** | Backend BFF Módulo `role` (`RolesController`, `Api` + `Mock`) | `[ ]` Pendiente | Dev Backend |
+| **Fase 4** | Backend BFF Módulo `role` (`RolesController`, `Api` + `Mock`) | `[x]` Completada | Dev Backend |
 | **Fase 5** | Backend BFF Módulo `user` (`UsersController`, `Api` + `Mock` + auto-vinculación `/sysusr/create`) | `[ ]` Pendiente | Dev Backend |
 | **Fase 6** | Frontend Blazor `AdmSystem` + ocultamiento estricto en menú/navegación (`Vogel.Client`) | `[ ]` Pendiente | Dev Frontend |
 | **Fase 7** | Frontend Blazor `AdmRole` y `AdmUser` (`Vogel.Client`) | `[ ]` Pendiente | Dev Frontend |
@@ -52,10 +52,10 @@
 - `[x]` **T3.5** Registrar `ISystemAdminAuthorizationService` e `ISystemAdminProviderService` en `Vogel.Server/Program.cs` según `AuthProvider`.
 
 ### Fase 4 — Backend BFF Módulo `role` (`Vogel.Server`)
-- `[ ]` **T4.1** Crear `Vogel.Server/Services/IRoleAdminProviderService.cs` con resultados tipados y los 6 métodos CRUD.
-- `[ ]` **T4.2** Crear `Vogel.Server/Models/MicroId/MicroIdRoleModels.cs` y `Vogel.Server/Services/MicroId/MicroIdRoleAdminService.cs` consumiendo `/role/*`, con *ownership check* anti-BOLA/IDOR contra `MicroIdOptions.SystemNumericId` en `Get`, `Update`, `Delete` y `Reactivate`.
-- `[ ]` **T4.3** Crear `Vogel.Server/Services/MockRoleAdminService.cs` thread-safe (`SemaphoreSlim`) replicando unicidad de `codename`, `is_admin`, inactivación y reactivación.
-- `[ ]` **T4.4** Crear `Vogel.Server/Controllers/RolesController.cs` (`api/roles`, `api/v1/roles`) con `AuthorizeByActionAsync(token, "/admsec/role", ...)` y registrar en `Program.cs`.
+- `[x]` **T4.1** Crear `Vogel.Server/Services/IRoleAdminProviderService.cs` con resultados tipados y los 6 métodos CRUD.
+- `[x]` **T4.2** Crear `Vogel.Server/Models/MicroId/MicroIdRoleModels.cs` y `Vogel.Server/Services/MicroId/MicroIdRoleAdminService.cs` consumiendo `/role/*`, con *ownership check* anti-BOLA/IDOR contra `MicroIdOptions.SystemNumericId` en `Get`, `Update`, `Delete` y `Reactivate`.
+- `[x]` **T4.3** Crear `Vogel.Server/Services/MockRoleAdminService.cs` thread-safe (`SemaphoreSlim`) replicando unicidad de `codename`, `is_admin`, inactivación y reactivación.
+- `[x]` **T4.4** Crear `Vogel.Server/Controllers/RolesController.cs` (`api/roles`, `api/v1/roles`) con `AuthorizeByActionAsync(token, "/admsec/role", ...)` y registrar en `Program.cs`.
 
 ### Fase 5 — Backend BFF Módulo `user` (`Vogel.Server`)
 - `[ ]` **T5.1** Crear `Vogel.Server/Services/IUserAdminProviderService.cs` con resultados tipados y los 6 métodos CRUD.
@@ -114,3 +114,4 @@
 | 2026-11-27 | Fase 1 completada | Aprobados documentos en `reqs/`. Implementados DTOs compartidos (`SystemAdminDtos.cs`, `RoleAdminDtos.cs`, `UserAdminDtos.cs` alineados con longitudes y validaciones reales de MicroID y sin exposición de contraseñas), propiedad `User.IsMicroIdSystemAdmin` (`false` por defecto) y extensión de `IMockDataService` / `MockDataService` con árbol de Seguridad (`Id = 3` `/admsec/menu`), privilegios `/admsec/system`, `/admsec/role`, `/admsec/user`, perfiles RBAC, `non_admin_sys_user` sin rol admin en `MICROID` y catálogos semilla de sistemas, roles, usuarios y relaciones. |
 | 2026-11-27 | Fase 2 completada | Extendido `MicroIdOptions` y `appsettings.json` con `SystemAdminUsers` vacío por defecto (*fail-closed*). Creados `ISystemAdminAuthorizationService`, `MicroIdSystemAdminAuthorizationService` (validación criptográfica en servidor vía `/auth` + `SystemId == "MICROID"` + `SystemNumericId == 1` + allowlist) y `MockSystemAdminAuthorizationService` (sesión en `MockSessionStore` + rol activo `is_admin = true` en `MICROID`), registrados en `Program.cs`. Actualizados `MicroIdAuthService` y `MockAuthProviderService` para poblar `User.IsMicroIdSystemAdmin` y excluir `/admsec/system` en `LoginAsync` y `GetPrivilegesAsync` cuando no es admin MicroID. Extendido `SecurityHeadersMiddleware` con `Cache-Control: no-store, no-cache` y `Pragma: no-cache` para `/api/systems`, `/api/roles`, `/api/users` y `/api/v1/*`. |
 | 2026-11-27 | Fase 3 completada | Implementados `ISystemAdminProviderService`, `MicroIdSystemModels`, `MicroIdSystemAdminService` (`/supsys/*` con protección anti-inactivación de `MICROID`), `MockSystemAdminService` (`SemaphoreSlim`) y `SystemsController` (`api/systems`, `api/v1/systems` con doble barrera `ISystemAdminAuthorizationService` + `AuthorizeByActionAsync` sobre `/admsec/system`), registrados en `Program.cs`. |
+| 2026-11-27 | Fase 4 completada | Implementados `IRoleAdminProviderService`, `MicroIdRoleModels`, `MicroIdRoleAdminService` (`/role/*` con *ownership check* anti-BOLA/IDOR contra `MicroIdOptions.SystemNumericId`), `MockRoleAdminService` (`SemaphoreSlim`, unicidad de `codename` y `is_admin`) y `RolesController` (`api/roles`, `api/v1/roles` con `AuthorizeByActionAsync` sobre `/admsec/role`), registrados en `Program.cs`. |
