@@ -57,6 +57,19 @@ builder.Services.AddHttpClient<IMicroIdApiClient, MicroIdApiClient>((sp, client)
     client.Timeout = TimeSpan.FromSeconds(opts.TimeoutSeconds);
 });
 
+// Autorización exclusiva de administrador del sistema base MICROID (Api [MicroID] por defecto, Mock explícito)
+builder.Services.AddScoped<MicroIdSystemAdminAuthorizationService>();
+builder.Services.AddScoped<MockSystemAdminAuthorizationService>();
+builder.Services.AddScoped<ISystemAdminAuthorizationService>(sp =>
+{
+    var configuration = sp.GetRequiredService<IConfiguration>();
+    var authProvider = configuration.GetValue<string>("AuthProvider", "Api") ?? "Api";
+
+    return string.Equals(authProvider, "Mock", StringComparison.OrdinalIgnoreCase)
+        ? sp.GetRequiredService<MockSystemAdminAuthorizationService>()
+        : sp.GetRequiredService<MicroIdSystemAdminAuthorizationService>();
+});
+
 // Proveedores de autenticación desacoplados para el BFF (Api [MicroID] por defecto, Mock explícito)
 builder.Services.AddScoped<MicroIdAuthService>();
 builder.Services.AddScoped<MockAuthProviderService>();

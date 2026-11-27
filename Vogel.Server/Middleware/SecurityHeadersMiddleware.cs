@@ -3,11 +3,25 @@ namespace Vogel.Server.Middleware;
 /// <summary>
 /// Middleware de cabeceras HTTP de seguridad para cumplimiento de estándares OWASP y CWE.
 /// Carga dinámicamente las directivas de seguridad (CSP, X-Frame-Options, Referrer-Policy, X-XSS-Protection)
-/// configuradas en appsettings.json.
+/// configuradas en appsettings.json e impone no-almacenamiento en caché para rutas sensibles de API.
 /// Corresponde a la sección 4.4 del Requerimiento Maestro.
 /// </summary>
 public class SecurityHeadersMiddleware
 {
+    private static readonly string[] NoCacheApiPrefixes =
+    {
+        "/api/auth",
+        "/api/v1/auth",
+        "/api/privileges",
+        "/api/v1/privileges",
+        "/api/systems",
+        "/api/v1/systems",
+        "/api/roles",
+        "/api/v1/roles",
+        "/api/users",
+        "/api/v1/users"
+    };
+
     private readonly RequestDelegate _next;
     private readonly IConfiguration _configuration;
 
@@ -36,10 +50,7 @@ public class SecurityHeadersMiddleware
                 }
             }
 
-            if (context.Request.Path.StartsWithSegments("/api/auth", StringComparison.OrdinalIgnoreCase) ||
-                context.Request.Path.StartsWithSegments("/api/v1/auth", StringComparison.OrdinalIgnoreCase) ||
-                context.Request.Path.StartsWithSegments("/api/privileges", StringComparison.OrdinalIgnoreCase) ||
-                context.Request.Path.StartsWithSegments("/api/v1/privileges", StringComparison.OrdinalIgnoreCase))
+            if (IsNoCacheApiPath(context.Request.Path))
             {
                 context.Response.Headers["Cache-Control"] = "no-store, no-cache";
                 context.Response.Headers["Pragma"] = "no-cache";
@@ -49,6 +60,19 @@ public class SecurityHeadersMiddleware
         });
 
         await _next(context);
+    }
+
+    public static bool IsNoCacheApiPath(PathString requestPath)
+    {
+        foreach (var prefix in NoCacheApiPrefixes)
+        {
+            if (requestPath.StartsWithSegments(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
 

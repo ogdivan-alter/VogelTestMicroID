@@ -1,6 +1,9 @@
 using System.Net;
-using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Vogel.Server.Configuration;
 using Vogel.Server.Models.MicroId;
 using Vogel.Shared.DTOs;
 using Vogel.Shared.Models;
@@ -12,15 +15,37 @@ namespace Vogel.Server.Services.MicroId;
 /// </summary>
 public sealed class MicroIdAuthService : IAuthProviderService
 {
+    private const string SystemAdminModuleAction = "admsec/system";
+
     private readonly IMicroIdApiClient _apiClient;
+    private readonly ISystemAdminAuthorizationService _systemAdminAuthorization;
     private readonly ILogger<MicroIdAuthService> _logger;
 
+    [ActivatorUtilitiesConstructor]
     public MicroIdAuthService(
         IMicroIdApiClient apiClient,
+        ISystemAdminAuthorizationService systemAdminAuthorization,
         ILogger<MicroIdAuthService> logger)
     {
         _apiClient = apiClient;
+        _systemAdminAuthorization = systemAdminAuthorization;
         _logger = logger;
+    }
+
+    /// <summary>
+    /// Constructor de compatibilidad para pruebas unitarias (por defecto fail-closed en SystemAdminUsers).
+    /// </summary>
+    public MicroIdAuthService(
+        IMicroIdApiClient apiClient,
+        ILogger<MicroIdAuthService> logger)
+        : this(
+            apiClient,
+            new MicroIdSystemAdminAuthorizationService(
+                apiClient,
+                Options.Create(new MicroIdOptions()),
+                NullLogger<MicroIdSystemAdminAuthorizationService>.Instance),
+            logger)
+    {
     }
 
     public async Task<AuthLoginResult> LoginAsync(
@@ -69,11 +94,36 @@ public sealed class MicroIdAuthService : IAuthProviderService
                 null);
         }
 
+        var isSystemAdmin = await _systemAdminAuthorization.IsMicroIdSystemAdminAsync(
+            token,
+            trimmedUsername,
+            cancellationToken);
+
+        var visiblePrivilegeNodes = isSystemAdmin
+            ? loginResult.Data.Privileges
+            : loginResult.Data.Privileges
+                .Where(node => !IsSystemAdminModuleAction(node.Action))
+                .ToList();
+
+        if (visiblePrivilegeNodes.Count == 0)
+        {
+            _logger.LogWarning(
+                "Acceso denegado en MicroID para usuario '{Username}': sin privilegios efectivos tras aplicar política de administrador de sistema.",
+                safeUsername);
+
+            return new AuthLoginResult(
+                false,
+                StatusCodes.Status403Forbidden,
+                "El usuario no cuenta con privilegios en el sistema",
+                null,
+                null);
+        }
+
         // Enriquecer perfil mediante POST /user/get (con fallback seguro si falla)
         var (name, avatar, typeAuth, allowPasswordChange) =
             await TryGetUserProfileAsync(trimmedUsername, safeUsername, token, cancellationToken);
 
-        var privileges = loginResult.Data.Privileges
+        var privileges = visiblePrivilegeNodes
             .Select((node, index) => MapToPrivilege(node, index + 1))
             .ToList();
 
@@ -85,13 +135,15 @@ public sealed class MicroIdAuthService : IAuthProviderService
             TypeAuthentication = typeAuth,
             AllowPasswordChange = allowPasswordChange,
             BaseRole = "Único",
+            IsMicroIdSystemAdmin = isSystemAdmin,
             Privileges = privileges
         };
 
         _logger.LogInformation(
-            "Autenticación MicroID exitosa para usuario '{Username}' ({PrivilegeCount} privilegios).",
+            "Autenticación MicroID exitosa para usuario '{Username}' ({PrivilegeCount} privilegios, IsMicroIdSystemAdmin: {IsSystemAdmin}).",
             safeUsername,
-            privileges.Count);
+            privileges.Count,
+            isSystemAdmin);
 
         return new AuthLoginResult(true, StatusCodes.Status200OK, string.Empty, user, token);
     }
@@ -101,9 +153,21 @@ public sealed class MicroIdAuthService : IAuthProviderService
         string? username = null,
         CancellationToken cancellationToken = default)
     {
-        var effectiveUsername = !string.IsNullOrWhiteSpace(username)
-            ? username.Trim()
-            : ExtractUsernameFromJwt(bearerToken);
+        var jwtUsername = ExtractUsernameFromJwt(bearerToken);
+        if (!string.IsNullOrWhiteSpace(jwtUsername) &&
+            !string.IsNullOrWhiteSpace(username) &&
+            !string.Equals(jwtUsername, username.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return new AuthPrivilegesResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "El usuario solicitado no coincide con el sujeto del token de sesión."));
+        }
+
+        var effectiveUsername = !string.IsNullOrWhiteSpace(jwtUsername)
+            ? jwtUsername
+            : username?.Trim();
 
         if (string.IsNullOrWhiteSpace(effectiveUsername))
         {
@@ -138,7 +202,17 @@ public sealed class MicroIdAuthService : IAuthProviderService
                 new BackendErrorDto(statusCode, errorMessage));
         }
 
-        var items = authResult.Data.Privileges
+        var isSystemAdmin = await _systemAdminAuthorization.IsMicroIdSystemAdminAsync(
+            bearerToken,
+            effectiveUsername,
+            cancellationToken);
+
+        var sourcePrivileges = authResult.Data.Privileges ?? Array.Empty<PrivilegeNodeDto>();
+        var filteredPrivileges = isSystemAdmin
+            ? sourcePrivileges
+            : sourcePrivileges.Where(node => !IsSystemAdminModuleAction(node.Action));
+
+        var items = filteredPrivileges
             .Select(node => new BackendPrivilegeItemDto(
                 IdParent: node.IdParent,
                 Id: node.IdPrivilege,
@@ -355,6 +429,10 @@ public sealed class MicroIdAuthService : IAuthProviderService
         }
     };
 
+    private static bool IsSystemAdminModuleAction(string? action) =>
+        !string.IsNullOrWhiteSpace(action) &&
+        string.Equals(action.Trim().Trim('/'), SystemAdminModuleAction, StringComparison.OrdinalIgnoreCase);
+
     private static (int StatusCode, string Message) MapLoginError(
         string code,
         HttpStatusCode httpStatus,
@@ -449,7 +527,7 @@ public sealed class MicroIdAuthService : IAuthProviderService
                     var val = prop.GetString();
                     if (!string.IsNullOrWhiteSpace(val))
                     {
-                        return val;
+                        return val.Trim();
                     }
                 }
             }
