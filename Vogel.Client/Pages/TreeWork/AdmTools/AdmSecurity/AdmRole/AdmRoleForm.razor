@@ -4,6 +4,8 @@
 
 <PageTitle>@PageTitleText</PageTitle>
 
+@if (IsRouteAuthorized)
+{
 <div class="vogel-form-mock-view">
     <HeaderWork Title="@HeaderTitle"
                 Color="#0c0e14"
@@ -256,3 +258,4 @@
         </div>
     </main>
 </div>
+}

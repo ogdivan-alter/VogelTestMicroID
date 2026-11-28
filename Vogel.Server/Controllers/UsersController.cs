@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.AspNetCore.RateLimiting;
 using Vogel.Server.Services;
 using Vogel.Shared.DTOs;
 using Vogel.Shared.Enums;
@@ -136,6 +137,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpPost]
+    [EnableRateLimiting("AdminMutation")]
     public async Task<IActionResult> Create([FromBody] CreateUserRequestDto? request)
     {
         var token = ExtractSessionToken();
@@ -172,6 +174,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpPut("{id:int}")]
+    [EnableRateLimiting("AdminMutation")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateUserRequestDto? request)
     {
         var token = ExtractSessionToken();
@@ -213,6 +216,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpDelete("{id:int}")]
+    [EnableRateLimiting("AdminMutation")]
     public async Task<IActionResult> Deactivate(
         int id,
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] DeactivateUserRequestDto? request = null)
@@ -255,6 +259,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpPost("{id:int}/reactivate")]
+    [EnableRateLimiting("AdminMutation")]
     public async Task<IActionResult> Reactivate(int id)
     {
         var token = ExtractSessionToken();
@@ -428,9 +433,17 @@ public class UsersController : ControllerBase
             return "El campo email debe tener un formato de correo electrónico válido.";
         }
 
-        if (!string.IsNullOrWhiteSpace(avatar) && avatar.Trim().Length > MaxAvatarLength)
+        if (!string.IsNullOrWhiteSpace(avatar))
         {
-            return $"El campo avatar no puede exceder los {MaxAvatarLength} caracteres.";
+            if (avatar.Trim().Length > MaxAvatarLength)
+            {
+                return $"El campo avatar no puede exceder los {MaxAvatarLength} caracteres.";
+            }
+
+            if (!UserAvatarValidator.IsValid(avatar))
+            {
+                return UserAvatarValidator.InvalidAvatarMessage;
+            }
         }
 
         return null;

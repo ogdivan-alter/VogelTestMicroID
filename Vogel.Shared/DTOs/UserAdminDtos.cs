@@ -3,6 +3,50 @@ using System.ComponentModel.DataAnnotations;
 namespace Vogel.Shared.DTOs;
 
 /// <summary>
+/// Validador compartido de rutas/URLs de avatar para prevenir esquemas ejecutables (XSS/SSRF como javascript:, data:, vbscript:, file:).
+/// Permite únicamente rutas relativas seguras o URLs absolutas con esquema explícito http:// o https://.
+/// </summary>
+public static class UserAvatarValidator
+{
+    public const string InvalidAvatarMessage =
+        "El campo avatar solo admite una ruta relativa segura o una URL absoluta http(s) válida.";
+
+    public static bool IsValid(string? avatar)
+    {
+        if (string.IsNullOrWhiteSpace(avatar))
+        {
+            return true;
+        }
+
+        var trimmed = avatar.Trim();
+        foreach (var ch in trimmed)
+        {
+            if (char.IsControl(ch))
+            {
+                return false;
+            }
+        }
+
+        // Rechazar URLs relativas al protocolo (//evil.com/...)
+        if (trimmed.StartsWith("//", StringComparison.Ordinal) ||
+            trimmed.StartsWith(@"\\", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        // Si contiene ':', debe ser obligatoriamente una URI absoluta http:// o https://
+        if (trimmed.Contains(':', StringComparison.Ordinal))
+        {
+            return Uri.TryCreate(trimmed, UriKind.Absolute, out var absoluteUri) &&
+                   (string.Equals(absoluteUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(absoluteUri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return Uri.TryCreate(trimmed, UriKind.Relative, out _);
+    }
+}
+
+/// <summary>
 /// Representa un usuario vinculado al sistema configurado para la vista administrativa (AdmUser — app_user).
 /// Nunca incluye contraseñas ni secretos de autenticación.
 /// </summary>
@@ -130,6 +174,13 @@ public sealed class CreateUserRequestDto : IValidatableObject
                 "El campo mfa solo admite 'NO', 'TOTP' o 'EMAIL'.",
                 new[] { nameof(Mfa) });
         }
+
+        if (!UserAvatarValidator.IsValid(Avatar))
+        {
+            yield return new ValidationResult(
+                UserAvatarValidator.InvalidAvatarMessage,
+                new[] { nameof(Avatar) });
+        }
     }
 }
 
@@ -216,6 +267,13 @@ public sealed class UpdateUserRequestDto : IValidatableObject
             yield return new ValidationResult(
                 "El campo mfa solo admite 'NO', 'TOTP' o 'EMAIL'.",
                 new[] { nameof(Mfa) });
+        }
+
+        if (!UserAvatarValidator.IsValid(Avatar))
+        {
+            yield return new ValidationResult(
+                UserAvatarValidator.InvalidAvatarMessage,
+                new[] { nameof(Avatar) });
         }
     }
 }

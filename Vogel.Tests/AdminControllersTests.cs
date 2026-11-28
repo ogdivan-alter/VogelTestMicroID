@@ -266,22 +266,52 @@ public class AdminControllersTests
         invalidEmail.Email = "correo-invalido";
         Assert.IsType<BadRequestObjectResult>(await controller.Create(invalidEmail));
 
+        // Dangerous avatar URI schemes (XSS/SSRF) -> 400
+        foreach (var unsafeAvatar in new[] { "javascript:alert(1)", "data:text/html,<script>alert(1)</script>", "//evil.example/a.png", "file:///etc/passwd" })
+        {
+            var badAvatar = ValidCreateUser();
+            badAvatar.Avatar = unsafeAvatar;
+            Assert.IsType<BadRequestObjectResult>(await controller.Create(badAvatar));
+        }
+
         Assert.Equal(0, provider.TotalCalls);
 
-        // LDAP without password -> 201 Created
+        // Safe relative or https avatar -> accepted
         var ldapUser = ValidCreateUser();
         ldapUser.Sysauth = "LDAP";
         ldapUser.Password = null;
+        ldapUser.Avatar = "https://cdn.vogel.local/avatars/qa.png";
         var created = Assert.IsType<ObjectResult>(await controller.Create(ldapUser));
         Assert.Equal(StatusCodes.Status201Created, created.StatusCode);
 
         Assert.IsType<OkObjectResult>(await controller.List("A", "self", "qa"));
         Assert.IsType<OkObjectResult>(await controller.GetById(2));
-        Assert.IsType<OkObjectResult>(await controller.Update(2, ValidUpdateUser()));
+        var safeUpdate = ValidUpdateUser();
+        safeUpdate.Avatar = "/assets/avatars/qa.png";
+        Assert.IsType<OkObjectResult>(await controller.Update(2, safeUpdate));
         Assert.IsType<OkObjectResult>(await controller.Deactivate(2));
         Assert.IsType<OkObjectResult>(await controller.Reactivate(2));
 
         Assert.Equal(6, provider.TotalCalls);
+    }
+
+    [Theory]
+    [InlineData(typeof(SystemsController))]
+    [InlineData(typeof(RolesController))]
+    [InlineData(typeof(UsersController))]
+    [InlineData(typeof(PrivilegesController))]
+    public void AdminControllers_MutationEndpoints_ShouldHaveAdminMutationRateLimitingPolicy(Type controllerType)
+    {
+        foreach (var methodName in new[] { "Create", "Update", "Deactivate", "Reactivate" })
+        {
+            var method = controllerType.GetMethod(methodName);
+            Assert.NotNull(method);
+            var attr = method!.GetCustomAttributes(typeof(Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute), inherit: true)
+                .Cast<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()
+                .SingleOrDefault();
+            Assert.NotNull(attr);
+            Assert.Equal("AdminMutation", attr!.PolicyName);
+        }
     }
 
     // =========================================================================

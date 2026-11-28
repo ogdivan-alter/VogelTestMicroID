@@ -1,7 +1,10 @@
 @page "/admsec/role"
 @namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmRole
 
-<WorkViewFrame BlockWork="@ModuleBlockWork" ShowActionToolbar="false" />
+@if (SessionState.IsAuthenticated)
+{
+    <WorkViewFrame BlockWork="@ModuleBlockWork" ShowActionToolbar="false" />
+}
 
 @code {
     private BlockWork CreateBlockWork() => new()

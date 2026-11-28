@@ -427,8 +427,21 @@ public sealed class MockUserAdminService : IUserAdminProviderService
         }
 
         await EnsureInitializedAsync(cancellationToken);
-        var executingUser = ResolveExecutingUser(token);
-        _sessionStore.TryGetUsername(token, out var sessionUsername);
+        if (!_sessionStore.TryGetUsername(token, out var sessionUsername) ||
+            string.IsNullOrWhiteSpace(sessionUsername))
+        {
+            _logger.LogWarning(
+                "Inactivación de usuario {UserId} en proveedor Mock BFF rechazada (401 fail-closed): sesión no válida.",
+                idUser);
+
+            return new DeactivateUserResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Sesión no válida o expirada."));
+        }
+
+        var executingUser = sessionUsername;
 
         await _syncLock.WaitAsync(cancellationToken);
         try
@@ -452,8 +465,7 @@ public sealed class MockUserAdminService : IUserAdminProviderService
                     new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "El usuario solicitado no existe o ya se encuentra inactivo."));
             }
 
-            if (!string.IsNullOrWhiteSpace(sessionUsername) &&
-                string.Equals(item.Username, sessionUsername, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(item.Username, sessionUsername, StringComparison.OrdinalIgnoreCase))
             {
                 return new DeactivateUserResult(
                     false,
@@ -776,9 +788,17 @@ public sealed class MockUserAdminService : IUserAdminProviderService
             return "El campo email debe tener un formato de correo electrónico válido.";
         }
 
-        if (!string.IsNullOrWhiteSpace(avatar) && avatar.Trim().Length > MaxAvatarLength)
+        if (!string.IsNullOrWhiteSpace(avatar))
         {
-            return $"El campo avatar no puede exceder los {MaxAvatarLength} caracteres.";
+            if (avatar.Trim().Length > MaxAvatarLength)
+            {
+                return $"El campo avatar no puede exceder los {MaxAvatarLength} caracteres.";
+            }
+
+            if (!UserAvatarValidator.IsValid(avatar))
+            {
+                return UserAvatarValidator.InvalidAvatarMessage;
+            }
         }
 
         return null;

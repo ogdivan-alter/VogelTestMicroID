@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.AspNetCore.RateLimiting;
 using Vogel.Server.Services;
 using Vogel.Shared.DTOs;
 using Vogel.Shared.Enums;
@@ -109,6 +110,7 @@ public class RolesController : ControllerBase
     }
 
     [HttpPost]
+    [EnableRateLimiting("AdminMutation")]
     public async Task<IActionResult> Create([FromBody] CreateRoleRequestDto? request)
     {
         var token = ExtractSessionToken();
@@ -149,6 +151,7 @@ public class RolesController : ControllerBase
     }
 
     [HttpPut("{id:int}")]
+    [EnableRateLimiting("AdminMutation")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateRoleRequestDto? request)
     {
         var token = ExtractSessionToken();
@@ -194,6 +197,7 @@ public class RolesController : ControllerBase
     }
 
     [HttpDelete("{id:int}")]
+    [EnableRateLimiting("AdminMutation")]
     public async Task<IActionResult> Deactivate(
         int id,
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] DeactivateRoleRequestDto? request = null)
@@ -236,6 +240,7 @@ public class RolesController : ControllerBase
     }
 
     [HttpPost("{id:int}/reactivate")]
+    [EnableRateLimiting("AdminMutation")]
     public async Task<IActionResult> Reactivate(int id)
     {
         var token = ExtractSessionToken();

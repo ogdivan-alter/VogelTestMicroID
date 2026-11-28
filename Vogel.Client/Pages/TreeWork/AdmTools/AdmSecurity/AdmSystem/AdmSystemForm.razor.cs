@@ -88,6 +88,13 @@ public partial class AdmSystemForm : ComponentBase, IDisposable
 
     protected bool CanShowDeactivateSection => IsEditMode && CanDelete && !IsDeactivated && !LoadFailed;
 
+    protected bool IsRouteAuthorized =>
+        SessionState.IsAuthenticated &&
+        SessionState.IsMicroIdSystemAdmin &&
+        (string.Equals(GetNormalizedRelativePath(), "admsec/system/edit", StringComparison.OrdinalIgnoreCase)
+            ? CanRead
+            : CanCreate);
+
     protected string StatusDisplayText =>
         string.Equals(Status, "A", StringComparison.OrdinalIgnoreCase) ? "Activo" : "Inactivo";
 

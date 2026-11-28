@@ -308,6 +308,44 @@ public class SystemRoleUserAdminServicesTests
         Assert.False(selfDel.Success);
         Assert.Equal(StatusCodes.Status422UnprocessableEntity, selfDel.StatusCode);
         Assert.Equal("user/get", api.LastEndpoint);
+
+        // 3. Token sin username extraíble -> 401 fail-closed en DeactivateUserAsync
+        api.Enqueue(new MicroIdApiResult<MicroIdUserSystemDetailResponse>(
+            HttpStatusCode.OK,
+            MicroIdResponseCodes.Success,
+            "OK",
+            new MicroIdUserSystemDetailResponse(1, 1, 10, DateTimeOffset.UtcNow, "SYSTEM")));
+        api.Enqueue(new MicroIdApiResult<UserDetailResponse>(
+            HttpStatusCode.OK,
+            MicroIdResponseCodes.Success,
+            "OK",
+            new UserDetailResponse
+            {
+                IdUser = 10,
+                Username = "carlos.gomez",
+                FirstName = "Carlos",
+                Sysauth = "self",
+                Email = "carlos@vogel.local",
+                Status = "A"
+            }));
+
+        var malformedDel = await service.DeactivateUserAsync("not-a-valid-jwt", 10);
+        Assert.False(malformedDel.Success);
+        Assert.Equal(StatusCodes.Status401Unauthorized, malformedDel.StatusCode);
+
+        // 4. Anti-BOLA/IDOR en ReactivateUserAsync: usuario de otro sistema no presente en listado inactivo -> 422 sin llamar a /user/reactivate
+        api.Enqueue(new MicroIdApiResult<MicroIdListUserResponse>(
+            HttpStatusCode.OK,
+            MicroIdResponseCodes.Success,
+            "OK",
+            new MicroIdListUserResponse(
+                Items: [],
+                Total: 0)));
+
+        var crossTenantReactivate = await service.ReactivateUserAsync(BuildJwt("admin"), 888);
+        Assert.False(crossTenantReactivate.Success);
+        Assert.Equal(StatusCodes.Status422UnprocessableEntity, crossTenantReactivate.StatusCode);
+        Assert.Equal("user/list", api.LastEndpoint);
     }
 
     [Fact]
@@ -322,6 +360,25 @@ public class SystemRoleUserAdminServicesTests
         var selfDel = await service.DeactivateUserAsync("tok-admin", 1);
         Assert.False(selfDel.Success);
         Assert.Equal(422, selfDel.StatusCode);
+
+        // Token no registrado en MockSessionStore -> 401 fail-closed en DeactivateUserAsync
+        var unknownSessionDel = await service.DeactivateUserAsync("tok-desconocido", 2);
+        Assert.False(unknownSessionDel.Success);
+        Assert.Equal(StatusCodes.Status401Unauthorized, unknownSessionDel.StatusCode);
+
+        // Avatar con esquema peligroso -> 400
+        var unsafeAvatarUser = await service.CreateUserAsync("tok-admin", new CreateUserRequestDto
+        {
+            Username = "xss.avatar.user",
+            Password = "SafePassword2026*",
+            Sysauth = "self",
+            Mfa = "NO",
+            FirstName = "XSS",
+            Email = "xss@vogel.local",
+            Avatar = "javascript:alert(1)"
+        });
+        Assert.False(unsafeAvatarUser.Success);
+        Assert.Equal(StatusCodes.Status400BadRequest, unsafeAvatarUser.StatusCode);
 
         // Crear usuario nuevo -> aparece en lista inmediatamente -> editar -> inactivar -> reactivar
         const string mockSecret = "ClaveUltraSecreta#99";

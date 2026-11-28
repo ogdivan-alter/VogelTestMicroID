@@ -543,8 +543,20 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
         }
 
         var jwtUsername = ExtractUsernameFromJwt(token);
-        if (!string.IsNullOrWhiteSpace(jwtUsername) &&
-            string.Equals(userDetailResult.Data.Username, jwtUsername, StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(jwtUsername))
+        {
+            _logger.LogWarning(
+                "Inactivación de usuario {UserId} rechazada (401 fail-closed): no fue posible extraer el usuario autenticado desde el token.",
+                idUser);
+
+            return new DeactivateUserResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "No fue posible identificar al usuario autenticado desde el token de sesión."));
+        }
+
+        if (string.Equals(userDetailResult.Data.Username, jwtUsername, StringComparison.OrdinalIgnoreCase))
         {
             _logger.LogWarning(
                 "Intento bloqueado de auto-inactivación del usuario autenticado '{Username}' (UserId: {UserId}).",
@@ -635,6 +647,39 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
                 StatusCodes.Status400BadRequest,
                 null,
                 new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
+        }
+
+        // Anti-BOLA/IDOR: validar que el usuario exista como inactivo asociado al sistema configurado
+        var ownershipList = await ListUsersAsync(token, status: "I", sysauth: null, search: null, cancellationToken);
+        if (!ownershipList.Success || ownershipList.Data is null)
+        {
+            return new ReactivateUserResult(
+                false,
+                ownershipList.StatusCode,
+                null,
+                ownershipList.Error ?? new BackendErrorDto(
+                    ownershipList.StatusCode,
+                    "No fue posible validar la pertenencia del usuario al sistema configurado."));
+        }
+
+        var belongsToConfiguredSystem = ownershipList.Data.Items.Any(item =>
+            item.IdUser == idUser &&
+            string.Equals(item.Status, "I", StringComparison.OrdinalIgnoreCase));
+
+        if (!belongsToConfiguredSystem)
+        {
+            _logger.LogWarning(
+                "Anti-BOLA/IDOR bloqueado en /user/reactivate: el usuario {UserId} no existe como inactivo en el sistema configurado {ConfiguredSystemId}.",
+                idUser,
+                _options.SystemNumericId);
+
+            return new ReactivateUserResult(
+                false,
+                StatusCodes.Status422UnprocessableEntity,
+                null,
+                new BackendErrorDto(
+                    StatusCodes.Status422UnprocessableEntity,
+                    "El usuario solicitado no existe como inactivo en el sistema configurado."));
         }
 
         var reactivateResult = await _apiClient.PostAsync<MicroIdReactivateUserRequest, MicroIdReactivateUserResponse>(
@@ -944,9 +989,17 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
             return "El campo email debe tener un formato de correo electrónico válido.";
         }
 
-        if (!string.IsNullOrWhiteSpace(avatar) && avatar.Trim().Length > MaxAvatarLength)
+        if (!string.IsNullOrWhiteSpace(avatar))
         {
-            return $"El campo avatar no puede exceder los {MaxAvatarLength} caracteres.";
+            if (avatar.Trim().Length > MaxAvatarLength)
+            {
+                return $"El campo avatar no puede exceder los {MaxAvatarLength} caracteres.";
+            }
+
+            if (!UserAvatarValidator.IsValid(avatar))
+            {
+                return UserAvatarValidator.InvalidAvatarMessage;
+            }
         }
 
         return null;

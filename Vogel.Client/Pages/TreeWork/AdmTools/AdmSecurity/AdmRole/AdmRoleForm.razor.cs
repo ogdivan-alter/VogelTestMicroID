@@ -84,6 +84,12 @@ public partial class AdmRoleForm : ComponentBase, IDisposable
 
     protected bool CanShowDeactivateSection => IsEditMode && CanDelete && !IsDeactivated && !LoadFailed;
 
+    protected bool IsRouteAuthorized =>
+        SessionState.IsAuthenticated &&
+        (string.Equals(GetNormalizedRelativePath(), "admsec/role/edit", StringComparison.OrdinalIgnoreCase)
+            ? CanRead
+            : CanCreate);
+
     protected string StatusDisplayText =>
         string.Equals(Status, "A", StringComparison.OrdinalIgnoreCase) ? "Activo" : "Inactivo";
 

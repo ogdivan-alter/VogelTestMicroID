@@ -114,6 +114,12 @@ public partial class AdmUserForm : ComponentBase, IDisposable
 
     protected bool CanShowDeactivateSection => IsEditMode && CanDelete && !IsDeactivated && !LoadFailed;
 
+    protected bool IsRouteAuthorized =>
+        SessionState.IsAuthenticated &&
+        (string.Equals(GetNormalizedRelativePath(), "admsec/user/edit", StringComparison.OrdinalIgnoreCase)
+            ? CanRead
+            : CanCreate);
+
     protected string StatusDisplayText =>
         string.Equals(Status, "A", StringComparison.OrdinalIgnoreCase) ? "Activo" : "Inactivo";
 
@@ -592,9 +598,16 @@ public partial class AdmUserForm : ComponentBase, IDisposable
             _fieldErrors["Alias"] = $"El campo alias no puede exceder los {MaxAliasLength} caracteres.";
         }
 
-        if (!string.IsNullOrWhiteSpace(Avatar) && Avatar.Trim().Length > MaxAvatarLength)
+        if (!string.IsNullOrWhiteSpace(Avatar))
         {
-            _fieldErrors["Avatar"] = $"El campo avatar no puede exceder los {MaxAvatarLength} caracteres.";
+            if (Avatar.Trim().Length > MaxAvatarLength)
+            {
+                _fieldErrors["Avatar"] = $"El campo avatar no puede exceder los {MaxAvatarLength} caracteres.";
+            }
+            else if (!UserAvatarValidator.IsValid(Avatar))
+            {
+                _fieldErrors["Avatar"] = UserAvatarValidator.InvalidAvatarMessage;
+            }
         }
 
         return _fieldErrors.Count == 0;

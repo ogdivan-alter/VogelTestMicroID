@@ -429,9 +429,17 @@ public sealed class MicroIdAuthService : IAuthProviderService
         }
     };
 
-    private static bool IsSystemAdminModuleAction(string? action) =>
-        !string.IsNullOrWhiteSpace(action) &&
-        string.Equals(action.Trim().Trim('/'), SystemAdminModuleAction, StringComparison.OrdinalIgnoreCase);
+    private static bool IsSystemAdminModuleAction(string? action)
+    {
+        if (string.IsNullOrWhiteSpace(action))
+        {
+            return false;
+        }
+
+        var normalized = action.Trim().Trim('/');
+        return string.Equals(normalized, SystemAdminModuleAction, StringComparison.OrdinalIgnoreCase) ||
+               normalized.StartsWith($"{SystemAdminModuleAction}/", StringComparison.OrdinalIgnoreCase);
+    }
 
     private static (int StatusCode, string Message) MapLoginError(
         string code,

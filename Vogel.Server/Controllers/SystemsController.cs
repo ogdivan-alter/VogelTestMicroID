@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.AspNetCore.RateLimiting;
 using Vogel.Server.Services;
 using Vogel.Shared.DTOs;
 using Vogel.Shared.Enums;
@@ -127,6 +128,7 @@ public class SystemsController : ControllerBase
     }
 
     [HttpPost]
+    [EnableRateLimiting("AdminMutation")]
     public async Task<IActionResult> Create([FromBody] CreateSystemRequestDto? request)
     {
         var token = ExtractSessionToken();
@@ -163,6 +165,7 @@ public class SystemsController : ControllerBase
     }
 
     [HttpPut("{id:int}")]
+    [EnableRateLimiting("AdminMutation")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateSystemRequestDto? request)
     {
         var token = ExtractSessionToken();
@@ -204,6 +207,7 @@ public class SystemsController : ControllerBase
     }
 
     [HttpDelete("{id:int}")]
+    [EnableRateLimiting("AdminMutation")]
     public async Task<IActionResult> Deactivate(
         int id,
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] DeactivateSystemRequestDto? request = null)
@@ -253,6 +257,7 @@ public class SystemsController : ControllerBase
     }
 
     [HttpPost("{id:int}/reactivate")]
+    [EnableRateLimiting("AdminMutation")]
     public async Task<IActionResult> Reactivate(int id)
     {
         var token = ExtractSessionToken();

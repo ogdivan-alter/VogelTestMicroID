@@ -4,7 +4,7 @@
 
 <PageTitle>@PageTitleText</PageTitle>
 
-@if (SessionState.IsAuthenticated && SessionState.IsMicroIdSystemAdmin)
+@if (IsRouteAuthorized)
 {
     <div class="vogel-form-mock-view">
         <HeaderWork Title="@HeaderTitle"
