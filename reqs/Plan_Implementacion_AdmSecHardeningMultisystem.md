@@ -1,0 +1,82 @@
+# Plan de Implementación: Endurecimiento Admin RBAC, Selector Multi-Sistema y Limpieza UI (Issues #11, #12 y #13)
+
+**Fecha:** 2026-11-29  
+**Rama:** `adm-sec-hardening-multisystem`  
+**Issues vinculados:** `#11`, `#12`, `#13`  
+**Documento de Requerimiento:** [Requerimiento_AdmSecHardeningMultisystem.md](./Requerimiento_AdmSecHardeningMultisystem.md)  
+**Estado:** Pendiente de aprobación del usuario
+
+---
+
+## 1. Tablero de Seguimiento General
+
+| Fase | Descripción | Estado | Responsable |
+|---|---|---|---|
+| **Fase 1** | Contratos compartidos (`Vogel.Shared`): `User.IsSystemAdmin`, `IdSystem` en DTOs, limpieza de mensajes y datos `Mock` (`#11`, `#12`, `#13`) | `[ ]` Pendiente | Dev Full-Stack |
+| **Fase 2** | Autorización Admin de Sistema en BFF Auth y filtrado de `/admsec/priv`, `/admsec/role`, `/admsec/user` (`#13`) | `[ ]` Pendiente | Dev Backend |
+| **Fase 3** | Soporte multi-sistema seguro (anti-BOLA) en controladores y proveedores `Api`/`Mock` de `Privileges`, `Roles` y `Users` (`#12`, `#13`) | `[ ]` Pendiente | Dev Backend |
+| **Fase 4** | Frontend Blazor: guards `IsSystemAdmin` en `SessionState`/Menús/Vistas y selector de Sistema para Admin MicroID en `AdmPriv`, `AdmRole` y `AdmUser` (`#12`, `#13`) | `[ ]` Pendiente | Dev Frontend |
+| **Fase 5** | Limpieza integral de nombres técnicos de campos y valores en toda la UI `AdmSecurity` y mensajes visibles (`#11`) | `[ ]` Pendiente | Dev Full-Stack |
+| **Fase 6** | Actualización y ampliación de pruebas unitarias en `Vogel.Tests` y compilación limpia (`#11`, `#12`, `#13`) | `[ ]` Pendiente | Dev Full-Stack |
+| **Fase 7** | Auditoría de Seguridad de la Información (`vogel-infosec-guardian`) | `[ ]` Pendiente | `vogel-infosec-guardian` |
+| **Fase 8** | Verificación QA End-to-End en modos `Mock` y `Api` (`vogel-qa-verifier`) | `[ ]` Pendiente | `vogel-qa-verifier` |
+| **Fase 9** | Cierre documental en `VogelTestMicroID-Docs`, limpieza de `reqs/` y Pull Request a `main` cerrando `#11`, `#12` y `#13` | `[ ]` Pendiente | `vogel-req-analyst` |
+
+---
+
+## 2. Desglose de Fases y Tareas Verificables
+
+### Fase 1 — Contratos Compartidos (`Vogel.Shared`) y Datos `Mock`
+- `[ ]` **T1.1** Agregar `public bool IsSystemAdmin { get; set; }` en `Vogel.Shared/Models/User.cs` (por defecto `false`).
+- `[ ]` **T1.2** Agregar `public int? IdSystem { get; set; }` en `CreatePrivilegeRequestDto`, `CreateRoleRequestDto` y `CreateUserRequestDto`, y limpiar textos técnicos de mensajes de validación en `PrivilegeAdminDtos.cs`, `RoleAdminDtos.cs`, `SystemAdminDtos.cs` y `UserAdminDtos.cs` (`#11`).
+- `[ ]` **T1.3** Extender `IMockDataService` y `MockDataService` con `HasActiveSystemAdminRoleAsync(string? username, int idSystem)` y actualizar perfiles de prueba en `Mock` (incluyendo un perfil con privilegios en `priv`/`role`/`user` pero sin rol administrador, y soporte multi-sistema en semillas de sistemas/roles/privilegios/usuarios).
+
+### Fase 2 — Autorización Admin de Sistema y Filtrado en BFF Auth (`#13`)
+- `[ ]` **T2.1** Extender `ISystemAdminAuthorizationService` con `IsConfiguredSystemAdminAsync` y `AuthorizeConfiguredSystemAdminAsync`.
+- `[ ]` **T2.2** Implementar en `MicroIdSystemAdminAuthorizationService` la verificación en tiempo real vía `POST /auth` + `POST /user/get` + `POST /user/listrole` contra `_options.SystemNumericId` (`status = "A"`, `is_admin = true`), y en `MockSystemAdminAuthorizationService` contra `HasActiveSystemAdminRoleAsync`.
+- `[ ]` **T2.3** Actualizar `MicroIdAuthService` y `MockAuthProviderService` para poblar `User.IsSystemAdmin` y excluir `/admsec/priv`, `/admsec/role` y `/admsec/user` (y subrutas) en `LoginAsync` y `GetPrivilegesAsync` cuando `!isSystemAdmin`.
+
+### Fase 3 — Controladores y Proveedores Multi-Sistema con Barrera Admin (`#12`, `#13`)
+- `[ ]` **T3.1** Extender `IPrivilegeAdminProviderService`, `IRoleAdminProviderService` e `IUserAdminProviderService` (y sus implementaciones `Api` y `Mock`) para aceptar `int? targetSystemId = null`, operando y validando pertenencia anti-BOLA contra `effectiveSystemId = targetSystemId ?? configuredSystemId`.
+- `[ ]` **T3.2** Actualizar `PrivilegesController`, `RolesController` y `UsersController` para:
+  - Exigir `AuthorizeConfiguredSystemAdminAsync(token, ct)` (`403`) antes de evaluar RBAC (`#13`).
+  - Aceptar `int? idSystem = null` en sus endpoints, autorizándolo únicamente cuando `IsMicroIdSystemAdminAsync == true` y rechazando con `403 Forbidden` si un usuario no-admin de MicroID intenta especificar un `idSystem` diferente al sistema configurado (`#12`).
+  - Limpiar mensajes de error expuestos por controladores y servicios de nombres técnicos de campos (`#11`).
+
+### Fase 4 — Frontend Blazor: Guards `IsSystemAdmin` y Selector Multi-Sistema (`#12`, `#13`)
+- `[ ]` **T4.1** Exponer `SessionState.IsSystemAdmin` y filtros defensivos para `/admsec/priv*`, `/admsec/role*` y `/admsec/user*` en `SessionState.cs`, `MainMenu.razor.cs` y `SecondaryMenu.razor.cs` (exclusión estricta en DOM con `@if`).
+- `[ ]` **T4.2** Reforzar guards de autenticación + `IsSystemAdmin` con redirección inmediata en `AdmPriv`, `AdmPrivForm`, `AdmRole`, `AdmRoleForm`, `AdmUser` y `AdmUserForm`.
+- `[ ]` **T4.3** Extender `IAdmPrivStateService`/`AdmPrivStateService`, `IAdmRoleStateService`/`AdmRoleStateService` e `IAdmUserStateService`/`AdmUserStateService` para gestionar el catálogo de sistemas activos (cargado solo si `SessionState.IsMicroIdSystemAdmin`), el `SelectedSystemId` y propagar `?idSystem=` al BFF.
+- `[ ]` **T4.4** Incorporar en `AdmPrivForm`, `AdmRoleForm` y `AdmUserForm` el selector de Sistema en el área donde actualmente se muestra el sistema (`@if (SessionState.IsMicroIdSystemAdmin && !IsEditMode)` renderiza `<select>`, en caso contrario renderiza el `<input readonly disabled>`), recargando privilegios padre al cambiar sistema en `AdmPrivForm`, y agregar el selector de Sistema en `AdmPrivFilter`, `AdmRoleFilter` y `AdmUserFilter` exclusivamente para `IsMicroIdSystemAdmin`.
+
+### Fase 5 — Limpieza Integral de Nombres Técnicos y Valores en UI (`#11`)
+- `[ ]` **T5.1** Auditar y limpiar todas las etiquetas, encabezados de tabla, helpers, placeholders, tooltips, badges y validaciones en `AdmPriv*`, `AdmRole*`, `AdmSystem*` y `AdmUser*` para eliminar cualquier exposición de nombres internos de columnas o valores crudos (`is_admin = true`, `id_parent`, `ID_PARENT`, `del_description`, `codename`, `username`, `sysauth`, `allow_self_registration`, `self`, `NO`, etc.).
+- `[ ]` **T5.2** Ejecutar barrido automatizado sobre `Vogel.Client/Pages/TreeWork/AdmTools/AdmSecurity/` verificando cero ocurrencias visibles al usuario de nombres técnicos de esquema.
+
+### Fase 6 — Pruebas Unitarias (`Vogel.Tests`) y Compilación Limpia
+- `[ ]` **T6.1** Actualizar y ampliar pruebas en `AdminControllersTests.cs`, `PrivilegesControllerTests.cs`, `SystemAdminAuthorizationTests.cs`, `SystemRoleUserAdminServicesTests.cs` y `ClientAdminStateAndMenuGuardTests.cs` cubriendo:
+  - Bloqueo `403` en `/api/privileges`, `/api/roles` y `/api/users` para usuarios sin rol admin (`#13`).
+  - Exclusión de menú/privilegios para no-admins (`#13`).
+  - Selección multi-sistema permitida para `IsMicroIdSystemAdmin` y bloqueada (`403` anti-BOLA) para no-admins de MicroID (`#12`).
+  - Ausencia de mensajes técnicos en validaciones (`#11`).
+- `[ ]` **T6.2** Verificar `dotnet build Vogel.slnx` (`0` errores, `0` advertencias) y `dotnet test Vogel.slnx --no-build` (`100%` en verde).
+
+### Fase 7 — Auditoría de Seguridad de la Información (`vogel-infosec-guardian`)
+- `[ ]` **T7.1** Auditar OWASP A01 en los dos niveles administrativos (`IsMicroIdSystemAdmin` vs `IsSystemAdmin`), anti-BOLA/IDOR sobre `idSystem`, exclusión estricta en DOM, CWE-209 (cero fuga de nombres de campos/esquema) y cabeceras HTTP.
+- `[ ]` **T7.2** Remediar cualquier hallazgo antes de avanzar a QA.
+
+### Fase 8 — Verificación QA End-to-End (`vogel-qa-verifier`)
+- `[ ]` **T8.1** Verificar E2E en modo **`Mock`** todos los criterios `CA-01` a `CA-07` (admin MicroID multi-sistema, admin de sistema satélite, no-admin con privilegios asignados, textos limpios en UI).
+- `[ ]` **T8.2** Verificar E2E en modo **`Api`** contra MicroID real (`http://localhost:8021`) validando `admin_user` (acceso a los 4 módulos + creación multi-sistema en `role`/`privilege`/`user`) vs `carlos.gomez` (sin acceso en menú/DOM y `403` en los 4 controladores) y limpieza de datos temporales.
+
+### Fase 9 — Cierre Documental y Pull Request (`vogel-req-analyst`)
+- `[ ]` **T9.1** Archivar los 2 documentos finales y `Cierre_RFC.md` en `VogelTestMicroID-Docs/rfc/rfc_YYYYMMDD_adm_sec_hardening_multisystem/`, actualizar `README.md`, hacer `commit` y `push`.
+- `[ ]` **T9.2** Eliminar los documentos temporales de `reqs/` en `adm-sec-hardening-multisystem`, subir la rama y abrir el Pull Request hacia `main` vinculando `Closes #11`, `Closes #12`, `Closes #13`.
+
+---
+
+## 3. Registro de Seguimiento
+
+| Fecha | Evento | Detalle |
+|---|---|---|
+| 2026-11-29 | Creación de rama y documentación | PR #14 (`adm-system-role-user`) cerrado/mergeado en `main`. Creada nueva rama `adm-sec-hardening-multisystem` desde `main` actualizada. Analizados los issues `#11`, `#12` y `#13` junto con los contratos reales de MicroID (`role/create`, `privilege/create`, `user/listrole`) en modo solo lectura. Generados los documentos de requerimiento y plan de implementación en `reqs/` para revisión y aprobación del usuario. |
