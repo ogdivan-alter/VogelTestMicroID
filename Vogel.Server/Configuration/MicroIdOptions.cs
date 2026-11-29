@@ -47,13 +47,6 @@ public sealed class MicroIdOptions : IValidatableObject
     [Required(ErrorMessage = "MicroId:CredRenovation es obligatorio.")]
     public string CredRenovation { get; set; } = "MONTHLY";
 
-    /// <summary>
-    /// Lista explícita de nombres de usuario autorizados como administradores del sistema base MICROID
-    /// (representa a los usuarios con rol activo is_admin = true en MICROID).
-    /// Vacía por defecto (fail-closed: ningún usuario accede al módulo /admsec/system si no está configurado).
-    /// </summary>
-    public List<string> SystemAdminUsers { get; set; } = [];
-
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (!Uri.TryCreate(BaseUrl, UriKind.Absolute, out var uri) ||

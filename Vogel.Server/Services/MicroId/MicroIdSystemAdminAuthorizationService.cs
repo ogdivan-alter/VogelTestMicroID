@@ -12,7 +12,8 @@ namespace Vogel.Server.Services.MicroId;
 /// Aplica validación estricta fail-closed exigiendo simultáneamente:
 /// 1) Instancia configurada contra el sistema base MICROID (SystemId == "MICROID" y SystemNumericId == 1).
 /// 2) Token JWT activo y validado criptográficamente en servidor por MicroID (POST /auth).
-/// 3) Sujeto del JWT presente en la lista explícita MicroId:SystemAdminUsers.
+/// 3) Usuario activo en MicroID (POST /user/get) con al menos un rol activo is_admin = true
+///    asociado al sistema MICROID (id_system = 1) consultado en tiempo real mediante POST /user/listrole.
 /// </summary>
 public sealed class MicroIdSystemAdminAuthorizationService : ISystemAdminAuthorizationService
 {
@@ -45,7 +46,7 @@ public sealed class MicroIdSystemAdminAuthorizationService : ISystemAdminAuthori
         }
 
         var opts = _options.Value;
-        if (!IsConfiguredForMicroIdBaseSystem(opts) || !HasConfiguredSystemAdminUsers(opts))
+        if (!IsConfiguredForMicroIdBaseSystem(opts))
         {
             return false;
         }
@@ -64,10 +65,12 @@ public sealed class MicroIdSystemAdminAuthorizationService : ISystemAdminAuthori
             ? jwtUsername
             : username?.Trim();
 
-        if (string.IsNullOrWhiteSpace(effectiveUsername) || !IsUserInSystemAdminAllowlist(opts, effectiveUsername))
+        if (string.IsNullOrWhiteSpace(effectiveUsername))
         {
             return false;
         }
+
+        var safeUsername = SanitizeForLog(effectiveUsername);
 
         try
         {
@@ -81,12 +84,13 @@ public sealed class MicroIdSystemAdminAuthorizationService : ISystemAdminAuthori
             {
                 _logger.LogWarning(
                     "Validación /auth en MicroID rechazada al verificar condición de administrador para '{Username}' (Code: {Code}).",
-                    SanitizeForLog(effectiveUsername),
+                    safeUsername,
                     SanitizeForLog(authResult.Code));
                 return false;
             }
 
-            return true;
+            var roleCheck = await EvaluateMicroIdAdminRoleAsync(token, effectiveUsername, cancellationToken);
+            return roleCheck.IsAdmin;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -96,8 +100,8 @@ public sealed class MicroIdSystemAdminAuthorizationService : ISystemAdminAuthori
         {
             _logger.LogError(
                 ex,
-                "Excepción al validar sesión en MicroID para administrador '{Username}'. Retornando false (fail-closed).",
-                SanitizeForLog(effectiveUsername));
+                "Excepción al validar condición de administrador en MicroID para '{Username}'. Retornando false (fail-closed).",
+                safeUsername);
             return false;
         }
     }
@@ -168,16 +172,113 @@ public sealed class MicroIdSystemAdminAuthorizationService : ISystemAdminAuthori
         }
 
         var opts = _options.Value;
-        if (!IsConfiguredForMicroIdBaseSystem(opts) || !IsUserInSystemAdminAllowlist(opts, jwtUsername))
+        if (!IsConfiguredForMicroIdBaseSystem(opts))
         {
             _logger.LogWarning(
-                "Acceso denegado (403) al módulo de sistemas para usuario '{Username}': no cumple condición de administrador del sistema base MICROID.",
+                "Acceso denegado (403) al módulo de sistemas para usuario '{Username}': la instancia no apunta al sistema base MICROID.",
                 safeUsername);
 
             return Forbidden();
         }
 
-        return new SystemAdminAuthorizationResult(true, StatusCodes.Status200OK, null);
+        try
+        {
+            var roleCheck = await EvaluateMicroIdAdminRoleAsync(token, jwtUsername, cancellationToken);
+            if (roleCheck.IsAdmin)
+            {
+                return new SystemAdminAuthorizationResult(true, StatusCodes.Status200OK, null);
+            }
+
+            if (roleCheck.IsBackendFailure)
+            {
+                return new SystemAdminAuthorizationResult(
+                    false,
+                    StatusCodes.Status502BadGateway,
+                    new BackendErrorDto(StatusCodes.Status502BadGateway, "No fue posible verificar los roles administrativos en el servicio de identidad."));
+            }
+
+            _logger.LogWarning(
+                "Acceso denegado (403) al módulo de sistemas para usuario '{Username}': no posee un rol activo con is_admin = true en MICROID.",
+                safeUsername);
+
+            return Forbidden();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Error de comunicación con MicroID al consultar roles de '{Username}' vía /user/listrole. Acceso denegado (fail-closed).",
+                safeUsername);
+
+            return new SystemAdminAuthorizationResult(
+                false,
+                StatusCodes.Status502BadGateway,
+                new BackendErrorDto(StatusCodes.Status502BadGateway, "No fue posible verificar los roles administrativos en el servicio de identidad."));
+        }
+    }
+
+    private async Task<(bool IsAdmin, bool IsBackendFailure)> EvaluateMicroIdAdminRoleAsync(
+        string token,
+        string username,
+        CancellationToken cancellationToken)
+    {
+        var safeUsername = SanitizeForLog(username);
+
+        var userResult = await _apiClient.PostAsync<GetUserRequest, UserDetailResponse>(
+            "user/get",
+            new GetUserRequest(Username: username),
+            bearerToken: token,
+            cancellationToken: cancellationToken);
+
+        if (!userResult.IsSuccess || userResult.Data is null)
+        {
+            var isBackendFailure = IsServerOrIdpFailure(userResult.Code, userResult.StatusCode);
+            _logger.LogWarning(
+                "No fue posible resolver el usuario '{Username}' vía /user/get al validar rol admin en MICROID (HTTP {StatusCode}, Code: {Code}).",
+                safeUsername,
+                (int)userResult.StatusCode,
+                SanitizeForLog(userResult.Code));
+            return (false, isBackendFailure);
+        }
+
+        if (userResult.Data.IdUser <= 0 ||
+            !string.Equals(userResult.Data.Status, "A", StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, false);
+        }
+
+        var rolesResult = await _apiClient.PostAsync<MicroIdListUserRolesRequest, MicroIdListUserRolesResponse>(
+            "user/listrole",
+            new MicroIdListUserRolesRequest(
+                IdSystem: MicroIdSystemNumericId,
+                IdUser: userResult.Data.IdUser,
+                Filter: new MicroIdListUserRolesFilter(Status: "A", IsAdmin: true)),
+            bearerToken: token,
+            cancellationToken: cancellationToken);
+
+        if (!rolesResult.IsSuccess || rolesResult.Data is null)
+        {
+            var isBackendFailure = IsServerOrIdpFailure(rolesResult.Code, rolesResult.StatusCode);
+            _logger.LogWarning(
+                "No fue posible consultar roles en MICROID vía /user/listrole para '{Username}' (UserId: {UserId}, HTTP {StatusCode}, Code: {Code}).",
+                safeUsername,
+                userResult.Data.IdUser,
+                (int)rolesResult.StatusCode,
+                SanitizeForLog(rolesResult.Code));
+            return (false, isBackendFailure);
+        }
+
+        var hasActiveAdminRole = rolesResult.Data.Items is { Count: > 0 } &&
+            rolesResult.Data.Items.Any(role =>
+                role.IdSystem == MicroIdSystemNumericId &&
+                role.IsAdmin &&
+                string.Equals(role.Status, "A", StringComparison.OrdinalIgnoreCase));
+
+        return (hasActiveAdminRole, false);
     }
 
     private static bool IsConfiguredForMicroIdBaseSystem(MicroIdOptions? opts) =>
@@ -185,22 +286,10 @@ public sealed class MicroIdSystemAdminAuthorizationService : ISystemAdminAuthori
         opts.SystemNumericId == MicroIdSystemNumericId &&
         string.Equals(opts.SystemId?.Trim(), MicroIdSystemAlias, StringComparison.OrdinalIgnoreCase);
 
-    private static bool HasConfiguredSystemAdminUsers(MicroIdOptions? opts) =>
-        opts?.SystemAdminUsers is { Count: > 0 } list &&
-        list.Any(u => !string.IsNullOrWhiteSpace(u));
-
-    private static bool IsUserInSystemAdminAllowlist(MicroIdOptions opts, string username)
-    {
-        if (opts.SystemAdminUsers is null || opts.SystemAdminUsers.Count == 0)
-        {
-            return false;
-        }
-
-        var normalized = username.Trim();
-        return opts.SystemAdminUsers.Any(entry =>
-            !string.IsNullOrWhiteSpace(entry) &&
-            string.Equals(entry.Trim(), normalized, StringComparison.OrdinalIgnoreCase));
-    }
+    private static bool IsServerOrIdpFailure(string code, HttpStatusCode statusCode) =>
+        (int)statusCode >= 500 ||
+        string.Equals(code, MicroIdResponseCodes.IdpCommunication, StringComparison.Ordinal) ||
+        string.Equals(code, MicroIdResponseCodes.InternalServer, StringComparison.Ordinal);
 
     private static SystemAdminAuthorizationResult Forbidden() =>
         new(

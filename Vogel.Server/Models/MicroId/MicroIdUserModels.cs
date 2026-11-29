@@ -178,3 +178,43 @@ public sealed record MicroIdReactivateUserResponse(
     [property: JsonPropertyName("status")] string Status,
     [property: JsonPropertyName("idp_enabled")] bool IdpEnabled,
     [property: JsonPropertyName("date_modification")] DateTimeOffset DateModification);
+
+/// <summary>
+/// Filtro de consulta para POST /user/listrole en MicroID.
+/// </summary>
+public sealed record MicroIdListUserRolesFilter(
+    [property: JsonPropertyName("status")] string? Status = null,
+    [property: JsonPropertyName("is_admin")] bool? IsAdmin = null,
+    [property: JsonPropertyName("search")] string? Search = null);
+
+/// <summary>
+/// Payload de solicitud para POST /user/listrole en MicroID.
+/// </summary>
+public sealed record MicroIdListUserRolesRequest(
+    [property: JsonPropertyName("id_system")] int IdSystem,
+    [property: JsonPropertyName("id_user")] int IdUser,
+    [property: JsonPropertyName("filter")] MicroIdListUserRolesFilter? Filter = null);
+
+/// <summary>
+/// Elemento de rol asignado a un usuario devuelto por POST /user/listrole en MicroID.
+/// </summary>
+public sealed record MicroIdUserRoleItemResponse(
+    [property: JsonPropertyName("id_user_role")] int IdUserRole,
+    [property: JsonPropertyName("id_role")] int IdRole,
+    [property: JsonPropertyName("id_system")] int IdSystem,
+    [property: JsonPropertyName("codename")] string Codename,
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("description")] string? Description,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("is_admin")] bool IsAdmin,
+    [property: JsonPropertyName("date_creation")] DateTimeOffset DateCreation,
+    [property: JsonPropertyName("user_creation")] string UserCreation);
+
+/// <summary>
+/// Respuesta de POST /user/listrole en MicroID.
+/// </summary>
+public sealed record MicroIdListUserRolesResponse(
+    [property: JsonPropertyName("id_system")] int IdSystem,
+    [property: JsonPropertyName("id_user")] int IdUser,
+    [property: JsonPropertyName("items")] IReadOnlyList<MicroIdUserRoleItemResponse> Items,
+    [property: JsonPropertyName("total")] int Total);

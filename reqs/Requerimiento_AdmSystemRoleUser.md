@@ -70,16 +70,16 @@ Adicionalmente, el módulo **`system`** incorpora una **restricción de segurida
 Un usuario se considera **administrador del sistema `MICROID`** cuando posee un rol activo con `is_admin = true` asociado al sistema `MICROID` (`id_system = 1`).  
 Solo un usuario que cumpla esta condición puede ver y utilizar el módulo `system`. Si otro usuario posee el privilegio de `system` pero **no** cumple esta condición, el acceso debe negarse completamente (tanto visualmente en menú/botones como en rutas Frontend y endpoints BFF).
 
-### 3.2 Conciliación Técnica con los Contratos Actuales de MicroID (Opción B aprobada)
+### 3.2 Implementación sobre Contratos REST de MicroID (`POST /user/listrole`)
 
-Al inspeccionar `MicroID.Api` en modo solo lectura se confirmó que ninguno de sus endpoints actuales (`/login`, `/auth`, `/user/get`, `/role/list`, `/sysusr/listsys`) retorna las filas de `user_role` ni un atributo `is_admin` del usuario autenticado. Por ello se implementa la **Opción B conciliada**, encapsulada detrás de `ISystemAdminAuthorizationService`:
+La verificación de la condición de administrador del sistema `MICROID` se encapsula detrás de `ISystemAdminAuthorizationService` en el BFF (`Vogel.Server`), sin listas estáticas de usuarios ni acceso directo a base de datos:
 
 1. **En modo `Api` (`MicroIdSystemAdminAuthorizationService`):**
-   - Evalúa de forma estricta *fail-closed* dos condiciones simultáneas en `Vogel.Server`:
+   - Evalúa de forma estricta *fail-closed* tres condiciones simultáneas en `Vogel.Server` exclusivamente vía `IMicroIdApiClient`:
      1. La instancia apunta al sistema `MICROID`: `MicroId:SystemId` es `"MICROID"` (insensible a mayúsculas/minúsculas) **y** `MicroId:SystemNumericId == 1`.
-     2. El `username` del usuario autenticado (extraído exclusivamente del JWT validado por MicroID vía `/auth` o `/login`, nunca desde parámetros o headers editables por el cliente) figura en la lista explícita `MicroId:SystemAdminUsers` configurada en `appsettings.json` / secretos de despliegue (representando a los usuarios con rol `is_admin = true` en `MICROID`).
-   - Si `MicroId:SystemAdminUsers` está vacía o no configurada, el servicio retorna `false` (*fail-closed*).
-   - Al estar encapsulado detrás de `ISystemAdminAuthorizationService`, si en el futuro `MicroID` expone `is_admin` o los roles del usuario en `/login` y `/auth`, bastará sustituir la consulta interna sin modificar controladores, DTOs ni vistas Blazor.
+     2. El token JWT es válido y vigente en tiempo real según `POST /auth` (extrayendo el `username` del sujeto del JWT, nunca desde parámetros editables por el cliente).
+     3. El usuario se encuentra activo (`status == "A"`) en `POST /user/get` y posee al menos un rol activo con `is_admin = true` en el sistema `MICROID` (`id_system = 1`), verificado en tiempo real mediante **`POST /user/listrole`** (`{ id_system: 1, id_user, filter: { status: "A", is_admin: true } }`).
+   - Ante cualquier error de comunicación, usuario inactivo o lista vacía de roles administrativos activos en `MICROID`, el servicio retorna `false` / `403 Forbidden` (*fail-closed*).
 2. **En modo `Mock` (`MockSystemAdminAuthorizationService`):**
    - Evalúa directamente la regla de negocio sobre el modelo mock: verifica que el usuario tenga al menos un rol activo con `IsAdmin == true` vinculado al sistema `MICROID` (`IdSystem == 1`).
    - Se incluirán usuarios de prueba en `MockDataService`:

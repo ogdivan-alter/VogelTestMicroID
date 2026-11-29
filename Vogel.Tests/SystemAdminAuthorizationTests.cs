@@ -35,21 +35,52 @@ public class SystemAdminAuthorizationTests
             .Replace('/', '_');
 
     [Fact]
-    public async Task MicroIdSystemAdminAuth_WhenSystemAdminUsersEmpty_ShouldFailClosed403()
+    public async Task MicroIdSystemAdminAuth_WhenUserHasNoActiveAdminRoleInMicroId_ShouldFailClosed403()
     {
         var api = new QueueApiClient();
+        // IsMicroIdSystemAdminAsync: /auth -> /user/get -> /user/listrole (sin roles admin)
         api.Enqueue(new MicroIdApiResult<AuthValidateResponse>(
             HttpStatusCode.OK,
             MicroIdResponseCodes.Success,
             "OK",
             new AuthValidateResponse(Array.Empty<PrivilegeNodeDto>())));
+        api.Enqueue(new MicroIdApiResult<UserDetailResponse>(
+            HttpStatusCode.OK,
+            MicroIdResponseCodes.Success,
+            "OK",
+            new UserDetailResponse { IdUser = 2, Username = "carlos.gomez", Status = "A" }));
+        api.Enqueue(new MicroIdApiResult<MicroIdListUserRolesResponse>(
+            HttpStatusCode.OK,
+            MicroIdResponseCodes.Success,
+            "OK",
+            new MicroIdListUserRolesResponse(1, 2, [], 0)));
+
+        // AuthorizeMicroIdSystemAdminAsync: /auth -> /user/get -> /user/listrole (rol inactivo o is_admin=false)
+        api.Enqueue(new MicroIdApiResult<AuthValidateResponse>(
+            HttpStatusCode.OK,
+            MicroIdResponseCodes.Success,
+            "OK",
+            new AuthValidateResponse(Array.Empty<PrivilegeNodeDto>())));
+        api.Enqueue(new MicroIdApiResult<UserDetailResponse>(
+            HttpStatusCode.OK,
+            MicroIdResponseCodes.Success,
+            "OK",
+            new UserDetailResponse { IdUser = 2, Username = "carlos.gomez", Status = "A" }));
+        api.Enqueue(new MicroIdApiResult<MicroIdListUserRolesResponse>(
+            HttpStatusCode.OK,
+            MicroIdResponseCodes.Success,
+            "OK",
+            new MicroIdListUserRolesResponse(
+                1,
+                2,
+                [new MicroIdUserRoleItemResponse(2, 2, 1, "MICROID_TEST", "Test", null, "A", false, DateTimeOffset.UtcNow, "SYSTEM")],
+                1)));
 
         var options = Options.Create(new MicroIdOptions
         {
             BaseUrl = "http://localhost:8021",
             SystemId = "MICROID",
-            SystemNumericId = 1,
-            SystemAdminUsers = []
+            SystemNumericId = 1
         });
 
         var service = new MicroIdSystemAdminAuthorizationService(api, options, NullLogger<MicroIdSystemAdminAuthorizationService>.Instance);
@@ -76,46 +107,79 @@ public class SystemAdminAuthorizationTests
         {
             BaseUrl = "http://localhost:8021",
             SystemId = "VOGEL_PORTAL",
-            SystemNumericId = 2,
-            SystemAdminUsers = ["carlos.gomez"]
+            SystemNumericId = 2
         });
 
         var service = new MicroIdSystemAdminAuthorizationService(api, options, NullLogger<MicroIdSystemAdminAuthorizationService>.Instance);
-        var jwt = BuildUnsignedJwt("carlos.gomez");
+        var jwt = BuildUnsignedJwt("admin_user");
 
-        Assert.False(await service.IsMicroIdSystemAdminAsync(jwt, "carlos.gomez"));
+        Assert.False(await service.IsMicroIdSystemAdminAsync(jwt, "admin_user"));
         var authz = await service.AuthorizeMicroIdSystemAdminAsync(jwt);
         Assert.False(authz.IsAuthorized);
         Assert.Equal(StatusCodes.Status403Forbidden, authz.StatusCode);
     }
 
     [Fact]
-    public async Task MicroIdSystemAdminAuth_WhenAllowlistedAndMicroIdAuthSucceeds_ShouldAuthorize()
+    public async Task MicroIdSystemAdminAuth_WhenUserHasActiveAdminRoleInMicroId_ShouldAuthorize()
     {
+        var adminRole = new MicroIdUserRoleItemResponse(
+            IdUserRole: 1,
+            IdRole: 1,
+            IdSystem: 1,
+            Codename: "MICROID_ADMIN",
+            Name: "Administrador MicroID",
+            Description: null,
+            Status: "A",
+            IsAdmin: true,
+            DateCreation: DateTimeOffset.UtcNow,
+            UserCreation: "SYSTEM");
+
         var api = new QueueApiClient();
+        // IsMicroIdSystemAdminAsync: /auth -> /user/get -> /user/listrole
         api.Enqueue(new MicroIdApiResult<AuthValidateResponse>(
             HttpStatusCode.OK,
             MicroIdResponseCodes.Success,
             "OK",
             new AuthValidateResponse(Array.Empty<PrivilegeNodeDto>())));
+        api.Enqueue(new MicroIdApiResult<UserDetailResponse>(
+            HttpStatusCode.OK,
+            MicroIdResponseCodes.Success,
+            "OK",
+            new UserDetailResponse { IdUser = 1, Username = "admin_user", Status = "A" }));
+        api.Enqueue(new MicroIdApiResult<MicroIdListUserRolesResponse>(
+            HttpStatusCode.OK,
+            MicroIdResponseCodes.Success,
+            "OK",
+            new MicroIdListUserRolesResponse(1, 1, [adminRole], 1)));
+
+        // AuthorizeMicroIdSystemAdminAsync: /auth -> /user/get -> /user/listrole
         api.Enqueue(new MicroIdApiResult<AuthValidateResponse>(
             HttpStatusCode.OK,
             MicroIdResponseCodes.Success,
             "OK",
             new AuthValidateResponse(Array.Empty<PrivilegeNodeDto>())));
+        api.Enqueue(new MicroIdApiResult<UserDetailResponse>(
+            HttpStatusCode.OK,
+            MicroIdResponseCodes.Success,
+            "OK",
+            new UserDetailResponse { IdUser = 1, Username = "admin_user", Status = "A" }));
+        api.Enqueue(new MicroIdApiResult<MicroIdListUserRolesResponse>(
+            HttpStatusCode.OK,
+            MicroIdResponseCodes.Success,
+            "OK",
+            new MicroIdListUserRolesResponse(1, 1, [adminRole], 1)));
 
         var options = Options.Create(new MicroIdOptions
         {
             BaseUrl = "http://localhost:8021",
             SystemId = "MICROID",
-            SystemNumericId = 1,
-            SystemAdminUsers = ["carlos.gomez"]
+            SystemNumericId = 1
         });
 
         var service = new MicroIdSystemAdminAuthorizationService(api, options, NullLogger<MicroIdSystemAdminAuthorizationService>.Instance);
-        var jwt = BuildUnsignedJwt("carlos.gomez");
+        var jwt = BuildUnsignedJwt("admin_user");
 
-        Assert.True(await service.IsMicroIdSystemAdminAsync(jwt, "carlos.gomez"));
+        Assert.True(await service.IsMicroIdSystemAdminAsync(jwt, "admin_user"));
         var authz = await service.AuthorizeMicroIdSystemAdminAsync(jwt);
         Assert.True(authz.IsAuthorized);
         Assert.Equal(StatusCodes.Status200OK, authz.StatusCode);
@@ -135,8 +199,7 @@ public class SystemAdminAuthorizationTests
         {
             BaseUrl = "http://localhost:8021",
             SystemId = "MICROID",
-            SystemNumericId = 1,
-            SystemAdminUsers = ["carlos.gomez"]
+            SystemNumericId = 1
         });
 
         var service = new MicroIdSystemAdminAuthorizationService(api, options, NullLogger<MicroIdSystemAdminAuthorizationService>.Instance);
@@ -145,7 +208,7 @@ public class SystemAdminAuthorizationTests
         Assert.False(malformed.IsAuthorized);
         Assert.Equal(StatusCodes.Status401Unauthorized, malformed.StatusCode);
 
-        var expired = await service.AuthorizeMicroIdSystemAdminAsync(BuildUnsignedJwt("carlos.gomez"));
+        var expired = await service.AuthorizeMicroIdSystemAdminAsync(BuildUnsignedJwt("admin_user"));
         Assert.False(expired.IsAuthorized);
         Assert.Equal(StatusCodes.Status401Unauthorized, expired.StatusCode);
     }

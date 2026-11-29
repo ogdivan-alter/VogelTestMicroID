@@ -33,19 +33,34 @@ public sealed class MicroIdAuthService : IAuthProviderService
     }
 
     /// <summary>
-    /// Constructor de compatibilidad para pruebas unitarias (por defecto fail-closed en SystemAdminUsers).
+    /// Constructor de compatibilidad para pruebas unitarias aisladas sin servicio de autorización admin inyectado (fail-closed).
     /// </summary>
     public MicroIdAuthService(
         IMicroIdApiClient apiClient,
         ILogger<MicroIdAuthService> logger)
         : this(
             apiClient,
-            new MicroIdSystemAdminAuthorizationService(
-                apiClient,
-                Options.Create(new MicroIdOptions()),
-                NullLogger<MicroIdSystemAdminAuthorizationService>.Instance),
+            DenyAllSystemAdminAuthorizationService.Instance,
             logger)
     {
+    }
+
+    private sealed class DenyAllSystemAdminAuthorizationService : ISystemAdminAuthorizationService
+    {
+        public static readonly DenyAllSystemAdminAuthorizationService Instance = new();
+
+        public Task<bool> IsMicroIdSystemAdminAsync(
+            string token,
+            string? username = null,
+            CancellationToken cancellationToken = default) => Task.FromResult(false);
+
+        public Task<SystemAdminAuthorizationResult> AuthorizeMicroIdSystemAdminAsync(
+            string token,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new SystemAdminAuthorizationResult(
+                false,
+                StatusCodes.Status403Forbidden,
+                new BackendErrorDto(StatusCodes.Status403Forbidden, "Acceso restringido exclusivamente a administradores del sistema MicroID.")));
     }
 
     public async Task<AuthLoginResult> LoginAsync(
