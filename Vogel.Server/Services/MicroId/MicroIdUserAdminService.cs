@@ -73,7 +73,8 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
         string? status = null,
         string? sysauth = null,
         string? search = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -94,11 +95,12 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
                 new BackendErrorDto(StatusCodes.Status400BadRequest, $"El filtro de búsqueda no puede exceder los {MaxSearchLength} caracteres."));
         }
 
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
         var normalizedStatus = NormalizeStatusFilter(status);
         var normalizedSysauth = NormalizeSysauthFilter(sysauth);
 
         var request = new MicroIdListUserRequest(
-            IdSystem: _options.SystemNumericId,
+            IdSystem: effectiveSystemId,
             Filter: new MicroIdListUserFilter(
                 Status: normalizedStatus,
                 Sysauth: normalizedSysauth,
@@ -135,7 +137,7 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
             var existingIds = items.Select(u => u.IdUser).ToHashSet();
             foreach (var kvp in DeactivatedSystemUsersCache)
             {
-                if (kvp.Key.SystemId != _options.SystemNumericId || existingIds.Contains(kvp.Key.UserId))
+                if (kvp.Key.SystemId != effectiveSystemId || existingIds.Contains(kvp.Key.UserId))
                 {
                     continue;
                 }
@@ -160,8 +162,8 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
 
         var response = new UserAdminListResponseDto
         {
-            SystemCode = _options.SystemId,
-            IdSystem = _options.SystemNumericId,
+            SystemCode = effectiveSystemId == _options.SystemNumericId ? _options.SystemId : $"Sistema #{effectiveSystemId}",
+            IdSystem = effectiveSystemId,
             Items = items,
             Total = items.Count
         };
@@ -177,7 +179,8 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
     public async Task<UserAdminDetailResult> GetUserAsync(
         string token,
         int idUser,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -197,7 +200,7 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
                 new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
         }
 
-        var ownershipError = await VerifyUserSystemLinkAsync(token, idUser, notFoundOnMissing: true, cancellationToken);
+        var ownershipError = await VerifyUserSystemLinkAsync(token, idUser, ResolveEffectiveSystemId(targetSystemId), notFoundOnMissing: true, cancellationToken);
         if (ownershipError is not null)
         {
             return new UserAdminDetailResult(
@@ -244,7 +247,8 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
     public async Task<CreateUserResult> CreateUserAsync(
         string token,
         CreateUserRequestDto request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -310,9 +314,11 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
                 new BackendErrorDto(statusCode, errorMessage));
         }
 
-        // Auto-vinculación obligatoria al sistema configurado vía POST /sysusr/create
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
+
+        // Auto-vinculación obligatoria al sistema objetivo vía POST /sysusr/create
         var linkPayload = new MicroIdCreateUserSystemRequest(
-            IdSystem: _options.SystemNumericId,
+            IdSystem: effectiveSystemId,
             IdUser: createResult.Data.IdUser);
 
         var linkResult = await _apiClient.PostAsync<MicroIdCreateUserSystemRequest, MicroIdCreateUserSystemResponse>(
@@ -333,7 +339,7 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
                 "Usuario {UserId} ('{Username}') fue creado en MicroID pero falló la auto-vinculación /sysusr/create en el sistema {SystemId} (StatusCode: {StatusCode}, Code: {Code}).",
                 createResult.Data.IdUser,
                 SanitizeForLog(trimmedUsername),
-                _options.SystemNumericId,
+                effectiveSystemId,
                 linkStatusCode,
                 SanitizeForLog(linkResult.Code));
 
@@ -347,10 +353,10 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
                 null,
                 new BackendErrorDto(
                     effectiveStatus,
-                    $"El usuario '{trimmedUsername}' fue creado (ID: {createResult.Data.IdUser}), pero no fue posible vincularlo automáticamente al sistema '{_options.SystemId}': {linkDetail}"));
+                    $"El usuario '{trimmedUsername}' fue creado (ID: {createResult.Data.IdUser}), pero no fue posible vincularlo automáticamente al sistema seleccionado: {linkDetail}"));
         }
 
-        DeactivatedSystemUsersCache.TryRemove((_options.SystemNumericId, createResult.Data.IdUser), out _);
+        DeactivatedSystemUsersCache.TryRemove((effectiveSystemId, createResult.Data.IdUser), out _);
 
         var response = new CreateUserResponseDto
         {
@@ -377,7 +383,8 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
         string token,
         int idUser,
         UpdateUserRequestDto request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -407,7 +414,7 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
                 new BackendErrorDto(StatusCodes.Status400BadRequest, validationError ?? "Solicitud de actualización de usuario inválida."));
         }
 
-        var ownershipError = await VerifyUserSystemLinkAsync(token, idUser, notFoundOnMissing: true, cancellationToken);
+        var ownershipError = await VerifyUserSystemLinkAsync(token, idUser, ResolveEffectiveSystemId(targetSystemId), notFoundOnMissing: true, cancellationToken);
         if (ownershipError is not null)
         {
             return new UpdateUserResult(
@@ -478,7 +485,8 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
         string token,
         int idUser,
         DeactivateUserRequestDto? request = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -511,7 +519,7 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
                 new BackendErrorDto(StatusCodes.Status400BadRequest, $"El motivo de inactivación no puede exceder los {MaxDelDescriptionLength} caracteres."));
         }
 
-        var ownershipError = await VerifyUserSystemLinkAsync(token, idUser, notFoundOnMissing: true, cancellationToken);
+        var ownershipError = await VerifyUserSystemLinkAsync(token, idUser, ResolveEffectiveSystemId(targetSystemId), notFoundOnMissing: true, cancellationToken);
         if (ownershipError is not null)
         {
             return new DeactivateUserResult(
@@ -605,7 +613,7 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
         cachedInactiveItem.Status = "I";
         cachedInactiveItem.DateModification = DateTimeOffset.UtcNow;
         cachedInactiveItem.UserModification = jwtUsername;
-        DeactivatedSystemUsersCache[(_options.SystemNumericId, idUser)] = cachedInactiveItem;
+        DeactivatedSystemUsersCache[(ResolveEffectiveSystemId(targetSystemId), idUser)] = cachedInactiveItem;
 
         var response = new DeactivateUserResponseDto
         {
@@ -629,7 +637,8 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
     public async Task<ReactivateUserResult> ReactivateUserAsync(
         string token,
         int idUser,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -649,8 +658,10 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
                 new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
         }
 
-        // Anti-BOLA/IDOR: validar que el usuario exista como inactivo asociado al sistema configurado
-        var ownershipList = await ListUsersAsync(token, status: "I", sysauth: null, search: null, cancellationToken);
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
+
+        // Anti-BOLA/IDOR: validar que el usuario exista como inactivo asociado al sistema objetivo
+        var ownershipList = await ListUsersAsync(token, status: "I", sysauth: null, search: null, cancellationToken, effectiveSystemId);
         if (!ownershipList.Success || ownershipList.Data is null)
         {
             return new ReactivateUserResult(
@@ -659,19 +670,19 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
                 null,
                 ownershipList.Error ?? new BackendErrorDto(
                     ownershipList.StatusCode,
-                    "No fue posible validar la pertenencia del usuario al sistema configurado."));
+                    "No fue posible validar la pertenencia del usuario al sistema seleccionado."));
         }
 
-        var belongsToConfiguredSystem = ownershipList.Data.Items.Any(item =>
+        var belongsToTargetSystem = ownershipList.Data.Items.Any(item =>
             item.IdUser == idUser &&
             string.Equals(item.Status, "I", StringComparison.OrdinalIgnoreCase));
 
-        if (!belongsToConfiguredSystem)
+        if (!belongsToTargetSystem)
         {
             _logger.LogWarning(
-                "Anti-BOLA/IDOR bloqueado en /user/reactivate: el usuario {UserId} no existe como inactivo en el sistema configurado {ConfiguredSystemId}.",
+                "Anti-BOLA/IDOR bloqueado en /user/reactivate: el usuario {UserId} no existe como inactivo en el sistema {TargetSystemId}.",
                 idUser,
-                _options.SystemNumericId);
+                effectiveSystemId);
 
             return new ReactivateUserResult(
                 false,
@@ -679,7 +690,7 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
                 null,
                 new BackendErrorDto(
                     StatusCodes.Status422UnprocessableEntity,
-                    "El usuario solicitado no existe como inactivo en el sistema configurado."));
+                    "El usuario solicitado no existe como inactivo en el sistema seleccionado."));
         }
 
         var reactivateResult = await _apiClient.PostAsync<MicroIdReactivateUserRequest, MicroIdReactivateUserResponse>(
@@ -709,10 +720,10 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
                 new BackendErrorDto(statusCode, errorMessage));
         }
 
-        // Re-vincular al sistema configurado si user_system fue trasladado a _hst durante la inactivación
+        // Re-vincular al sistema objetivo si user_system fue trasladado a _hst durante la inactivación
         var existingLink = await _apiClient.PostAsync<MicroIdGetUserSystemRequest, MicroIdUserSystemDetailResponse>(
             "sysusr/get",
-            new MicroIdGetUserSystemRequest(_options.SystemNumericId, idUser),
+            new MicroIdGetUserSystemRequest(effectiveSystemId, idUser),
             bearerToken: token,
             cancellationToken: cancellationToken);
 
@@ -720,7 +731,7 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
         {
             var relinkResult = await _apiClient.PostAsync<MicroIdCreateUserSystemRequest, MicroIdCreateUserSystemResponse>(
                 "sysusr/create",
-                new MicroIdCreateUserSystemRequest(_options.SystemNumericId, idUser),
+                new MicroIdCreateUserSystemRequest(effectiveSystemId, idUser),
                 bearerToken: token,
                 cancellationToken: cancellationToken);
 
@@ -729,12 +740,12 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
                 _logger.LogWarning(
                     "Usuario {UserId} fue reactivado en MicroID, pero falló la re-vinculación /sysusr/create en el sistema {SystemId} (Code: {Code}).",
                     idUser,
-                    _options.SystemNumericId,
+                    effectiveSystemId,
                     SanitizeForLog(relinkResult.Code));
             }
         }
 
-        DeactivatedSystemUsersCache.TryRemove((_options.SystemNumericId, idUser), out _);
+        DeactivatedSystemUsersCache.TryRemove((effectiveSystemId, idUser), out _);
 
         var response = new ReactivateUserResponseDto
         {
@@ -755,19 +766,20 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
     private async Task<(int StatusCode, BackendErrorDto Error)?> VerifyUserSystemLinkAsync(
         string token,
         int idUser,
+        int effectiveSystemId,
         bool notFoundOnMissing,
         CancellationToken cancellationToken)
     {
         var sysUsrResult = await _apiClient.PostAsync<MicroIdGetUserSystemRequest, MicroIdUserSystemDetailResponse>(
             "sysusr/get",
             new MicroIdGetUserSystemRequest(
-                IdSystem: _options.SystemNumericId,
+                IdSystem: effectiveSystemId,
                 IdUser: idUser),
             bearerToken: token,
             cancellationToken: cancellationToken);
 
         if (sysUsrResult.IsSuccess && sysUsrResult.Data is not null &&
-            sysUsrResult.Data.IdSystem == _options.SystemNumericId &&
+            sysUsrResult.Data.IdSystem == effectiveSystemId &&
             sysUsrResult.Data.IdUser == idUser)
         {
             return null;
@@ -788,16 +800,19 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
         }
 
         _logger.LogWarning(
-            "Anti-BOLA/IDOR bloqueado sobre usuario {UserId}: sin vínculo activo en /sysusr/get para el sistema configurado {ConfiguredSystemId} (Code: {Code}).",
+            "Anti-BOLA/IDOR bloqueado sobre usuario {UserId}: sin vínculo activo en /sysusr/get para el sistema {TargetSystemId} (Code: {Code}).",
             idUser,
-            _options.SystemNumericId,
+            effectiveSystemId,
             SanitizeForLog(sysUsrResult.Code));
 
         var statusCode = notFoundOnMissing ? StatusCodes.Status404NotFound : StatusCodes.Status422UnprocessableEntity;
         return (
             statusCode,
-            new BackendErrorDto(statusCode, "El usuario solicitado no existe o no se encuentra vinculado al sistema configurado."));
+            new BackendErrorDto(statusCode, "El usuario solicitado no existe o no se encuentra vinculado al sistema seleccionado."));
     }
+
+    private int ResolveEffectiveSystemId(int? targetSystemId) =>
+        targetSystemId is > 0 ? targetSystemId.Value : _options.SystemNumericId;
 
     private static UserAdminItemDto MapToAdminItemDto(UserDetailResponse item)
     {
@@ -877,35 +892,35 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
 
         if (string.IsNullOrWhiteSpace(request.Username))
         {
-            return "El campo username es obligatorio.";
+            return "El nombre de usuario es obligatorio.";
         }
 
         if (request.Username.Trim().Length > MaxUsernameLength)
         {
-            return $"El campo username no puede exceder los {MaxUsernameLength} caracteres.";
+            return $"El nombre de usuario no puede exceder los {MaxUsernameLength} caracteres.";
         }
 
         var normalizedSysauth = request.Sysauth?.Trim() ?? string.Empty;
         if (!AllowedSysauthMethods.Contains(normalizedSysauth))
         {
-            return "El campo sysauth solo admite 'self', 'LDAP' u 'OIDC'.";
+            return "Seleccione un método de autenticación válido (Interna, Directorio Activo o Proveedor Externo).";
         }
 
         if (string.Equals(normalizedSysauth, "self", StringComparison.OrdinalIgnoreCase))
         {
             if (string.IsNullOrWhiteSpace(request.Password))
             {
-                return "El campo password es obligatorio cuando el método de autenticación es 'self'.";
+                return "La contraseña es obligatoria para la autenticación interna.";
             }
 
             if (request.Password.Length > MaxPasswordLength)
             {
-                return $"El campo password no puede exceder los {MaxPasswordLength} caracteres.";
+                return $"La contraseña no puede exceder los {MaxPasswordLength} caracteres.";
             }
         }
         else if (!string.IsNullOrEmpty(request.Password) && request.Password.Length > MaxPasswordLength)
         {
-            return $"El campo password no puede exceder los {MaxPasswordLength} caracteres.";
+            return $"La contraseña no puede exceder los {MaxPasswordLength} caracteres.";
         }
 
         return ValidateCommonFields(
@@ -927,7 +942,7 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
         var normalizedSysauth = request.Sysauth?.Trim() ?? string.Empty;
         if (!AllowedSysauthMethods.Contains(normalizedSysauth))
         {
-            return "El campo sysauth solo admite 'self', 'LDAP' u 'OIDC'.";
+            return "Seleccione un método de autenticación válido (Interna, Directorio Activo o Proveedor Externo).";
         }
 
         return ValidateCommonFields(
@@ -950,50 +965,50 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
         var normalizedMfa = mfa?.Trim() ?? string.Empty;
         if (!AllowedMfaModes.Contains(normalizedMfa))
         {
-            return "El campo mfa solo admite 'NO', 'TOTP' o 'EMAIL'.";
+            return "Seleccione una opción válida de verificación en dos pasos.";
         }
 
         if (!string.IsNullOrWhiteSpace(alias) && alias.Trim().Length > MaxAliasLength)
         {
-            return $"El campo alias no puede exceder los {MaxAliasLength} caracteres.";
+            return $"El alias no puede exceder los {MaxAliasLength} caracteres.";
         }
 
         if (string.IsNullOrWhiteSpace(firstName))
         {
-            return "El campo first_name es obligatorio.";
+            return "El nombre es obligatorio.";
         }
 
         if (firstName.Trim().Length > MaxFirstNameLength)
         {
-            return $"El campo first_name no puede exceder los {MaxFirstNameLength} caracteres.";
+            return $"El nombre no puede exceder los {MaxFirstNameLength} caracteres.";
         }
 
         if (!string.IsNullOrWhiteSpace(lastName) && lastName.Trim().Length > MaxLastNameLength)
         {
-            return $"El campo last_name no puede exceder los {MaxLastNameLength} caracteres.";
+            return $"El apellido no puede exceder los {MaxLastNameLength} caracteres.";
         }
 
         if (string.IsNullOrWhiteSpace(email))
         {
-            return "El campo email es obligatorio.";
+            return "El correo electrónico es obligatorio.";
         }
 
         var trimmedEmail = email.Trim();
         if (trimmedEmail.Length > MaxEmailLength)
         {
-            return $"El campo email no puede exceder los {MaxEmailLength} caracteres.";
+            return $"El correo electrónico no puede exceder los {MaxEmailLength} caracteres.";
         }
 
         if (!EmailValidator.IsValid(trimmedEmail))
         {
-            return "El campo email debe tener un formato de correo electrónico válido.";
+            return "El correo electrónico debe tener un formato de correo electrónico válido.";
         }
 
         if (!string.IsNullOrWhiteSpace(avatar))
         {
             if (avatar.Trim().Length > MaxAvatarLength)
             {
-                return $"El campo avatar no puede exceder los {MaxAvatarLength} caracteres.";
+                return $"El avatar no puede exceder los {MaxAvatarLength} caracteres.";
             }
 
             if (!UserAvatarValidator.IsValid(avatar))

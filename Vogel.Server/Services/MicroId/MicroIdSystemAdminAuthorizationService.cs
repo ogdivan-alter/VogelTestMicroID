@@ -189,6 +189,57 @@ public sealed class MicroIdSystemAdminAuthorizationService : ISystemAdminAuthori
         CancellationToken cancellationToken = default) =>
         AuthorizeSystemAdminInternalAsync(token, requireBaseMicroIdSystem: false, cancellationToken);
 
+    public async Task<TargetSystemResolutionResult> AuthorizeAndResolveTargetSystemAsync(
+        string token,
+        int? requestedSystemId,
+        CancellationToken cancellationToken = default)
+    {
+        var adminAuth = await AuthorizeConfiguredSystemAdminAsync(token, cancellationToken);
+        if (!adminAuth.IsAuthorized)
+        {
+            return new TargetSystemResolutionResult(false, adminAuth.StatusCode, null, adminAuth.Error);
+        }
+
+        if (!requestedSystemId.HasValue)
+        {
+            return new TargetSystemResolutionResult(true, StatusCodes.Status200OK, null, null);
+        }
+
+        if (requestedSystemId.Value <= 0)
+        {
+            return new TargetSystemResolutionResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "El sistema seleccionado no es válido."));
+        }
+
+        var configuredSystemId = _options.Value?.SystemNumericId ?? 0;
+        if (requestedSystemId.Value == configuredSystemId)
+        {
+            return new TargetSystemResolutionResult(true, StatusCodes.Status200OK, configuredSystemId, null);
+        }
+
+        var isMicroIdAdmin = await IsMicroIdSystemAdminAsync(token, null, cancellationToken);
+        if (!isMicroIdAdmin)
+        {
+            _logger.LogWarning(
+                "Anti-BOLA/IDOR bloqueado (403): usuario no administrador de MicroID intentó operar sobre el sistema {RequestedSystemId} (sistema configurado: {ConfiguredSystemId}).",
+                requestedSystemId.Value,
+                configuredSystemId);
+
+            return new TargetSystemResolutionResult(
+                false,
+                StatusCodes.Status403Forbidden,
+                null,
+                new BackendErrorDto(
+                    StatusCodes.Status403Forbidden,
+                    "Solo los administradores del sistema MicroID pueden operar sobre otros sistemas."));
+        }
+
+        return new TargetSystemResolutionResult(true, StatusCodes.Status200OK, requestedSystemId.Value, null);
+    }
+
     private async Task<SystemAdminAuthorizationResult> AuthorizeSystemAdminInternalAsync(
         string token,
         bool requireBaseMicroIdSystem,

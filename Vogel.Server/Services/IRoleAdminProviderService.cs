@@ -66,32 +66,38 @@ public interface IRoleAdminProviderService
         string token,
         string? status = null,
         string? search = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null);
 
     Task<RoleAdminDetailResult> GetRoleAsync(
         string token,
         int idRole,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null);
 
     Task<CreateRoleResult> CreateRoleAsync(
         string token,
         CreateRoleRequestDto request,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null);
 
     Task<UpdateRoleResult> UpdateRoleAsync(
         string token,
         int idRole,
         UpdateRoleRequestDto request,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null);
 
     Task<DeactivateRoleResult> DeactivateRoleAsync(
         string token,
         int idRole,
         DeactivateRoleRequestDto? request = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null);
 
     Task<ReactivateRoleResult> ReactivateRoleAsync(
         string token,
         int idRole,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null);
 }

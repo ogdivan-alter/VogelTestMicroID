@@ -574,18 +574,18 @@ public sealed class MockSystemAdminService : ISystemAdminProviderService
 
         if (string.IsNullOrWhiteSpace(request.Alias))
         {
-            return "El campo alias es obligatorio.";
+            return "El alias es obligatorio.";
         }
 
         var alias = request.Alias.Trim();
         if (alias.Length > MaxAliasLength)
         {
-            return $"El campo alias no puede exceder los {MaxAliasLength} caracteres.";
+            return $"El alias no puede exceder los {MaxAliasLength} caracteres.";
         }
 
         if (!AliasRegex.IsMatch(alias))
         {
-            return "El campo alias solo puede contener caracteres alfanuméricos, guiones y guiones bajos.";
+            return "El alias solo puede contener caracteres alfanuméricos, guiones y guiones bajos.";
         }
 
         return ValidateCommonFields(request.Name, request.AuthOptions);
@@ -605,17 +605,17 @@ public sealed class MockSystemAdminService : ISystemAdminProviderService
     {
         if (string.IsNullOrWhiteSpace(name))
         {
-            return "El campo name es obligatorio.";
+            return "El nombre es obligatorio.";
         }
 
         if (name.Trim().Length > MaxNameLength)
         {
-            return $"El campo name no puede exceder los {MaxNameLength} caracteres.";
+            return $"El nombre no puede exceder los {MaxNameLength} caracteres.";
         }
 
         if (authOptions is null || authOptions.Count == 0)
         {
-            return "Debe seleccionar al menos una opción de autenticación ('self', 'LDAP', 'OIDC').";
+            return "Debe seleccionar al menos una opción de autenticación.";
         }
 
         foreach (var opt in authOptions)
@@ -623,7 +623,7 @@ public sealed class MockSystemAdminService : ISystemAdminProviderService
             var trimmed = opt?.Trim() ?? string.Empty;
             if (!AllowedAuthMethods.Contains(trimmed))
             {
-                return "Las opciones de autenticación permitidas son únicamente 'self', 'LDAP' y 'OIDC'.";
+                return "Las opciones de autenticación permitidas son Interna, Directorio Activo y Proveedor Externo.";
             }
         }
 

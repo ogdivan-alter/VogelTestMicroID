@@ -67,32 +67,38 @@ public interface IUserAdminProviderService
         string? status = null,
         string? sysauth = null,
         string? search = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null);
 
     Task<UserAdminDetailResult> GetUserAsync(
         string token,
         int idUser,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null);
 
     Task<CreateUserResult> CreateUserAsync(
         string token,
         CreateUserRequestDto request,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null);
 
     Task<UpdateUserResult> UpdateUserAsync(
         string token,
         int idUser,
         UpdateUserRequestDto request,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null);
 
     Task<DeactivateUserResult> DeactivateUserAsync(
         string token,
         int idUser,
         DeactivateUserRequestDto? request = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null);
 
     Task<ReactivateUserResult> ReactivateUserAsync(
         string token,
         int idUser,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null);
 }

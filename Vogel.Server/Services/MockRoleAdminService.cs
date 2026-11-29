@@ -41,7 +41,8 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
         string token,
         string? status = null,
         string? search = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -64,6 +65,7 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
 
         await EnsureInitializedAsync(cancellationToken);
 
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
         var normalizedStatus = string.IsNullOrWhiteSpace(status)
             ? null
             : status.Trim().ToUpperInvariant();
@@ -72,7 +74,7 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
         await _syncLock.WaitAsync(cancellationToken);
         try
         {
-            IEnumerable<RoleAdminItemDto> query = _items.Where(r => r.IdSystem == MockSystemId);
+            IEnumerable<RoleAdminItemDto> query = _items.Where(r => r.IdSystem == effectiveSystemId);
 
             if (normalizedStatus is "A" or "I")
             {
@@ -99,8 +101,8 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
 
         var response = new RoleAdminListResponseDto
         {
-            SystemCode = MockSystemCode,
-            IdSystem = MockSystemId,
+            SystemCode = effectiveSystemId == MockSystemId ? MockSystemCode : $"Sistema #{effectiveSystemId}",
+            IdSystem = effectiveSystemId,
             Items = snapshot,
             Total = snapshot.Count
         };
@@ -115,7 +117,8 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
     public async Task<RoleAdminDetailResult> GetRoleAsync(
         string token,
         int idRole,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -136,13 +139,14 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
         }
 
         await EnsureInitializedAsync(cancellationToken);
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
 
         await _syncLock.WaitAsync(cancellationToken);
         try
         {
             var item = _items.FirstOrDefault(r => r.IdRole == idRole);
             if (item is null ||
-                item.IdSystem != MockSystemId ||
+                item.IdSystem != effectiveSystemId ||
                 !string.Equals(item.Status, "A", StringComparison.OrdinalIgnoreCase))
             {
                 return new RoleAdminDetailResult(
@@ -163,7 +167,8 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
     public async Task<CreateRoleResult> CreateRoleAsync(
         string token,
         CreateRoleRequestDto request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -192,11 +197,13 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
         var codename = request.Codename.Trim();
         var executingUser = ResolveExecutingUser(token);
 
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
+
         await _syncLock.WaitAsync(cancellationToken);
         try
         {
             var duplicate = _items.Any(r =>
-                r.IdSystem == MockSystemId &&
+                r.IdSystem == effectiveSystemId &&
                 string.Equals(r.Status, "A", StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(r.Codename, codename, StringComparison.OrdinalIgnoreCase));
 
@@ -206,7 +213,7 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
                     false,
                     StatusCodes.Status422UnprocessableEntity,
                     null,
-                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "Ya existe un rol activo con el codename especificado en el sistema."));
+                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "Ya existe un rol activo con el código especificado en el sistema."));
             }
 
             var newId = _nextId++;
@@ -215,7 +222,7 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
             var newItem = new RoleAdminItemDto
             {
                 IdRole = newId,
-                IdSystem = MockSystemId,
+                IdSystem = effectiveSystemId,
                 Codename = codename,
                 Name = request.Name.Trim(),
                 Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
@@ -230,7 +237,7 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
             var response = new CreateRoleResponseDto
             {
                 IdRole = newId,
-                IdSystem = MockSystemId,
+                IdSystem = effectiveSystemId,
                 Status = "A",
                 DateCreation = now
             };
@@ -251,7 +258,8 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
         string token,
         int idRole,
         UpdateRoleRequestDto request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -302,13 +310,15 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
                     new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "El rol solicitado no existe o se encuentra inactivo."));
             }
 
-            if (item.IdSystem != MockSystemId)
+            var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
+
+            if (item.IdSystem != effectiveSystemId)
             {
                 return new UpdateRoleResult(
                     false,
                     StatusCodes.Status404NotFound,
                     null,
-                    new BackendErrorDto(StatusCodes.Status404NotFound, "El rol solicitado no existe o no pertenece al sistema configurado."));
+                    new BackendErrorDto(StatusCodes.Status404NotFound, "El rol solicitado no existe o no pertenece al sistema seleccionado."));
             }
 
             if (!string.Equals(item.Status, "A", StringComparison.OrdinalIgnoreCase))
@@ -321,7 +331,7 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
             }
 
             var duplicate = _items.Any(r =>
-                r.IdSystem == MockSystemId &&
+                r.IdSystem == effectiveSystemId &&
                 r.IdRole != idRole &&
                 string.Equals(r.Status, "A", StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(r.Codename, codename, StringComparison.OrdinalIgnoreCase));
@@ -332,7 +342,7 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
                     false,
                     StatusCodes.Status422UnprocessableEntity,
                     null,
-                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "Ya existe un rol activo con el codename especificado en el sistema."));
+                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "Ya existe un rol activo con el código especificado en el sistema."));
             }
 
             var now = DateTimeOffset.UtcNow;
@@ -366,7 +376,8 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
         string token,
         int idRole,
         DeactivateRoleRequestDto? request = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -411,13 +422,13 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
                     new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "El rol solicitado no existe o ya se encuentra inactivo."));
             }
 
-            if (item.IdSystem != MockSystemId)
+            if (item.IdSystem != ResolveEffectiveSystemId(targetSystemId))
             {
                 return new DeactivateRoleResult(
                     false,
                     StatusCodes.Status404NotFound,
                     null,
-                    new BackendErrorDto(StatusCodes.Status404NotFound, "El rol solicitado no existe o no pertenece al sistema configurado."));
+                    new BackendErrorDto(StatusCodes.Status404NotFound, "El rol solicitado no existe o no pertenece al sistema seleccionado."));
             }
 
             if (!string.Equals(item.Status, "A", StringComparison.OrdinalIgnoreCase))
@@ -456,7 +467,8 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
     public async Task<ReactivateRoleResult> ReactivateRoleAsync(
         string token,
         int idRole,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -478,18 +490,19 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
 
         await EnsureInitializedAsync(cancellationToken);
         var executingUser = ResolveExecutingUser(token);
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
 
         await _syncLock.WaitAsync(cancellationToken);
         try
         {
-            var item = _items.FirstOrDefault(r => r.IdRole == idRole && r.IdSystem == MockSystemId);
+            var item = _items.FirstOrDefault(r => r.IdRole == idRole && r.IdSystem == effectiveSystemId);
             if (item is null)
             {
                 return new ReactivateRoleResult(
                     false,
                     StatusCodes.Status422UnprocessableEntity,
                     null,
-                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "El rol solicitado no existe en el sistema configurado."));
+                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "El rol solicitado no existe en el sistema seleccionado."));
             }
 
             if (string.Equals(item.Status, "A", StringComparison.OrdinalIgnoreCase))
@@ -502,7 +515,7 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
             }
 
             var duplicate = _items.Any(r =>
-                r.IdSystem == MockSystemId &&
+                r.IdSystem == effectiveSystemId &&
                 r.IdRole != idRole &&
                 string.Equals(r.Status, "A", StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(r.Codename, item.Codename, StringComparison.OrdinalIgnoreCase));
@@ -513,7 +526,7 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
                     false,
                     StatusCodes.Status422UnprocessableEntity,
                     null,
-                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "No es posible reactivar el rol porque ya existe otro rol activo con el mismo codename."));
+                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "No es posible reactivar el rol porque ya existe otro rol activo con el mismo código."));
             }
 
             var now = DateTimeOffset.UtcNow;
@@ -539,6 +552,9 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
             _syncLock.Release();
         }
     }
+
+    private static int ResolveEffectiveSystemId(int? targetSystemId) =>
+        targetSystemId is > 0 ? targetSystemId.Value : MockSystemId;
 
     private async Task EnsureInitializedAsync(CancellationToken cancellationToken)
     {
@@ -603,27 +619,27 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
     {
         if (string.IsNullOrWhiteSpace(codename))
         {
-            return "El campo codename es obligatorio.";
+            return "El código es obligatorio.";
         }
 
         if (codename.Trim().Length > MaxCodenameLength)
         {
-            return $"El campo codename no puede exceder los {MaxCodenameLength} caracteres.";
+            return $"El código no puede exceder los {MaxCodenameLength} caracteres.";
         }
 
         if (string.IsNullOrWhiteSpace(name))
         {
-            return "El campo name es obligatorio.";
+            return "El nombre es obligatorio.";
         }
 
         if (name.Trim().Length > MaxNameLength)
         {
-            return $"El campo name no puede exceder los {MaxNameLength} caracteres.";
+            return $"El nombre no puede exceder los {MaxNameLength} caracteres.";
         }
 
         if (!string.IsNullOrWhiteSpace(description) && description.Trim().Length > MaxDescriptionLength)
         {
-            return $"El campo description no puede exceder los {MaxDescriptionLength} caracteres.";
+            return $"La descripción no puede exceder los {MaxDescriptionLength} caracteres.";
         }
 
         return null;

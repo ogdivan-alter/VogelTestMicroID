@@ -343,6 +343,11 @@ public class SystemAdminAuthorizationTests
             Task.FromResult(_isSystemAdmin
                 ? new SystemAdminAuthorizationResult(true, 200, null)
                 : new SystemAdminAuthorizationResult(false, 403, new BackendErrorDto(403, "Forbidden")));
+
+        public Task<TargetSystemResolutionResult> AuthorizeAndResolveTargetSystemAsync(string token, int? requestedSystemId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(_isSystemAdmin
+                ? new TargetSystemResolutionResult(true, 200, requestedSystemId, null)
+                : new TargetSystemResolutionResult(false, 403, null, new BackendErrorDto(403, "Forbidden")));
     }
 
     private sealed class QueueApiClient : IMicroIdApiClient

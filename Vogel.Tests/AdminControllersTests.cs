@@ -395,9 +395,14 @@ public class AdminControllersTests
     private static RolesController CreateRolesController(
         StubRoleProvider provider,
         StubPrivilegeAuth privAuth,
-        string? bearerToken = "valid-token")
+        string? bearerToken = "valid-token",
+        StubSystemAdminAuth? sysAdminAuth = null)
     {
-        var c = new RolesController(provider, privAuth, NullLogger<RolesController>.Instance)
+        var c = new RolesController(
+            provider,
+            sysAdminAuth ?? new StubSystemAdminAuth(),
+            privAuth,
+            NullLogger<RolesController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };
@@ -411,9 +416,14 @@ public class AdminControllersTests
     private static UsersController CreateUsersController(
         StubUserProvider provider,
         StubPrivilegeAuth privAuth,
-        string? bearerToken = "valid-token")
+        string? bearerToken = "valid-token",
+        StubSystemAdminAuth? sysAdminAuth = null)
     {
-        var c = new UsersController(provider, privAuth, NullLogger<UsersController>.Instance)
+        var c = new UsersController(
+            provider,
+            sysAdminAuth ?? new StubSystemAdminAuth(),
+            privAuth,
+            NullLogger<UsersController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };
@@ -453,6 +463,14 @@ public class AdminControllersTests
         {
             Calls++;
             return Task.FromResult(Result);
+        }
+
+        public Task<TargetSystemResolutionResult> AuthorizeAndResolveTargetSystemAsync(string token, int? requestedSystemId, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return Task.FromResult(Result.IsAuthorized
+                ? new TargetSystemResolutionResult(true, StatusCodes.Status200OK, requestedSystemId, null)
+                : new TargetSystemResolutionResult(false, Result.StatusCode, null, Result.Error));
         }
     }
 
@@ -532,37 +550,37 @@ public class AdminControllersTests
     {
         public int TotalCalls { get; private set; }
 
-        public Task<RoleAdminListResult> ListRolesAsync(string token, string? status = null, string? search = null, CancellationToken cancellationToken = default)
+        public Task<RoleAdminListResult> ListRolesAsync(string token, string? status = null, string? search = null, CancellationToken cancellationToken = default, int? targetSystemId = null)
         {
             TotalCalls++;
             return Task.FromResult(new RoleAdminListResult(true, 200, new RoleAdminListResponseDto(), null));
         }
 
-        public Task<RoleAdminDetailResult> GetRoleAsync(string token, int idRole, CancellationToken cancellationToken = default)
+        public Task<RoleAdminDetailResult> GetRoleAsync(string token, int idRole, CancellationToken cancellationToken = default, int? targetSystemId = null)
         {
             TotalCalls++;
             return Task.FromResult(new RoleAdminDetailResult(true, 200, new RoleAdminItemDto { IdRole = idRole }, null));
         }
 
-        public Task<CreateRoleResult> CreateRoleAsync(string token, CreateRoleRequestDto request, CancellationToken cancellationToken = default)
+        public Task<CreateRoleResult> CreateRoleAsync(string token, CreateRoleRequestDto request, CancellationToken cancellationToken = default, int? targetSystemId = null)
         {
             TotalCalls++;
             return Task.FromResult(new CreateRoleResult(true, 201, new CreateRoleResponseDto { IdRole = 10 }, null));
         }
 
-        public Task<UpdateRoleResult> UpdateRoleAsync(string token, int idRole, UpdateRoleRequestDto request, CancellationToken cancellationToken = default)
+        public Task<UpdateRoleResult> UpdateRoleAsync(string token, int idRole, UpdateRoleRequestDto request, CancellationToken cancellationToken = default, int? targetSystemId = null)
         {
             TotalCalls++;
             return Task.FromResult(new UpdateRoleResult(true, 200, new UpdateRoleResponseDto { IdRole = idRole, Updated = true }, null));
         }
 
-        public Task<DeactivateRoleResult> DeactivateRoleAsync(string token, int idRole, DeactivateRoleRequestDto? request = null, CancellationToken cancellationToken = default)
+        public Task<DeactivateRoleResult> DeactivateRoleAsync(string token, int idRole, DeactivateRoleRequestDto? request = null, CancellationToken cancellationToken = default, int? targetSystemId = null)
         {
             TotalCalls++;
             return Task.FromResult(new DeactivateRoleResult(true, 200, new DeactivateRoleResponseDto { IdRole = idRole, Status = "I" }, null));
         }
 
-        public Task<ReactivateRoleResult> ReactivateRoleAsync(string token, int idRole, CancellationToken cancellationToken = default)
+        public Task<ReactivateRoleResult> ReactivateRoleAsync(string token, int idRole, CancellationToken cancellationToken = default, int? targetSystemId = null)
         {
             TotalCalls++;
             return Task.FromResult(new ReactivateRoleResult(true, 200, new ReactivateRoleResponseDto { IdRole = idRole, Status = "A" }, null));
@@ -573,37 +591,37 @@ public class AdminControllersTests
     {
         public int TotalCalls { get; private set; }
 
-        public Task<UserAdminListResult> ListUsersAsync(string token, string? status = null, string? sysauth = null, string? search = null, CancellationToken cancellationToken = default)
+        public Task<UserAdminListResult> ListUsersAsync(string token, string? status = null, string? sysauth = null, string? search = null, CancellationToken cancellationToken = default, int? targetSystemId = null)
         {
             TotalCalls++;
             return Task.FromResult(new UserAdminListResult(true, 200, new UserAdminListResponseDto(), null));
         }
 
-        public Task<UserAdminDetailResult> GetUserAsync(string token, int idUser, CancellationToken cancellationToken = default)
+        public Task<UserAdminDetailResult> GetUserAsync(string token, int idUser, CancellationToken cancellationToken = default, int? targetSystemId = null)
         {
             TotalCalls++;
             return Task.FromResult(new UserAdminDetailResult(true, 200, new UserAdminItemDto { IdUser = idUser }, null));
         }
 
-        public Task<CreateUserResult> CreateUserAsync(string token, CreateUserRequestDto request, CancellationToken cancellationToken = default)
+        public Task<CreateUserResult> CreateUserAsync(string token, CreateUserRequestDto request, CancellationToken cancellationToken = default, int? targetSystemId = null)
         {
             TotalCalls++;
             return Task.FromResult(new CreateUserResult(true, 201, new CreateUserResponseDto { IdUser = 10, Username = request.Username }, null));
         }
 
-        public Task<UpdateUserResult> UpdateUserAsync(string token, int idUser, UpdateUserRequestDto request, CancellationToken cancellationToken = default)
+        public Task<UpdateUserResult> UpdateUserAsync(string token, int idUser, UpdateUserRequestDto request, CancellationToken cancellationToken = default, int? targetSystemId = null)
         {
             TotalCalls++;
             return Task.FromResult(new UpdateUserResult(true, 200, new UpdateUserResponseDto { IdUser = idUser, Updated = true }, null));
         }
 
-        public Task<DeactivateUserResult> DeactivateUserAsync(string token, int idUser, DeactivateUserRequestDto? request = null, CancellationToken cancellationToken = default)
+        public Task<DeactivateUserResult> DeactivateUserAsync(string token, int idUser, DeactivateUserRequestDto? request = null, CancellationToken cancellationToken = default, int? targetSystemId = null)
         {
             TotalCalls++;
             return Task.FromResult(new DeactivateUserResult(true, 200, new DeactivateUserResponseDto { IdUser = idUser, Status = "I" }, null));
         }
 
-        public Task<ReactivateUserResult> ReactivateUserAsync(string token, int idUser, CancellationToken cancellationToken = default)
+        public Task<ReactivateUserResult> ReactivateUserAsync(string token, int idUser, CancellationToken cancellationToken = default, int? targetSystemId = null)
         {
             TotalCalls++;
             return Task.FromResult(new ReactivateUserResult(true, 200, new ReactivateUserResponseDto { IdUser = idUser, Status = "A" }, null));

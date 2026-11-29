@@ -20,10 +20,12 @@ public class PrivilegesControllerTests
         StubPrivilegeAdminProviderService provider,
         string? bearerToken = "valid-session-token",
         string? xSessionToken = null,
-        StubPrivilegeAuthorizationService? authService = null)
+        StubPrivilegeAuthorizationService? authService = null,
+        StubSystemAdminAuthorizationService? sysAdminAuthService = null)
     {
         var controller = new PrivilegesController(
             provider,
+            sysAdminAuthService ?? new StubSystemAdminAuthorizationService(),
             authService ?? new StubPrivilegeAuthorizationService(),
             NullLogger<PrivilegesController>.Instance)
         {
@@ -716,7 +718,8 @@ public class PrivilegesControllerTests
         public Task<PrivilegeAdminListResult> ListPrivilegesAsync(
             string token,
             string? status = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            int? targetSystemId = null)
         {
             ListCalls++;
             LastToken = token;
@@ -726,7 +729,8 @@ public class PrivilegesControllerTests
         public Task<PrivilegeAdminDetailResult> GetPrivilegeAsync(
             string token,
             int idPrivilege,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            int? targetSystemId = null)
         {
             GetCalls++;
             LastToken = token;
@@ -737,7 +741,8 @@ public class PrivilegesControllerTests
         public Task<CreatePrivilegeResult> CreatePrivilegeAsync(
             string token,
             CreatePrivilegeRequestDto request,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            int? targetSystemId = null)
         {
             CreateCalls++;
             LastToken = token;
@@ -748,7 +753,8 @@ public class PrivilegesControllerTests
             string token,
             int idPrivilege,
             UpdatePrivilegeRequestDto request,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            int? targetSystemId = null)
         {
             UpdateCalls++;
             LastToken = token;
@@ -760,7 +766,8 @@ public class PrivilegesControllerTests
             string token,
             int idPrivilege,
             DeactivatePrivilegeRequestDto? request = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            int? targetSystemId = null)
         {
             DeactivateCalls++;
             LastToken = token;
@@ -772,12 +779,40 @@ public class PrivilegesControllerTests
         public Task<ReactivatePrivilegeResult> ReactivatePrivilegeAsync(
             string token,
             int idPrivilege,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            int? targetSystemId = null)
         {
             ReactivateCalls++;
             LastToken = token;
             LastIdPrivilege = idPrivilege;
             return Task.FromResult(ReactivateResult);
         }
+    }
+
+    private sealed class StubSystemAdminAuthorizationService : ISystemAdminAuthorizationService
+    {
+        public bool IsMicroIdAdmin { get; init; } = true;
+        public bool IsSystemAdmin { get; init; } = true;
+
+        public Task<bool> IsMicroIdSystemAdminAsync(string token, string? username = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(IsMicroIdAdmin);
+
+        public Task<SystemAdminAuthorizationResult> AuthorizeMicroIdSystemAdminAsync(string token, CancellationToken cancellationToken = default) =>
+            Task.FromResult(IsMicroIdAdmin
+                ? new SystemAdminAuthorizationResult(true, StatusCodes.Status200OK, null)
+                : new SystemAdminAuthorizationResult(false, StatusCodes.Status403Forbidden, new BackendErrorDto(StatusCodes.Status403Forbidden, "Forbidden")));
+
+        public Task<bool> IsConfiguredSystemAdminAsync(string token, string? username = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(IsSystemAdmin);
+
+        public Task<SystemAdminAuthorizationResult> AuthorizeConfiguredSystemAdminAsync(string token, CancellationToken cancellationToken = default) =>
+            Task.FromResult(IsSystemAdmin
+                ? new SystemAdminAuthorizationResult(true, StatusCodes.Status200OK, null)
+                : new SystemAdminAuthorizationResult(false, StatusCodes.Status403Forbidden, new BackendErrorDto(StatusCodes.Status403Forbidden, "Forbidden")));
+
+        public Task<TargetSystemResolutionResult> AuthorizeAndResolveTargetSystemAsync(string token, int? requestedSystemId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(IsSystemAdmin
+                ? new TargetSystemResolutionResult(true, StatusCodes.Status200OK, requestedSystemId, null)
+                : new TargetSystemResolutionResult(false, StatusCodes.Status403Forbidden, null, new BackendErrorDto(StatusCodes.Status403Forbidden, "Forbidden")));
     }
 }

@@ -12,6 +12,16 @@ public sealed record SystemAdminAuthorizationResult(
     BackendErrorDto? Error);
 
 /// <summary>
+/// Resultado tipado de la autorización administrativa y resolución segura del sistema destino
+/// para los módulos de Privilegios, Roles y Usuarios (anti-BOLA/IDOR).
+/// </summary>
+public sealed record TargetSystemResolutionResult(
+    bool IsAuthorized,
+    int StatusCode,
+    int? TargetSystemId,
+    BackendErrorDto? Error);
+
+/// <summary>
 /// Abstracción agnóstica al proveedor para determinar y autorizar si el usuario autenticado
 /// posee condición de administrador activo del sistema base MICROID o del sistema configurado.
 /// Aplica evaluación estricta fail-closed.
@@ -55,5 +65,16 @@ public interface ISystemAdminAuthorizationService
     /// </summary>
     Task<SystemAdminAuthorizationResult> AuthorizeConfiguredSystemAdminAsync(
         string token,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Valida que el usuario sea administrador activo del sistema configurado (403 si no lo es)
+    /// y resuelve de forma segura el sistema destino solicitado. Solo un administrador de MicroID
+    /// puede especificar un <paramref name="requestedSystemId"/> distinto al sistema configurado;
+    /// cualquier otro intento retorna 403 Forbidden (anti-BOLA/IDOR).
+    /// </summary>
+    Task<TargetSystemResolutionResult> AuthorizeAndResolveTargetSystemAsync(
+        string token,
+        int? requestedSystemId,
         CancellationToken cancellationToken = default);
 }

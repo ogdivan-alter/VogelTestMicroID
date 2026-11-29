@@ -80,6 +80,16 @@ public sealed class MicroIdAuthService : IAuthProviderService
                 false,
                 StatusCodes.Status403Forbidden,
                 new BackendErrorDto(StatusCodes.Status403Forbidden, "Acceso restringido exclusivamente a administradores del sistema.")));
+
+        public Task<TargetSystemResolutionResult> AuthorizeAndResolveTargetSystemAsync(
+            string token,
+            int? requestedSystemId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new TargetSystemResolutionResult(
+                false,
+                StatusCodes.Status403Forbidden,
+                null,
+                new BackendErrorDto(StatusCodes.Status403Forbidden, "Acceso restringido exclusivamente a administradores del sistema.")));
     }
 
     public async Task<AuthLoginResult> LoginAsync(

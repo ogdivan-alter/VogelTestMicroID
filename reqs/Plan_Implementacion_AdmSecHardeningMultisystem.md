@@ -4,7 +4,7 @@
 **Rama:** `adm-sec-hardening-multisystem`  
 **Issues vinculados:** `#11`, `#12`, `#13`  
 **Documento de Requerimiento:** [Requerimiento_AdmSecHardeningMultisystem.md](./Requerimiento_AdmSecHardeningMultisystem.md)  
-**Estado:** Aprobado — En implementación (Fase 2 completada)
+**Estado:** Aprobado — En implementación (Fase 3 completada)
 
 ---
 
@@ -14,7 +14,7 @@
 |---|---|---|---|
 | **Fase 1** | Contratos compartidos (`Vogel.Shared`): `User.IsSystemAdmin`, `IdSystem` en DTOs, limpieza de mensajes y datos `Mock` (`#11`, `#12`, `#13`) | `[x]` Completada | Dev Full-Stack |
 | **Fase 2** | Autorización Admin de Sistema en BFF Auth y filtrado de `/admsec/priv`, `/admsec/role`, `/admsec/user` (`#13`) | `[x]` Completada | Dev Backend |
-| **Fase 3** | Soporte multi-sistema seguro (anti-BOLA) en controladores y proveedores `Api`/`Mock` de `Privileges`, `Roles` y `Users` (`#12`, `#13`) | `[ ]` Pendiente | Dev Backend |
+| **Fase 3** | Soporte multi-sistema seguro (anti-BOLA) en controladores y proveedores `Api`/`Mock` de `Privileges`, `Roles` y `Users` (`#12`, `#13`) | `[x]` Completada | Dev Backend |
 | **Fase 4** | Frontend Blazor: guards `IsSystemAdmin` en `SessionState`/Menús/Vistas y selector de Sistema para Admin MicroID en `AdmPriv`, `AdmRole` y `AdmUser` (`#12`, `#13`) | `[ ]` Pendiente | Dev Frontend |
 | **Fase 5** | Limpieza integral de nombres técnicos de campos y valores en toda la UI `AdmSecurity` y mensajes visibles (`#11`) | `[ ]` Pendiente | Dev Full-Stack |
 | **Fase 6** | Actualización y ampliación de pruebas unitarias en `Vogel.Tests` y compilación limpia (`#11`, `#12`, `#13`) | `[ ]` Pendiente | Dev Full-Stack |
@@ -37,8 +37,8 @@
 - `[x]` **T2.3** Actualizar `MicroIdAuthService` y `MockAuthProviderService` para poblar `User.IsSystemAdmin` y excluir `/admsec/priv`, `/admsec/role` y `/admsec/user` (y subrutas) en `LoginAsync` y `GetPrivilegesAsync` cuando `!isSystemAdmin`.
 
 ### Fase 3 — Controladores y Proveedores Multi-Sistema con Barrera Admin (`#12`, `#13`)
-- `[ ]` **T3.1** Extender `IPrivilegeAdminProviderService`, `IRoleAdminProviderService` e `IUserAdminProviderService` (y sus implementaciones `Api` y `Mock`) para aceptar `int? targetSystemId = null`, operando y validando pertenencia anti-BOLA contra `effectiveSystemId = targetSystemId ?? configuredSystemId`.
-- `[ ]` **T3.2** Actualizar `PrivilegesController`, `RolesController` y `UsersController` para:
+- `[x]` **T3.1** Extender `IPrivilegeAdminProviderService`, `IRoleAdminProviderService` e `IUserAdminProviderService` (y sus implementaciones `Api` y `Mock`) para aceptar `int? targetSystemId = null`, operando y validando pertenencia anti-BOLA contra `effectiveSystemId = targetSystemId ?? configuredSystemId`.
+- `[x]` **T3.2** Actualizar `PrivilegesController`, `RolesController` y `UsersController` para:
   - Exigir `AuthorizeConfiguredSystemAdminAsync(token, ct)` (`403`) antes de evaluar RBAC (`#13`).
   - Aceptar `int? idSystem = null` en sus endpoints, autorizándolo únicamente cuando `IsMicroIdSystemAdminAsync == true` y rechazando con `403 Forbidden` si un usuario no-admin de MicroID intenta especificar un `idSystem` diferente al sistema configurado (`#12`).
   - Limpiar mensajes de error expuestos por controladores y servicios de nombres técnicos de campos (`#11`).
@@ -82,3 +82,4 @@
 | 2026-11-29 | Creación de rama y documentación | PR #14 (`adm-system-role-user`) cerrado/mergeado en `main`. Creada nueva rama `adm-sec-hardening-multisystem` desde `main` actualizada. Analizados los issues `#11`, `#12` y `#13` junto con los contratos reales de MicroID (`role/create`, `privilege/create`, `user/listrole`) en modo solo lectura. Generados los documentos de requerimiento y plan de implementación en `reqs/` para revisión y aprobación del usuario. |
 | 2026-11-29 | Fase 1 completada | Agregada propiedad `User.IsSystemAdmin` (`false` por defecto) en `Vogel.Shared/Models/User.cs`; agregado `IdSystem` opcional validado (`Range(1, int.MaxValue)`) en `CreatePrivilegeRequestDto`, `CreateRoleRequestDto` y `CreateUserRequestDto`; limpiados todos los mensajes técnicos de validación en `PrivilegeAdminDtos.cs`, `RoleAdminDtos.cs`, `SystemAdminDtos.cs` y `UserAdminDtos.cs` (`#11`); extendidos `IMockDataService` y `MockDataService` con `HasActiveSystemAdminRoleAsync(username, idSystem)`. |
 | 2026-11-29 | Fase 2 completada | Extendido `ISystemAdminAuthorizationService` con `IsConfiguredSystemAdminAsync` y `AuthorizeConfiguredSystemAdminAsync` implementados en `MicroIdSystemAdminAuthorizationService` (vía `POST /auth` + `POST /user/get` + `POST /user/listrole` sobre `SystemNumericId`) y `MockSystemAdminAuthorizationService` (`HasActiveSystemAdminRoleAsync`). Actualizados `MicroIdAuthService` y `MockAuthProviderService` para poblar `User.IsSystemAdmin` y excluir `/admsec/priv`, `/admsec/role` y `/admsec/user` (y subrutas) cuando `!isSystemAdmin`. |
+| 2026-11-29 | Fase 3 completada | Agregado `AuthorizeAndResolveTargetSystemAsync` en `ISystemAdminAuthorizationService` (`Api` y `Mock`) manteniendo los controladores 100% agnósticos al proveedor. Extendidos `IPrivilegeAdminProviderService`, `IRoleAdminProviderService`, `IUserAdminProviderService` y sus 6 implementaciones `Api`/`Mock` con `targetSystemId` opcional. Actualizados `PrivilegesController`, `RolesController` y `UsersController` con barrera administrativa obligatoria (`#13`), resolución anti-BOLA de `idSystem` solo para administradores de MicroID (`#12`) y limpieza de mensajes técnicos de validación en controladores y servicios (`#11`). |

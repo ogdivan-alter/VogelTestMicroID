@@ -68,7 +68,8 @@ public interface IPrivilegeAdminProviderService
     Task<PrivilegeAdminListResult> ListPrivilegesAsync(
         string token,
         string? status = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null);
 
     /// <summary>
     /// Consulta el detalle de un privilegio activo por su identificador.
@@ -76,15 +77,17 @@ public interface IPrivilegeAdminProviderService
     Task<PrivilegeAdminDetailResult> GetPrivilegeAsync(
         string token,
         int idPrivilege,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null);
 
     /// <summary>
-    /// Crea un nuevo privilegio en el sistema configurado del BFF.
+    /// Crea un nuevo privilegio en el sistema objetivo autorizado por el BFF.
     /// </summary>
     Task<CreatePrivilegeResult> CreatePrivilegeAsync(
         string token,
         CreatePrivilegeRequestDto request,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null);
 
     /// <summary>
     /// Actualiza los atributos y jerarquía de un privilegio activo.
@@ -93,7 +96,8 @@ public interface IPrivilegeAdminProviderService
         string token,
         int idPrivilege,
         UpdatePrivilegeRequestDto request,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null);
 
     /// <summary>
     /// Inactiva lógicamente un privilegio activo con motivo opcional.
@@ -102,7 +106,8 @@ public interface IPrivilegeAdminProviderService
         string token,
         int idPrivilege,
         DeactivatePrivilegeRequestDto? request = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null);
 
     /// <summary>
     /// Reactiva lógicamente un privilegio inactivo cambiando su estado a activo.
@@ -110,5 +115,6 @@ public interface IPrivilegeAdminProviderService
     Task<ReactivatePrivilegeResult> ReactivatePrivilegeAsync(
         string token,
         int idPrivilege,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null);
 }
