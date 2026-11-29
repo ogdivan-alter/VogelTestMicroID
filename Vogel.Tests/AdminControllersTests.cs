@@ -445,6 +445,15 @@ public class AdminControllersTests
             Calls++;
             return Task.FromResult(Result);
         }
+
+        public Task<bool> IsConfiguredSystemAdminAsync(string token, string? username = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.IsAuthorized);
+
+        public Task<SystemAdminAuthorizationResult> AuthorizeConfiguredSystemAdminAsync(string token, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return Task.FromResult(Result);
+        }
     }
 
     private sealed class StubPrivilegeAuth : IPrivilegeAuthorizationService

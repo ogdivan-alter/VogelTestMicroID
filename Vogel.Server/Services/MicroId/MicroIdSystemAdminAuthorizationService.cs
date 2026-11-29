@@ -20,6 +20,7 @@ public sealed class MicroIdSystemAdminAuthorizationService : ISystemAdminAuthori
     private const string MicroIdSystemAlias = "MICROID";
     private const int MicroIdSystemNumericId = 1;
     private const string ForbiddenMessage = "Acceso restringido exclusivamente a administradores del sistema MicroID.";
+    private const string ConfiguredSystemForbiddenMessage = "Acceso restringido exclusivamente a administradores del sistema.";
 
     private readonly IMicroIdApiClient _apiClient;
     private readonly IOptions<MicroIdOptions> _options;
@@ -89,7 +90,7 @@ public sealed class MicroIdSystemAdminAuthorizationService : ISystemAdminAuthori
                 return false;
             }
 
-            var roleCheck = await EvaluateMicroIdAdminRoleAsync(token, effectiveUsername, cancellationToken);
+            var roleCheck = await EvaluateSystemAdminRoleAsync(token, effectiveUsername, MicroIdSystemNumericId, cancellationToken);
             return roleCheck.IsAdmin;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -106,9 +107,92 @@ public sealed class MicroIdSystemAdminAuthorizationService : ISystemAdminAuthori
         }
     }
 
-    public async Task<SystemAdminAuthorizationResult> AuthorizeMicroIdSystemAdminAsync(
+    public async Task<bool> IsConfiguredSystemAdminAsync(
         string token,
+        string? username = null,
         CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return false;
+        }
+
+        var opts = _options.Value;
+        if (opts is null || opts.SystemNumericId <= 0)
+        {
+            return false;
+        }
+
+        var jwtUsername = ExtractUsernameFromJwt(token);
+        if (!string.IsNullOrWhiteSpace(jwtUsername) &&
+            !string.IsNullOrWhiteSpace(username) &&
+            !string.Equals(jwtUsername, username.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            _logger.LogWarning(
+                "Discrepancia detectada entre el sujeto del JWT y el username recibido al evaluar IsConfiguredSystemAdminAsync. Acceso denegado (fail-closed).");
+            return false;
+        }
+
+        var effectiveUsername = !string.IsNullOrWhiteSpace(jwtUsername)
+            ? jwtUsername
+            : username?.Trim();
+
+        if (string.IsNullOrWhiteSpace(effectiveUsername))
+        {
+            return false;
+        }
+
+        var safeUsername = SanitizeForLog(effectiveUsername);
+
+        try
+        {
+            var authResult = await _apiClient.PostAsync<AuthValidateRequest, AuthValidateResponse>(
+                "auth",
+                new AuthValidateRequest(effectiveUsername),
+                bearerToken: token,
+                cancellationToken: cancellationToken);
+
+            if (!authResult.IsSuccess || authResult.Data is null)
+            {
+                _logger.LogWarning(
+                    "Validación /auth en MicroID rechazada al verificar rol administrador de sistema para '{Username}' (Code: {Code}).",
+                    safeUsername,
+                    SanitizeForLog(authResult.Code));
+                return false;
+            }
+
+            var roleCheck = await EvaluateSystemAdminRoleAsync(token, effectiveUsername, opts.SystemNumericId, cancellationToken);
+            return roleCheck.IsAdmin;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Excepción al validar rol administrador en el sistema {SystemId} para '{Username}'. Retornando false (fail-closed).",
+                opts.SystemNumericId,
+                safeUsername);
+            return false;
+        }
+    }
+
+    public Task<SystemAdminAuthorizationResult> AuthorizeMicroIdSystemAdminAsync(
+        string token,
+        CancellationToken cancellationToken = default) =>
+        AuthorizeSystemAdminInternalAsync(token, requireBaseMicroIdSystem: true, cancellationToken);
+
+    public Task<SystemAdminAuthorizationResult> AuthorizeConfiguredSystemAdminAsync(
+        string token,
+        CancellationToken cancellationToken = default) =>
+        AuthorizeSystemAdminInternalAsync(token, requireBaseMicroIdSystem: false, cancellationToken);
+
+    private async Task<SystemAdminAuthorizationResult> AuthorizeSystemAdminInternalAsync(
+        string token,
+        bool requireBaseMicroIdSystem,
+        CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -121,7 +205,7 @@ public sealed class MicroIdSystemAdminAuthorizationService : ISystemAdminAuthori
         var jwtUsername = ExtractUsernameFromJwt(token);
         if (string.IsNullOrWhiteSpace(jwtUsername))
         {
-            _logger.LogWarning("Autorización Admin MicroID rechazada (401): no fue posible extraer el sujeto del token.");
+            _logger.LogWarning("Autorización Admin rechazada (401): no fue posible extraer el sujeto del token.");
             return new SystemAdminAuthorizationResult(
                 false,
                 StatusCodes.Status401Unauthorized,
@@ -160,7 +244,7 @@ public sealed class MicroIdSystemAdminAuthorizationService : ISystemAdminAuthori
         {
             var (statusCode, errorMessage) = MapAuthError(authResult.Code, authResult.StatusCode, authResult.Message);
             _logger.LogWarning(
-                "Validación /auth en MicroID rechazada durante AuthorizeMicroIdSystemAdminAsync para '{Username}' (HTTP {StatusCode}, Code: {Code}).",
+                "Validación /auth en MicroID rechazada durante autorización administrativa para '{Username}' (HTTP {StatusCode}, Code: {Code}).",
                 safeUsername,
                 statusCode,
                 SanitizeForLog(authResult.Code));
@@ -172,18 +256,33 @@ public sealed class MicroIdSystemAdminAuthorizationService : ISystemAdminAuthori
         }
 
         var opts = _options.Value;
-        if (!IsConfiguredForMicroIdBaseSystem(opts))
+        int targetSystemId;
+        if (requireBaseMicroIdSystem)
         {
-            _logger.LogWarning(
-                "Acceso denegado (403) al módulo de sistemas para usuario '{Username}': la instancia no apunta al sistema base MICROID.",
-                safeUsername);
+            if (!IsConfiguredForMicroIdBaseSystem(opts))
+            {
+                _logger.LogWarning(
+                    "Acceso denegado (403) al módulo de sistemas para usuario '{Username}': la instancia no apunta al sistema base MICROID.",
+                    safeUsername);
 
-            return Forbidden();
+                return Forbidden(ForbiddenMessage);
+            }
+
+            targetSystemId = MicroIdSystemNumericId;
+        }
+        else
+        {
+            if (opts is null || opts.SystemNumericId <= 0)
+            {
+                return Forbidden(ConfiguredSystemForbiddenMessage);
+            }
+
+            targetSystemId = opts.SystemNumericId;
         }
 
         try
         {
-            var roleCheck = await EvaluateMicroIdAdminRoleAsync(token, jwtUsername, cancellationToken);
+            var roleCheck = await EvaluateSystemAdminRoleAsync(token, jwtUsername, targetSystemId, cancellationToken);
             if (roleCheck.IsAdmin)
             {
                 return new SystemAdminAuthorizationResult(true, StatusCodes.Status200OK, null);
@@ -198,10 +297,11 @@ public sealed class MicroIdSystemAdminAuthorizationService : ISystemAdminAuthori
             }
 
             _logger.LogWarning(
-                "Acceso denegado (403) al módulo de sistemas para usuario '{Username}': no posee un rol activo con is_admin = true en MICROID.",
-                safeUsername);
+                "Acceso denegado (403) al módulo administrativo para usuario '{Username}': no posee un rol activo de administrador en el sistema {SystemId}.",
+                safeUsername,
+                targetSystemId);
 
-            return Forbidden();
+            return Forbidden(requireBaseMicroIdSystem ? ForbiddenMessage : ConfiguredSystemForbiddenMessage);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -221,9 +321,10 @@ public sealed class MicroIdSystemAdminAuthorizationService : ISystemAdminAuthori
         }
     }
 
-    private async Task<(bool IsAdmin, bool IsBackendFailure)> EvaluateMicroIdAdminRoleAsync(
+    private async Task<(bool IsAdmin, bool IsBackendFailure)> EvaluateSystemAdminRoleAsync(
         string token,
         string username,
+        int targetSystemId,
         CancellationToken cancellationToken)
     {
         var safeUsername = SanitizeForLog(username);
@@ -238,8 +339,9 @@ public sealed class MicroIdSystemAdminAuthorizationService : ISystemAdminAuthori
         {
             var isBackendFailure = IsServerOrIdpFailure(userResult.Code, userResult.StatusCode);
             _logger.LogWarning(
-                "No fue posible resolver el usuario '{Username}' vía /user/get al validar rol admin en MICROID (HTTP {StatusCode}, Code: {Code}).",
+                "No fue posible resolver el usuario '{Username}' vía /user/get al validar rol admin en sistema {SystemId} (HTTP {StatusCode}, Code: {Code}).",
                 safeUsername,
+                targetSystemId,
                 (int)userResult.StatusCode,
                 SanitizeForLog(userResult.Code));
             return (false, isBackendFailure);
@@ -254,7 +356,7 @@ public sealed class MicroIdSystemAdminAuthorizationService : ISystemAdminAuthori
         var rolesResult = await _apiClient.PostAsync<MicroIdListUserRolesRequest, MicroIdListUserRolesResponse>(
             "user/listrole",
             new MicroIdListUserRolesRequest(
-                IdSystem: MicroIdSystemNumericId,
+                IdSystem: targetSystemId,
                 IdUser: userResult.Data.IdUser,
                 Filter: new MicroIdListUserRolesFilter(Status: "A", IsAdmin: true)),
             bearerToken: token,
@@ -264,7 +366,8 @@ public sealed class MicroIdSystemAdminAuthorizationService : ISystemAdminAuthori
         {
             var isBackendFailure = IsServerOrIdpFailure(rolesResult.Code, rolesResult.StatusCode);
             _logger.LogWarning(
-                "No fue posible consultar roles en MICROID vía /user/listrole para '{Username}' (UserId: {UserId}, HTTP {StatusCode}, Code: {Code}).",
+                "No fue posible consultar roles en sistema {SystemId} vía /user/listrole para '{Username}' (UserId: {UserId}, HTTP {StatusCode}, Code: {Code}).",
+                targetSystemId,
                 safeUsername,
                 userResult.Data.IdUser,
                 (int)rolesResult.StatusCode,
@@ -274,7 +377,7 @@ public sealed class MicroIdSystemAdminAuthorizationService : ISystemAdminAuthori
 
         var hasActiveAdminRole = rolesResult.Data.Items is { Count: > 0 } &&
             rolesResult.Data.Items.Any(role =>
-                role.IdSystem == MicroIdSystemNumericId &&
+                role.IdSystem == targetSystemId &&
                 role.IsAdmin &&
                 string.Equals(role.Status, "A", StringComparison.OrdinalIgnoreCase));
 
@@ -291,11 +394,11 @@ public sealed class MicroIdSystemAdminAuthorizationService : ISystemAdminAuthori
         string.Equals(code, MicroIdResponseCodes.IdpCommunication, StringComparison.Ordinal) ||
         string.Equals(code, MicroIdResponseCodes.InternalServer, StringComparison.Ordinal);
 
-    private static SystemAdminAuthorizationResult Forbidden() =>
+    private static SystemAdminAuthorizationResult Forbidden(string message) =>
         new(
             false,
             StatusCodes.Status403Forbidden,
-            new BackendErrorDto(StatusCodes.Status403Forbidden, ForbiddenMessage));
+            new BackendErrorDto(StatusCodes.Status403Forbidden, message));
 
     private static (int StatusCode, string Message) MapAuthError(
         string code,

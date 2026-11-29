@@ -4,7 +4,7 @@
 **Rama:** `adm-sec-hardening-multisystem`  
 **Issues vinculados:** `#11`, `#12`, `#13`  
 **Documento de Requerimiento:** [Requerimiento_AdmSecHardeningMultisystem.md](./Requerimiento_AdmSecHardeningMultisystem.md)  
-**Estado:** Aprobado — En implementación (Fase 1 completada)
+**Estado:** Aprobado — En implementación (Fase 2 completada)
 
 ---
 
@@ -13,7 +13,7 @@
 | Fase | Descripción | Estado | Responsable |
 |---|---|---|---|
 | **Fase 1** | Contratos compartidos (`Vogel.Shared`): `User.IsSystemAdmin`, `IdSystem` en DTOs, limpieza de mensajes y datos `Mock` (`#11`, `#12`, `#13`) | `[x]` Completada | Dev Full-Stack |
-| **Fase 2** | Autorización Admin de Sistema en BFF Auth y filtrado de `/admsec/priv`, `/admsec/role`, `/admsec/user` (`#13`) | `[ ]` Pendiente | Dev Backend |
+| **Fase 2** | Autorización Admin de Sistema en BFF Auth y filtrado de `/admsec/priv`, `/admsec/role`, `/admsec/user` (`#13`) | `[x]` Completada | Dev Backend |
 | **Fase 3** | Soporte multi-sistema seguro (anti-BOLA) en controladores y proveedores `Api`/`Mock` de `Privileges`, `Roles` y `Users` (`#12`, `#13`) | `[ ]` Pendiente | Dev Backend |
 | **Fase 4** | Frontend Blazor: guards `IsSystemAdmin` en `SessionState`/Menús/Vistas y selector de Sistema para Admin MicroID en `AdmPriv`, `AdmRole` y `AdmUser` (`#12`, `#13`) | `[ ]` Pendiente | Dev Frontend |
 | **Fase 5** | Limpieza integral de nombres técnicos de campos y valores en toda la UI `AdmSecurity` y mensajes visibles (`#11`) | `[ ]` Pendiente | Dev Full-Stack |
@@ -32,9 +32,9 @@
 - `[x]` **T1.3** Extender `IMockDataService` y `MockDataService` con `HasActiveSystemAdminRoleAsync(string? username, int idSystem)` y actualizar perfiles de prueba en `Mock` (incluyendo un perfil con privilegios en `priv`/`role`/`user` pero sin rol administrador, y soporte multi-sistema en semillas de sistemas/roles/privilegios/usuarios).
 
 ### Fase 2 — Autorización Admin de Sistema y Filtrado en BFF Auth (`#13`)
-- `[ ]` **T2.1** Extender `ISystemAdminAuthorizationService` con `IsConfiguredSystemAdminAsync` y `AuthorizeConfiguredSystemAdminAsync`.
-- `[ ]` **T2.2** Implementar en `MicroIdSystemAdminAuthorizationService` la verificación en tiempo real vía `POST /auth` + `POST /user/get` + `POST /user/listrole` contra `_options.SystemNumericId` (`status = "A"`, `is_admin = true`), y en `MockSystemAdminAuthorizationService` contra `HasActiveSystemAdminRoleAsync`.
-- `[ ]` **T2.3** Actualizar `MicroIdAuthService` y `MockAuthProviderService` para poblar `User.IsSystemAdmin` y excluir `/admsec/priv`, `/admsec/role` y `/admsec/user` (y subrutas) en `LoginAsync` y `GetPrivilegesAsync` cuando `!isSystemAdmin`.
+- `[x]` **T2.1** Extender `ISystemAdminAuthorizationService` con `IsConfiguredSystemAdminAsync` y `AuthorizeConfiguredSystemAdminAsync`.
+- `[x]` **T2.2** Implementar en `MicroIdSystemAdminAuthorizationService` la verificación en tiempo real vía `POST /auth` + `POST /user/get` + `POST /user/listrole` contra `_options.SystemNumericId` (`status = "A"`, `is_admin = true`), y en `MockSystemAdminAuthorizationService` contra `HasActiveSystemAdminRoleAsync`.
+- `[x]` **T2.3** Actualizar `MicroIdAuthService` y `MockAuthProviderService` para poblar `User.IsSystemAdmin` y excluir `/admsec/priv`, `/admsec/role` y `/admsec/user` (y subrutas) en `LoginAsync` y `GetPrivilegesAsync` cuando `!isSystemAdmin`.
 
 ### Fase 3 — Controladores y Proveedores Multi-Sistema con Barrera Admin (`#12`, `#13`)
 - `[ ]` **T3.1** Extender `IPrivilegeAdminProviderService`, `IRoleAdminProviderService` e `IUserAdminProviderService` (y sus implementaciones `Api` y `Mock`) para aceptar `int? targetSystemId = null`, operando y validando pertenencia anti-BOLA contra `effectiveSystemId = targetSystemId ?? configuredSystemId`.
@@ -81,3 +81,4 @@
 |---|---|---|
 | 2026-11-29 | Creación de rama y documentación | PR #14 (`adm-system-role-user`) cerrado/mergeado en `main`. Creada nueva rama `adm-sec-hardening-multisystem` desde `main` actualizada. Analizados los issues `#11`, `#12` y `#13` junto con los contratos reales de MicroID (`role/create`, `privilege/create`, `user/listrole`) en modo solo lectura. Generados los documentos de requerimiento y plan de implementación en `reqs/` para revisión y aprobación del usuario. |
 | 2026-11-29 | Fase 1 completada | Agregada propiedad `User.IsSystemAdmin` (`false` por defecto) en `Vogel.Shared/Models/User.cs`; agregado `IdSystem` opcional validado (`Range(1, int.MaxValue)`) en `CreatePrivilegeRequestDto`, `CreateRoleRequestDto` y `CreateUserRequestDto`; limpiados todos los mensajes técnicos de validación en `PrivilegeAdminDtos.cs`, `RoleAdminDtos.cs`, `SystemAdminDtos.cs` y `UserAdminDtos.cs` (`#11`); extendidos `IMockDataService` y `MockDataService` con `HasActiveSystemAdminRoleAsync(username, idSystem)`. |
+| 2026-11-29 | Fase 2 completada | Extendido `ISystemAdminAuthorizationService` con `IsConfiguredSystemAdminAsync` y `AuthorizeConfiguredSystemAdminAsync` implementados en `MicroIdSystemAdminAuthorizationService` (vía `POST /auth` + `POST /user/get` + `POST /user/listrole` sobre `SystemNumericId`) y `MockSystemAdminAuthorizationService` (`HasActiveSystemAdminRoleAsync`). Actualizados `MicroIdAuthService` y `MockAuthProviderService` para poblar `User.IsSystemAdmin` y excluir `/admsec/priv`, `/admsec/role` y `/admsec/user` (y subrutas) cuando `!isSystemAdmin`. |

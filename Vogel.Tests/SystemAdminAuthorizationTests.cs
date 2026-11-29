@@ -295,12 +295,13 @@ public class SystemAdminAuthorizationTests
             "OK",
             new AuthValidateResponse(nodes)));
 
-        var nonAdminService = new FixedSystemAdminAuth(false);
+        var nonAdminService = new FixedSystemAdminAuth(isMicroIdAdmin: false, isSystemAdmin: true);
         var authService = new MicroIdAuthService(api, nonAdminService, NullLogger<MicroIdAuthService>.Instance);
 
         var login = await authService.LoginAsync(new LoginRequestDto { Username = "operador", Password = "Secret!" });
         Assert.True(login.Success);
         Assert.False(login.User!.IsMicroIdSystemAdmin);
+        Assert.True(login.User.IsSystemAdmin);
         Assert.Single(login.User.Privileges);
         Assert.Equal("/admsec/role", login.User.Privileges[0].Action);
 
@@ -323,13 +324,23 @@ public class SystemAdminAuthorizationTests
         Assert.Equal(expected, SecurityHeadersMiddleware.IsNoCacheApiPath(new PathString(path)));
     }
 
-    private sealed class FixedSystemAdminAuth(bool isAdmin) : ISystemAdminAuthorizationService
+    private sealed class FixedSystemAdminAuth(bool isMicroIdAdmin, bool? isSystemAdmin = null) : ISystemAdminAuthorizationService
     {
+        private readonly bool _isSystemAdmin = isSystemAdmin ?? isMicroIdAdmin;
+
         public Task<bool> IsMicroIdSystemAdminAsync(string token, string? username = null, CancellationToken cancellationToken = default) =>
-            Task.FromResult(isAdmin);
+            Task.FromResult(isMicroIdAdmin);
 
         public Task<SystemAdminAuthorizationResult> AuthorizeMicroIdSystemAdminAsync(string token, CancellationToken cancellationToken = default) =>
-            Task.FromResult(isAdmin
+            Task.FromResult(isMicroIdAdmin
+                ? new SystemAdminAuthorizationResult(true, 200, null)
+                : new SystemAdminAuthorizationResult(false, 403, new BackendErrorDto(403, "Forbidden")));
+
+        public Task<bool> IsConfiguredSystemAdminAsync(string token, string? username = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(_isSystemAdmin);
+
+        public Task<SystemAdminAuthorizationResult> AuthorizeConfiguredSystemAdminAsync(string token, CancellationToken cancellationToken = default) =>
+            Task.FromResult(_isSystemAdmin
                 ? new SystemAdminAuthorizationResult(true, 200, null)
                 : new SystemAdminAuthorizationResult(false, 403, new BackendErrorDto(403, "Forbidden")));
     }

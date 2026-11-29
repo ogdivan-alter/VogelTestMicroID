@@ -12,6 +12,12 @@ namespace Vogel.Server.Services;
 public sealed class MockAuthProviderService : IAuthProviderService
 {
     private const string SystemAdminModuleAction = "admsec/system";
+    private static readonly string[] AdminOnlySecurityModuleActions =
+    [
+        "admsec/priv",
+        "admsec/role",
+        "admsec/user"
+    ];
 
     private readonly IMockDataService _mockDataService;
     private readonly MockSessionStore _sessionStore;
@@ -80,22 +86,32 @@ public sealed class MockAuthProviderService : IAuthProviderService
         var mockToken = $"vogel.mock_session_token.{Guid.NewGuid():N}";
         _sessionStore.RegisterSession(mockToken, mockResult.User.Username);
 
-        var isSystemAdmin = await _systemAdminAuthorization.IsMicroIdSystemAdminAsync(
+        var isMicroIdSystemAdmin = await _systemAdminAuthorization.IsMicroIdSystemAdminAsync(
             mockToken,
             mockResult.User.Username,
             cancellationToken);
 
-        mockResult.User.IsMicroIdSystemAdmin = isSystemAdmin;
-        if (!isSystemAdmin && mockResult.User.Privileges is not null)
+        var isSystemAdmin = isMicroIdSystemAdmin ||
+            await _systemAdminAuthorization.IsConfiguredSystemAdminAsync(
+                mockToken,
+                mockResult.User.Username,
+                cancellationToken);
+
+        mockResult.User.IsMicroIdSystemAdmin = isMicroIdSystemAdmin;
+        mockResult.User.IsSystemAdmin = isSystemAdmin;
+        if (mockResult.User.Privileges is not null)
         {
             mockResult.User.Privileges = mockResult.User.Privileges
-                .Where(p => !IsSystemAdminModuleAction(p.Action))
+                .Where(p =>
+                    (isMicroIdSystemAdmin || !IsSystemAdminModuleAction(p.Action)) &&
+                    (isSystemAdmin || !IsAdminOnlySecurityModuleAction(p.Action)))
                 .ToList();
         }
 
         _logger.LogInformation(
-            "Autenticación exitosa (Mock BFF) para usuario '{Username}' (IsMicroIdSystemAdmin: {IsSystemAdmin}).",
+            "Autenticación exitosa (Mock BFF) para usuario '{Username}' (IsMicroIdSystemAdmin: {IsMicroIdAdmin}, IsSystemAdmin: {IsSystemAdmin}).",
             safeUsername,
+            isMicroIdSystemAdmin,
             isSystemAdmin);
 
         return new AuthLoginResult(
@@ -155,13 +171,21 @@ public sealed class MockAuthProviderService : IAuthProviderService
                 new BackendErrorDto(StatusCodes.Status401Unauthorized, "Sesión no válida o expirada."));
         }
 
-        var isSystemAdmin = await _systemAdminAuthorization.IsMicroIdSystemAdminAsync(
+        var isMicroIdSystemAdmin = await _systemAdminAuthorization.IsMicroIdSystemAdminAsync(
             token,
             sessionUsername,
             cancellationToken);
 
+        var isSystemAdmin = isMicroIdSystemAdmin ||
+            await _systemAdminAuthorization.IsConfiguredSystemAdminAsync(
+                token,
+                sessionUsername,
+                cancellationToken);
+
         var visiblePrivileges = (user.Privileges ?? new List<Privilege>())
-            .Where(p => isSystemAdmin || !IsSystemAdminModuleAction(p.Action));
+            .Where(p =>
+                (isMicroIdSystemAdmin || !IsSystemAdminModuleAction(p.Action)) &&
+                (isSystemAdmin || !IsAdminOnlySecurityModuleAction(p.Action)));
 
         var privilegeItems = visiblePrivileges.Select(p => new BackendPrivilegeItemDto(
             p.IdParent,
@@ -210,6 +234,19 @@ public sealed class MockAuthProviderService : IAuthProviderService
         var normalized = action.Trim().Trim('/');
         return string.Equals(normalized, SystemAdminModuleAction, StringComparison.OrdinalIgnoreCase) ||
                normalized.StartsWith($"{SystemAdminModuleAction}/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsAdminOnlySecurityModuleAction(string? action)
+    {
+        if (string.IsNullOrWhiteSpace(action))
+        {
+            return false;
+        }
+
+        var normalized = action.Trim().Trim('/');
+        return AdminOnlySecurityModuleActions.Any(restricted =>
+            string.Equals(normalized, restricted, StringComparison.OrdinalIgnoreCase) ||
+            normalized.StartsWith($"{restricted}/", StringComparison.OrdinalIgnoreCase));
     }
 
     private static string SanitizeForLog(string? value)
