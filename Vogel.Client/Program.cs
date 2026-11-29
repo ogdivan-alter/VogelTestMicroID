@@ -13,6 +13,9 @@ builder.Services.AddScoped<SessionState>();
 builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
 builder.Services.AddScoped<ISessionValidationService, SessionValidationService>();
 builder.Services.AddScoped<IAdmPrivStateService, AdmPrivStateService>();
+builder.Services.AddScoped<IAdmSystemStateService, AdmSystemStateService>();
+builder.Services.AddScoped<IAdmRoleStateService, AdmRoleStateService>();
+builder.Services.AddScoped<IAdmUserStateService, AdmUserStateService>();
 
 // Soporte de Autorización nativa de Blazor (AuthorizeView)
 builder.Services.AddAuthorizationCore();

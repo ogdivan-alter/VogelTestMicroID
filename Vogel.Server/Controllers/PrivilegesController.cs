@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.AspNetCore.RateLimiting;
 using Vogel.Server.Services;
 using Vogel.Shared.DTOs;
 using Vogel.Shared.Enums;
@@ -111,6 +112,7 @@ public class PrivilegesController : ControllerBase
     /// Crea un nuevo privilegio en el sistema configurado del BFF.
     /// </summary>
     [HttpPost]
+    [EnableRateLimiting("AdminMutation")]
     public async Task<IActionResult> Create([FromBody] CreatePrivilegeRequestDto? request)
     {
         var token = ExtractSessionToken();
@@ -157,6 +159,7 @@ public class PrivilegesController : ControllerBase
     /// Actualiza los atributos y jerarquía de un privilegio activo.
     /// </summary>
     [HttpPut("{id:int}")]
+    [EnableRateLimiting("AdminMutation")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdatePrivilegeRequestDto? request)
     {
         var token = ExtractSessionToken();
@@ -215,6 +218,7 @@ public class PrivilegesController : ControllerBase
     /// Inactiva lógicamente un privilegio activo con motivo opcional.
     /// </summary>
     [HttpDelete("{id:int}")]
+    [EnableRateLimiting("AdminMutation")]
     public async Task<IActionResult> Deactivate(
         int id,
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] DeactivatePrivilegeRequestDto? request = null)
@@ -260,6 +264,7 @@ public class PrivilegesController : ControllerBase
     /// Reactiva lógicamente un privilegio inactivo cambiando su estado a activo.
     /// </summary>
     [HttpPost("{id:int}/reactivate")]
+    [EnableRateLimiting("AdminMutation")]
     public async Task<IActionResult> Reactivate(int id)
     {
         var token = ExtractSessionToken();

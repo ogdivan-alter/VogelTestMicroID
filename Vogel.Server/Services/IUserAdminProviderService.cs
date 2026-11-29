@@ -1,0 +1,98 @@
+using Vogel.Shared.DTOs;
+
+namespace Vogel.Server.Services;
+
+/// <summary>
+/// Resultado normalizado de la consulta administrativa de usuarios en el BFF.
+/// </summary>
+public sealed record UserAdminListResult(
+    bool Success,
+    int StatusCode,
+    UserAdminListResponseDto? Data,
+    BackendErrorDto? Error);
+
+/// <summary>
+/// Resultado normalizado de la consulta individual de un usuario en el BFF.
+/// </summary>
+public sealed record UserAdminDetailResult(
+    bool Success,
+    int StatusCode,
+    UserAdminItemDto? Data,
+    BackendErrorDto? Error);
+
+/// <summary>
+/// Resultado normalizado de la creación y vinculación de un usuario en el BFF.
+/// </summary>
+public sealed record CreateUserResult(
+    bool Success,
+    int StatusCode,
+    CreateUserResponseDto? Data,
+    BackendErrorDto? Error);
+
+/// <summary>
+/// Resultado normalizado de la actualización de un usuario en el BFF.
+/// </summary>
+public sealed record UpdateUserResult(
+    bool Success,
+    int StatusCode,
+    UpdateUserResponseDto? Data,
+    BackendErrorDto? Error);
+
+/// <summary>
+/// Resultado normalizado de la inactivación lógica de un usuario en el BFF.
+/// </summary>
+public sealed record DeactivateUserResult(
+    bool Success,
+    int StatusCode,
+    DeactivateUserResponseDto? Data,
+    BackendErrorDto? Error);
+
+/// <summary>
+/// Resultado normalizado de la reactivación lógica de un usuario en el BFF.
+/// </summary>
+public sealed record ReactivateUserResult(
+    bool Success,
+    int StatusCode,
+    ReactivateUserResponseDto? Data,
+    BackendErrorDto? Error);
+
+/// <summary>
+/// Abstracción genérica de proveedor para administración de usuarios del sistema configurado en el BFF.
+/// Permite intercambiar la fuente de datos (MicroID Api, Mock) sin acoplar el controlador.
+/// </summary>
+public interface IUserAdminProviderService
+{
+    Task<UserAdminListResult> ListUsersAsync(
+        string token,
+        string? status = null,
+        string? sysauth = null,
+        string? search = null,
+        CancellationToken cancellationToken = default);
+
+    Task<UserAdminDetailResult> GetUserAsync(
+        string token,
+        int idUser,
+        CancellationToken cancellationToken = default);
+
+    Task<CreateUserResult> CreateUserAsync(
+        string token,
+        CreateUserRequestDto request,
+        CancellationToken cancellationToken = default);
+
+    Task<UpdateUserResult> UpdateUserAsync(
+        string token,
+        int idUser,
+        UpdateUserRequestDto request,
+        CancellationToken cancellationToken = default);
+
+    Task<DeactivateUserResult> DeactivateUserAsync(
+        string token,
+        int idUser,
+        DeactivateUserRequestDto? request = null,
+        CancellationToken cancellationToken = default);
+
+    Task<ReactivateUserResult> ReactivateUserAsync(
+        string token,
+        int idUser,
+        CancellationToken cancellationToken = default);
+}

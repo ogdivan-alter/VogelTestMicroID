@@ -31,6 +31,22 @@ public class SessionState
     public bool IsAuthenticated => _currentUser != null;
 
     /// <summary>
+    /// Indica si el usuario autenticado posee condición activa de administrador del sistema base MICROID
+    /// según la validación realizada por el BFF (fail-closed: false cuando no hay sesión o no cumple).
+    /// </summary>
+    public bool IsMicroIdSystemAdmin => IsAuthenticated && _currentUser?.IsMicroIdSystemAdmin == true;
+
+    /// <summary>
+    /// Determina si una ruta o acción corresponde al módulo exclusivo de administración de sistemas soportados (/admsec/system).
+    /// </summary>
+    public static bool IsSystemAdminModuleAction(string? action)
+    {
+        var normalized = NormalizeAction(action);
+        return string.Equals(normalized, "admsec/system", StringComparison.OrdinalIgnoreCase) ||
+               normalized.StartsWith("admsec/system/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
     /// Evento disparado cuando el estado de autenticación cambia.
     /// Permite que los componentes se re-rendericen automáticamente.
     /// </summary>
@@ -66,10 +82,17 @@ public class SessionState
         var trimmedCodename = codename.Trim();
         var normalizedTarget = trimmedCodename.Replace("_", "-");
 
-        return CurrentUser.Privileges.FirstOrDefault(p =>
+        var found = CurrentUser.Privileges.FirstOrDefault(p =>
             !string.IsNullOrWhiteSpace(p.Codename) &&
             (string.Equals(p.Codename, trimmedCodename, StringComparison.OrdinalIgnoreCase) ||
              string.Equals(p.Codename.Replace("_", "-"), normalizedTarget, StringComparison.OrdinalIgnoreCase)));
+
+        if (found is not null && !IsMicroIdSystemAdmin && IsSystemAdminModuleAction(found.Action))
+        {
+            return null;
+        }
+
+        return found;
     }
 
     /// <summary>
@@ -80,6 +103,11 @@ public class SessionState
     public Privilege? GetPrivilegeByAction(string action)
     {
         if (!IsAuthenticated || CurrentUser?.Privileges is null || string.IsNullOrWhiteSpace(action))
+        {
+            return null;
+        }
+
+        if (!IsMicroIdSystemAdmin && IsSystemAdminModuleAction(action))
         {
             return null;
         }

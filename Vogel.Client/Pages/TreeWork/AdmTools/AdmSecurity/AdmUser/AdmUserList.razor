@@ -1,0 +1,123 @@
+@namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmUser
+
+@if (HasSuccessMessage)
+{
+    <div class="adm-user-list__alert adm-user-list__alert--success" role="status">
+        <span>@AdmUserState.SuccessMessage</span>
+        <button type="button"
+                class="adm-user-list__alert-close"
+                aria-label="Cerrar notificación"
+                @onclick="DismissAlert">&times;</button>
+    </div>
+}
+
+@if (HasErrorMessage)
+{
+    <div class="adm-user-list__alert adm-user-list__alert--error" role="alert">
+        <span>@AdmUserState.ErrorMessage</span>
+        <button type="button"
+                class="adm-user-list__alert-close"
+                aria-label="Cerrar alerta"
+                @onclick="DismissAlert">&times;</button>
+    </div>
+}
+
+@if (!CanRead)
+{
+    <div class="adm-user-list__restricted" role="status" aria-live="polite">
+        <p class="adm-user-list__restricted-title">Acceso de lectura restringido</p>
+        <p class="adm-user-list__restricted-desc">
+            No cuenta con permiso de lectura para consultar el listado de usuarios del sistema.
+        </p>
+    </div>
+}
+else
+{
+    <ListViewFrame TItem="UserAdminItemDto"
+                   PageSize="@AdmUserState.PageSize"
+                   CurrentPage="@AdmUserState.CurrentPage"
+                   TotalCount="@AdmUserState.TotalFilteredCount"
+                   Data="@AdmUserState.PagedItems"
+                   PageMethod="HandlePageChangedAsync"
+                   IsLoading="@AdmUserState.IsLoading">
+        <HeaderContent>
+            <th scope="col">ID</th>
+            <th scope="col">usuario</th>
+            <th scope="col">nombre completo</th>
+            <th scope="col">correo</th>
+            <th scope="col" class="text-center">autenticación</th>
+            <th scope="col" class="text-center">MFA</th>
+            <th scope="col" class="text-center">estado</th>
+            <th scope="col" class="text-center"></th>
+        </HeaderContent>
+        <RowTemplate Context="item">
+            <td class="font-mono">@item.IdUser</td>
+            <td>
+                <span class="vogel-item-code">@item.Username</span>
+            </td>
+            <td>@FormatFullName(item)</td>
+            <td>@item.Email</td>
+            <td class="text-center">
+                <span class="vogel-badge vogel-badge--info">@item.Sysauth</span>
+            </td>
+            <td class="text-center">
+                <span class="vogel-badge vogel-badge--muted">@item.Mfa</span>
+            </td>
+            <td class="text-center">
+                <input type="checkbox" checked="@IsActive(item)" disabled aria-label="Estado activo" />
+            </td>
+            <td class="text-center">
+                @if (IsActive(item))
+                {
+                    @if (CanModify)
+                    {
+                        <button type="button"
+                                class="adm-user-list__action-btn adm-user-list__action-btn--edit"
+                                title="Editar usuario"
+                                aria-label="Editar usuario"
+                                @onclick="() => HandleEditClick(item)">
+                            <img src="icons/edit.svg"
+                                 alt=""
+                                 aria-hidden="true"
+                                 class="adm-user-list__action-icon" />
+                        </button>
+                    }
+                    else if (CanRead)
+                    {
+                        <button type="button"
+                                class="adm-user-list__action-btn adm-user-list__action-btn--view"
+                                title="Ver detalle del usuario"
+                                aria-label="Ver detalle del usuario"
+                                @onclick="() => HandleViewClick(item)">
+                            <img src="icons/view.svg"
+                                 alt=""
+                                 aria-hidden="true"
+                                 class="adm-user-list__action-icon" />
+                        </button>
+                    }
+                }
+                else if (IsInactive(item) && CanCreate)
+                {
+                    <button type="button"
+                            class="adm-user-list__action-btn adm-user-list__action-btn--reactivate"
+                            title="Reactivar usuario"
+                            aria-label="Reactivar usuario"
+                            disabled="@IsReactivating(item.IdUser)"
+                            @onclick="() => HandleReactivateClickAsync(item)">
+                        @if (IsReactivating(item.IdUser))
+                        {
+                            <span class="vogel-spinner-small adm-user-list__spinner" aria-hidden="true"></span>
+                        }
+                        else
+                        {
+                            <img src="icons/reactivate.svg"
+                                 alt=""
+                                 aria-hidden="true"
+                                 class="adm-user-list__action-icon" />
+                        }
+                    </button>
+                }
+            </td>
+        </RowTemplate>
+    </ListViewFrame>
+}

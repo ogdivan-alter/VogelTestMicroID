@@ -1,0 +1,119 @@
+@namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmRole
+
+@if (HasSuccessMessage)
+{
+    <div class="adm-role-list__alert adm-role-list__alert--success" role="status">
+        <span>@AdmRoleState.SuccessMessage</span>
+        <button type="button"
+                class="adm-role-list__alert-close"
+                aria-label="Cerrar notificación"
+                @onclick="DismissAlert">&times;</button>
+    </div>
+}
+
+@if (HasErrorMessage)
+{
+    <div class="adm-role-list__alert adm-role-list__alert--error" role="alert">
+        <span>@AdmRoleState.ErrorMessage</span>
+        <button type="button"
+                class="adm-role-list__alert-close"
+                aria-label="Cerrar alerta"
+                @onclick="DismissAlert">&times;</button>
+    </div>
+}
+
+@if (!CanRead)
+{
+    <div class="adm-role-list__restricted" role="status" aria-live="polite">
+        <p class="adm-role-list__restricted-title">Acceso de lectura restringido</p>
+        <p class="adm-role-list__restricted-desc">
+            No cuenta con permiso de lectura para consultar el listado de roles del sistema.
+        </p>
+    </div>
+}
+else
+{
+    <ListViewFrame TItem="RoleAdminItemDto"
+                   PageSize="@AdmRoleState.PageSize"
+                   CurrentPage="@AdmRoleState.CurrentPage"
+                   TotalCount="@AdmRoleState.TotalFilteredCount"
+                   Data="@AdmRoleState.PagedItems"
+                   PageMethod="HandlePageChangedAsync"
+                   IsLoading="@AdmRoleState.IsLoading">
+        <HeaderContent>
+            <th scope="col">ID</th>
+            <th scope="col">codename</th>
+            <th scope="col">nombre</th>
+            <th scope="col" class="text-center">admin</th>
+            <th scope="col" class="text-center">estado</th>
+            <th scope="col" class="text-center"></th>
+        </HeaderContent>
+        <RowTemplate Context="item">
+            <td class="font-mono">@item.IdRole</td>
+            <td>
+                <span class="vogel-item-code">@item.Codename</span>
+            </td>
+            <td>@item.Name</td>
+            <td class="text-center">
+                <span class="vogel-badge @(item.IsAdmin ? "vogel-badge--info" : "vogel-badge--muted")">
+                    @(item.IsAdmin ? "Sí" : "No")
+                </span>
+            </td>
+            <td class="text-center">
+                <input type="checkbox" checked="@IsActive(item)" disabled aria-label="Estado activo" />
+            </td>
+            <td class="text-center">
+                @if (IsActive(item))
+                {
+                    @if (CanModify)
+                    {
+                        <button type="button"
+                                class="adm-role-list__action-btn adm-role-list__action-btn--edit"
+                                title="Editar rol"
+                                aria-label="Editar rol"
+                                @onclick="() => HandleEditClick(item)">
+                            <img src="icons/edit.svg"
+                                 alt=""
+                                 aria-hidden="true"
+                                 class="adm-role-list__action-icon" />
+                        </button>
+                    }
+                    else if (CanRead)
+                    {
+                        <button type="button"
+                                class="adm-role-list__action-btn adm-role-list__action-btn--view"
+                                title="Ver detalle del rol"
+                                aria-label="Ver detalle del rol"
+                                @onclick="() => HandleViewClick(item)">
+                            <img src="icons/view.svg"
+                                 alt=""
+                                 aria-hidden="true"
+                                 class="adm-role-list__action-icon" />
+                        </button>
+                    }
+                }
+                else if (IsInactive(item) && CanCreate)
+                {
+                    <button type="button"
+                            class="adm-role-list__action-btn adm-role-list__action-btn--reactivate"
+                            title="Reactivar rol"
+                            aria-label="Reactivar rol"
+                            disabled="@IsReactivating(item.IdRole)"
+                            @onclick="() => HandleReactivateClickAsync(item)">
+                        @if (IsReactivating(item.IdRole))
+                        {
+                            <span class="vogel-spinner-small adm-role-list__spinner" aria-hidden="true"></span>
+                        }
+                        else
+                        {
+                            <img src="icons/reactivate.svg"
+                                 alt=""
+                                 aria-hidden="true"
+                                 class="adm-role-list__action-icon" />
+                        }
+                    </button>
+                }
+            </td>
+        </RowTemplate>
+    </ListViewFrame>
+}

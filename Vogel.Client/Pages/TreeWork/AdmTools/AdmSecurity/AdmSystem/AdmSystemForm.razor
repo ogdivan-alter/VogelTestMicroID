@@ -1,0 +1,278 @@
+@page "/admsec/system/create"
+@page "/admsec/system/edit"
+@namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmSystem
+
+<PageTitle>@PageTitleText</PageTitle>
+
+@if (IsRouteAuthorized)
+{
+    <div class="vogel-form-mock-view">
+        <HeaderWork Title="@HeaderTitle"
+                    Color="#0c0e14"
+                    TextExit="Salir"
+                    ActionExit="/admsec/system"
+                    OnExit="HandleExitRequest" />
+
+        <main class="vogel-form-mock-body" role="main">
+            <div class="vogel-form-mock-container">
+                @if (ShowExitConfirm)
+                {
+                    <div class="vogel-form-danger-confirm" role="alertdialog" aria-labelledby="confirm-exit-sys-title" style="margin-bottom: 1rem;">
+                        <p id="confirm-exit-sys-title" class="vogel-form-danger-confirm__text">
+                            ¿Desea salir del formulario? Los cambios no guardados se perderán.
+                        </p>
+                        <div class="vogel-form-danger-confirm__buttons">
+                            <button type="button"
+                                    class="vogel-btn-form-danger"
+                                    @onclick="ConfirmExit"
+                                    disabled="@(IsSaving || IsDeactivating)">
+                                Salir sin guardar
+                            </button>
+                            <button type="button"
+                                    class="vogel-btn-form-cancel"
+                                    @onclick="CancelExitConfirmation"
+                                    disabled="@(IsSaving || IsDeactivating)">
+                                Continuar editando
+                            </button>
+                        </div>
+                    </div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(SuccessMessage))
+                {
+                    <div class="vogel-form-alert-success" role="alert">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                            <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                        </svg>
+                        <span>@SuccessMessage</span>
+                        <button type="button" class="vogel-alert-close" aria-label="Cerrar alerta" @onclick="ClearSuccessMessage">&times;</button>
+                    </div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+                {
+                    <div class="vogel-form-alert-error" role="alert">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <line x1="12" y1="8" x2="12" y2="12"></line>
+                            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                        </svg>
+                        <span>@ErrorMessage</span>
+                        <button type="button" class="vogel-alert-close" aria-label="Cerrar alerta" @onclick="ClearErrorMessage">&times;</button>
+                    </div>
+                }
+
+                <div class="vogel-form-card">
+                    @if (IsLoadingInitial)
+                    {
+                        <div class="vogel-form-loading" role="status" aria-live="polite">
+                            <span class="vogel-spinner-small"></span>
+                            <span>Cargando información del sistema soportado...</span>
+                        </div>
+                    }
+                    else
+                    {
+                        <section class="vogel-form-section" aria-labelledby="section-sys-general">
+                            <h3 id="section-sys-general" class="vogel-form-section-title">Datos Generales</h3>
+
+                            <div class="vogel-form-row @(IsEditMode ? "vogel-form-row--2col" : "vogel-form-row--2col")">
+                                @if (IsEditMode)
+                                {
+                                    <div class="vogel-form-group">
+                                        <label class="vogel-form-label" for="txtSysId">ID Sistema</label>
+                                        <input id="txtSysId"
+                                               type="text"
+                                               class="vogel-form-input"
+                                               value="@IdSystem"
+                                               readonly
+                                               disabled />
+                                    </div>
+                                }
+
+                                <div class="vogel-form-group">
+                                    <label class="vogel-form-label" for="txtSysStatus">Estado</label>
+                                    <input id="txtSysStatus"
+                                           type="text"
+                                           class="vogel-form-input"
+                                           value="@StatusDisplayText"
+                                           readonly
+                                           disabled />
+                                </div>
+                            </div>
+
+                            <div class="vogel-form-row vogel-form-row--2col">
+                                <div class="vogel-form-group">
+                                    <label class="vogel-form-label" for="txtSysAlias">Alias *</label>
+                                    <input id="txtSysAlias"
+                                           type="text"
+                                           class="vogel-form-input @(HasFieldError("Alias") ? "vogel-form-input--error" : string.Empty)"
+                                           maxlength="@MaxAliasLength"
+                                           @bind="Alias"
+                                           readonly="@IsEditMode"
+                                           disabled="@(IsFormDisabled || IsEditMode)"
+                                           placeholder="Ej. VOGEL_PORTAL" />
+                                    @if (HasFieldError("Alias"))
+                                    {
+                                        <span class="vogel-form-field-error">@GetFieldError("Alias")</span>
+                                    }
+                                    else if (IsEditMode)
+                                    {
+                                        <small class="vogel-form-helper">El alias identificador del sistema es inmutable.</small>
+                                    }
+                                    else
+                                    {
+                                        <small class="vogel-form-helper">Alfanumérico, guiones y guiones bajos (máx. 50 caracteres).</small>
+                                    }
+                                </div>
+
+                                <div class="vogel-form-group">
+                                    <label class="vogel-form-label" for="txtSysName">Nombre (Name) *</label>
+                                    <input id="txtSysName"
+                                           type="text"
+                                           class="vogel-form-input @(HasFieldError("Name") ? "vogel-form-input--error" : string.Empty)"
+                                           maxlength="@MaxNameLength"
+                                           @bind="Name"
+                                           disabled="@IsFormDisabled"
+                                           placeholder="Ej. Portal Corporativo Vogel" />
+                                    @if (HasFieldError("Name"))
+                                    {
+                                        <span class="vogel-form-field-error">@GetFieldError("Name")</span>
+                                    }
+                                </div>
+                            </div>
+                        </section>
+
+                        <section class="vogel-form-section" aria-labelledby="section-sys-auth">
+                            <h3 id="section-sys-auth" class="vogel-form-section-title">Autenticación y Autorregistro</h3>
+
+                            <div class="vogel-form-row vogel-form-row--2col">
+                                <div class="vogel-form-group">
+                                    <span id="lblSysAuthOptions" class="vogel-form-label">Métodos de Autenticación Permitidos *</span>
+                                    <div role="group" aria-labelledby="lblSysAuthOptions" style="display: flex; gap: 1.25rem; flex-wrap: wrap; padding-top: 0.4rem;">
+                                        <label style="display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer;">
+                                            <input type="checkbox"
+                                                   checked="@AuthSelf"
+                                                   disabled="@IsFormDisabled"
+                                                   @onchange="@(e => AuthSelf = e.Value is true)" />
+                                            <span>self (Interna)</span>
+                                        </label>
+                                        <label style="display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer;">
+                                            <input type="checkbox"
+                                                   checked="@AuthLdap"
+                                                   disabled="@IsFormDisabled"
+                                                   @onchange="@(e => AuthLdap = e.Value is true)" />
+                                            <span>LDAP</span>
+                                        </label>
+                                        <label style="display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer;">
+                                            <input type="checkbox"
+                                                   checked="@AuthOidc"
+                                                   disabled="@IsFormDisabled"
+                                                   @onchange="@(e => AuthOidc = e.Value is true)" />
+                                            <span>OIDC</span>
+                                        </label>
+                                    </div>
+                                    @if (HasFieldError("AuthOptions"))
+                                    {
+                                        <span class="vogel-form-field-error">@GetFieldError("AuthOptions")</span>
+                                    }
+                                </div>
+
+                                <div class="vogel-form-group">
+                                    <span id="lblSysSelfReg" class="vogel-form-label">Política de Autorregistro</span>
+                                    <div style="padding-top: 0.4rem;">
+                                        <label style="display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                                            <input type="checkbox"
+                                                   @bind="AllowSelfRegistration"
+                                                   disabled="@IsFormDisabled" />
+                                            <span>Permitir autorregistro de usuarios en este sistema</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+
+                        @if (CanShowDeactivateSection)
+                        {
+                            <section class="vogel-form-section vogel-form-danger-zone" aria-labelledby="section-sys-deactivate">
+                                <h3 id="section-sys-deactivate" class="vogel-form-section-title vogel-form-danger-zone__title">Inactivación del Sistema</h3>
+                                <p class="vogel-form-danger-zone__desc">
+                                    La inactivación lógica cambia el estado del sistema a <strong>Inactivo</strong> y traslada al histórico las vinculaciones vigentes de usuarios y roles. El sistema base <strong>MICROID</strong> se encuentra protegido contra inactivación.
+                                </p>
+
+                                <div class="vogel-form-group">
+                                    <label class="vogel-form-label" for="txtSysDelDescription">Motivo de inactivación (del_description)</label>
+                                    <textarea id="txtSysDelDescription"
+                                              class="vogel-form-textarea @(HasFieldError("DelDescription") ? "vogel-form-textarea--error" : string.Empty)"
+                                              rows="3"
+                                              maxlength="@MaxDelDescriptionLength"
+                                              @bind="DelDescription"
+                                              disabled="@(IsSaving || IsDeactivating)"
+                                              placeholder="Opcional: indique el motivo de la inactivación (máximo 500 caracteres)."></textarea>
+                                    @if (HasFieldError("DelDescription"))
+                                    {
+                                        <span class="vogel-form-field-error">@GetFieldError("DelDescription")</span>
+                                    }
+                                </div>
+
+                                @if (!ShowDeactivateConfirm)
+                                {
+                                    <div class="vogel-form-danger-zone__actions">
+                                        <button type="button"
+                                                class="vogel-btn-form-danger-outline"
+                                                @onclick="RequestDeactivateConfirmation"
+                                                disabled="@(IsSaving || IsDeactivating)">
+                                            Inactivar sistema
+                                        </button>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="vogel-form-danger-confirm" role="alertdialog" aria-labelledby="confirm-deactivate-sys-title">
+                                        <p id="confirm-deactivate-sys-title" class="vogel-form-danger-confirm__text">
+                                            ¿Confirma que desea inactivar el sistema <strong>@Name (@Alias)</strong>? Esta acción trasladará al histórico sus usuarios y roles asignados.
+                                        </p>
+                                        <div class="vogel-form-danger-confirm__buttons">
+                                            <button type="button"
+                                                    class="vogel-btn-form-danger"
+                                                    @onclick="HandleConfirmDeactivateAsync"
+                                                    disabled="@IsDeactivating">
+                                                @if (IsDeactivating)
+                                                {
+                                                    <span class="vogel-spinner-small"></span>
+                                                }
+                                                <span>Confirmar inactivación</span>
+                                            </button>
+                                            <button type="button"
+                                                    class="vogel-btn-form-cancel"
+                                                    @onclick="CancelDeactivateConfirmation"
+                                                    disabled="@IsDeactivating">
+                                                Cancelar inactivación
+                                            </button>
+                                        </div>
+                                    </div>
+                                }
+                            </section>
+                        }
+
+                        @if (CanSubmitForm)
+                        {
+                            <div class="vogel-form-actions">
+                                <button type="button"
+                                        class="vogel-btn-form-save"
+                                        @onclick="HandleSubmitAsync"
+                                        disabled="@(IsSaving || IsDeactivating)">
+                                    @if (IsSaving)
+                                    {
+                                        <span class="vogel-spinner-small"></span>
+                                    }
+                                    <span>@SubmitButtonText</span>
+                                </button>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+        </main>
+    </div>
+}

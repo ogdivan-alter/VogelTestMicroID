@@ -1,0 +1,94 @@
+@namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmSystem
+
+<div class="vogel-filter-panel adm-system-filter" role="search" aria-label="Filtros de sistemas soportados">
+    <div class="adm-system-filter__row">
+        <span id="adm-system-filter-status-label"
+              class="vogel-master-field__label adm-system-filter__label">ESTADO</span>
+        <div class="adm-system-filter__control adm-system-filter__radios"
+             role="radiogroup"
+             aria-labelledby="adm-system-filter-status-label">
+            <label class="adm-system-filter__radio">
+                <input type="radio"
+                       name="admSystemStatus"
+                       value="A"
+                       checked="@IsStatusSelected("A")"
+                       @onchange="@(() => HandleStatusChanged("A"))" />
+                <span>Activos</span>
+            </label>
+            <label class="adm-system-filter__radio">
+                <input type="radio"
+                       name="admSystemStatus"
+                       value="I"
+                       checked="@IsStatusSelected("I")"
+                       @onchange="@(() => HandleStatusChanged("I"))" />
+                <span>Inactivos</span>
+            </label>
+            <label class="adm-system-filter__radio">
+                <input type="radio"
+                       name="admSystemStatus"
+                       value="ALL"
+                       checked="@IsStatusSelected("ALL")"
+                       @onchange="@(() => HandleStatusChanged("ALL"))" />
+                <span>Todos</span>
+            </label>
+        </div>
+    </div>
+
+    <div class="adm-system-filter__row">
+        <span id="adm-system-filter-selfreg-label"
+              class="vogel-master-field__label adm-system-filter__label">AUTORREGISTRO</span>
+        <div class="adm-system-filter__control adm-system-filter__radios"
+             role="radiogroup"
+             aria-labelledby="adm-system-filter-selfreg-label">
+            <label class="adm-system-filter__radio">
+                <input type="radio"
+                       name="admSystemSelfReg"
+                       value="ALL"
+                       checked="@IsSelfRegSelected("ALL")"
+                       @onchange="@(() => HandleSelfRegChanged("ALL"))" />
+                <span>Todos</span>
+            </label>
+            <label class="adm-system-filter__radio">
+                <input type="radio"
+                       name="admSystemSelfReg"
+                       value="TRUE"
+                       checked="@IsSelfRegSelected("TRUE")"
+                       @onchange="@(() => HandleSelfRegChanged("TRUE"))" />
+                <span>Sí</span>
+            </label>
+            <label class="adm-system-filter__radio">
+                <input type="radio"
+                       name="admSystemSelfReg"
+                       value="FALSE"
+                       checked="@IsSelfRegSelected("FALSE")"
+                       @onchange="@(() => HandleSelfRegChanged("FALSE"))" />
+                <span>No</span>
+            </label>
+        </div>
+    </div>
+
+    <div class="adm-system-filter__row">
+        <label for="adm-system-filter-search"
+               class="vogel-master-field__label adm-system-filter__label">BÚSQUEDA</label>
+        <div class="adm-system-filter__control vogel-filter-panel__search adm-system-filter__search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="vogel-search-icon" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input id="adm-system-filter-search"
+                   type="text"
+                   class="vogel-input vogel-filter-input"
+                   placeholder="Filtrar por alias o nombre..."
+                   value="@AdmSystemState.SearchFilter"
+                   @oninput="HandleSearchInput" />
+            @if (HasSearchFilter)
+            {
+                <button type="button"
+                        class="vogel-btn-clear"
+                        title="Limpiar filtro de búsqueda"
+                        aria-label="Limpiar filtro de búsqueda"
+                        @onclick="ClearSearchFilter">&times;</button>
+            }
+        </div>
+    </div>
+</div>

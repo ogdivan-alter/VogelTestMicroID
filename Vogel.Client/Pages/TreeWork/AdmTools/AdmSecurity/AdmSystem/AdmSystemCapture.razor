@@ -1,0 +1,18 @@
+@namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmSystem
+
+@if (CanCreate)
+{
+    <div class="vogel-filter-panel adm-system-capture">
+        <div class="vogel-work-toolbar__group adm-system-capture__actions">
+            <button type="button"
+                    class="adm-system-capture__btn-create"
+                    @onclick="HandleCreateSystemClick">
+                <img src="icons/plus.svg"
+                     alt=""
+                     aria-hidden="true"
+                     class="adm-system-capture__icon" />
+                <span>Crear sistema</span>
+            </button>
+        </div>
+    </div>
+}

@@ -60,11 +60,12 @@ public class MainMenuBase : ComponentBase, IDisposable
     }
 
     /// <summary>
-    /// Carga y clasifica los privilegios del usuario para la construcción del menú.
+    /// Carga y clasifica los privilegios del usuario para la construcción del menú,
+    /// omitiendo defensivamente el módulo /admsec/system cuando el usuario no es admin del sistema MICROID.
     /// </summary>
     protected void LoadMenuStructure()
     {
-        var sourcePrivileges = Privileges ?? SessionState.CurrentUser?.Privileges ?? new List<Privilege>();
+        var sourcePrivileges = GetVisiblePrivileges();
 
         RootOptions = sourcePrivileges
             .Where(p => p.IdParent == 0)
@@ -77,11 +78,24 @@ public class MainMenuBase : ComponentBase, IDisposable
     /// </summary>
     protected List<Privilege> GetSuboptions(int parentId)
     {
-        var sourcePrivileges = Privileges ?? SessionState.CurrentUser?.Privileges ?? new List<Privilege>();
+        var sourcePrivileges = GetVisiblePrivileges();
 
         return sourcePrivileges
             .Where(p => p.IdParent == parentId)
             .OrderBy(p => p.Order)
+            .ToList();
+    }
+
+    private List<Privilege> GetVisiblePrivileges()
+    {
+        var source = Privileges ?? SessionState?.CurrentUser?.Privileges ?? new List<Privilege>();
+        if (SessionState?.IsMicroIdSystemAdmin == true)
+        {
+            return source;
+        }
+
+        return source
+            .Where(p => !SessionState.IsSystemAdminModuleAction(p.Action))
             .ToList();
     }
 
@@ -127,8 +141,8 @@ public class MainMenuBase : ComponentBase, IDisposable
             return "/";
         }
 
-        var privileges = Privileges ?? SessionState.CurrentUser?.Privileges;
-        if (privileges == null || privileges.Count == 0)
+        var privileges = GetVisiblePrivileges();
+        if (privileges.Count == 0)
         {
             return "/";
         }

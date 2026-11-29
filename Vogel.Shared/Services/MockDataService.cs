@@ -4,20 +4,31 @@ using Vogel.Shared.Models;
 namespace Vogel.Shared.Services;
 
 /// <summary>
-/// Proveedor de datos simulados para la Fase 2 del proyecto Vogel.
-/// Proporciona usuarios, estructura de privilegios y bloques de trabajo para demostración y pruebas.
+/// Proveedor de datos simulados para el proyecto Vogel.
+/// Proporciona usuarios, estructura de privilegios, sistemas soportados, roles y bloques de trabajo para demostración y pruebas.
 /// </summary>
 public class MockDataService : IMockDataService
 {
+    public const int MicroIdBaseSystemId = 1;
+    public const string MicroIdBaseSystemAlias = "MICROID";
+
     private readonly List<(User User, string Password)> _mockUsers;
     private readonly List<Privilege> _mockPrivileges;
-    private readonly Privilege _admPrivDefaultPrivilege;
+    private readonly List<Privilege> _defaultSecurityPrivileges;
     private readonly List<BlockWork> _mockBlockWorks;
     private readonly List<Dictionary<string, object>> _mockDetailRecords;
+    private readonly List<SystemAdminItemDto> _mockSystems;
+    private readonly List<RoleAdminItemDto> _mockRoles;
+    private readonly List<UserAdminItemDto> _mockAdminUsers;
+    private readonly List<(int IdUser, int IdSystem)> _mockUserSystemLinks;
+    private readonly List<(int IdUser, int IdRole)> _mockUserRoleLinks;
 
     public MockDataService()
     {
+        var seedDate = new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero);
+
         // 1. Definición de privilegios del escenario DEMO
+        // Se preserva intacta para no alterar las pruebas existentes de jerarquía y menús.
         _mockPrivileges = new List<Privilege>
         {
             // Opción Raíz: Administración (IdParent = 0)
@@ -129,19 +140,21 @@ public class MockDataService : IMockDataService
             }
         };
 
-        // Privilegio de Administración de Privilegios (adm_priv) bajo Administración / Seguridad.
-        // Se asigna por usuario para configurar combinaciones RBAC sin alterar el árbol base
-        // validado por pruebas de menús existentes.
-        _admPrivDefaultPrivilege = CreateAdmPrivPrivilege(
-            read: true,
-            create: true,
-            modify: true,
-            delete: true);
+        // Privilegios de Administración / Seguridad (Id = 3 corresponde a AdmSecurityMenu /admsec/menu).
+        // Se asignan por usuario para configurar matrices RBAC diferenciadas sin alterar _mockPrivileges.
+        _defaultSecurityPrivileges = new List<Privilege>
+        {
+            CreateAdmSecurityMenuPrivilege(),
+            CreateAdmPrivPrivilege(read: true, create: true, modify: true, delete: true),
+            CreateAdmSystemPrivilege(read: true, create: true, modify: true, delete: true),
+            CreateAdmRolePrivilege(read: true, create: true, modify: true, delete: true),
+            CreateAdmUserPrivilege(read: true, create: true, modify: true, delete: true)
+        };
 
-        // 2. Definición de Usuarios simulados
+        // 2. Definición de Usuarios simulados (autenticación y matriz RBAC por perfil)
         _mockUsers = new List<(User User, string Password)>
         {
-            // Usuario jdoe (referencia visual en capturas de pantalla)
+            // Usuario jdoe: administrador de MICROID con CRUD completo en todos los módulos de Seguridad
             (
                 new User
                 {
@@ -151,11 +164,11 @@ public class MockDataService : IMockDataService
                     TypeAuthentication = "INTERNA",
                     AllowPasswordChange = true,
                     BaseRole = "Único",
-                    Privileges = BuildUserPrivileges(CreateAdmPrivPrivilege(read: true, create: true, modify: true, delete: true))
+                    Privileges = BuildSecurityUserPrivileges(read: true, create: true, modify: true, delete: true)
                 },
                 "SecurePassword123!"
             ),
-            // Usuario con autenticación INTERNA y cambio de clave habilitado
+            // Usuario admin: administrador de MICROID con CRUD completo en todos los módulos de Seguridad
             (
                 new User
                 {
@@ -165,7 +178,7 @@ public class MockDataService : IMockDataService
                     TypeAuthentication = "INTERNA",
                     AllowPasswordChange = true,
                     BaseRole = "Único",
-                    Privileges = BuildUserPrivileges(CreateAdmPrivPrivilege(read: true, create: true, modify: true, delete: true))
+                    Privileges = BuildSecurityUserPrivileges(read: true, create: true, modify: true, delete: true)
                 },
                 "Vogel2026*"
             ),
@@ -179,11 +192,11 @@ public class MockDataService : IMockDataService
                     TypeAuthentication = "EXTERNAL",
                     AllowPasswordChange = false,
                     BaseRole = "Único",
-                    Privileges = _mockPrivileges.Where(p => p.Id != 2014).ToList()
+                    Privileges = _mockPrivileges.Where(p => p.Id != 2014).Select(ClonePrivilege).ToList()
                 },
                 "External2026*"
             ),
-            // Usuario RBAC de prueba: solo lectura sobre adm_priv
+            // Usuario RBAC de prueba: solo lectura sobre adm_priv, adm_system, adm_role y adm_user
             (
                 new User
                 {
@@ -193,11 +206,11 @@ public class MockDataService : IMockDataService
                     TypeAuthentication = "INTERNA",
                     AllowPasswordChange = true,
                     BaseRole = "Único",
-                    Privileges = BuildUserPrivileges(CreateAdmPrivPrivilege(read: true, create: false, modify: false, delete: false))
+                    Privileges = BuildSecurityUserPrivileges(read: true, create: false, modify: false, delete: false)
                 },
                 "ReadOnly2026*"
             ),
-            // Usuario RBAC de prueba: lectura e inactivación sobre adm_priv
+            // Usuario RBAC de prueba: lectura e inactivación sobre adm_priv, adm_system, adm_role y adm_user
             (
                 new User
                 {
@@ -207,11 +220,11 @@ public class MockDataService : IMockDataService
                     TypeAuthentication = "INTERNA",
                     AllowPasswordChange = true,
                     BaseRole = "Único",
-                    Privileges = BuildUserPrivileges(CreateAdmPrivPrivilege(read: true, create: false, modify: false, delete: true))
+                    Privileges = BuildSecurityUserPrivileges(read: true, create: false, modify: false, delete: true)
                 },
                 "ReadDelete2026*"
             ),
-            // Usuario RBAC de prueba: solo creación sobre adm_priv (sin lectura)
+            // Usuario RBAC de prueba: solo creación (sin lectura) sobre adm_priv, adm_system, adm_role y adm_user
             (
                 new User
                 {
@@ -221,13 +234,330 @@ public class MockDataService : IMockDataService
                     TypeAuthentication = "INTERNA",
                     AllowPasswordChange = true,
                     BaseRole = "Único",
-                    Privileges = BuildUserPrivileges(CreateAdmPrivPrivilege(read: false, create: true, modify: false, delete: false))
+                    Privileges = BuildSecurityUserPrivileges(read: false, create: true, modify: false, delete: false)
                 },
                 "CreateOnly2026*"
+            ),
+            // Usuario de prueba para CA-01 / CA-02:
+            // Posee explícitamente el privilegio /admsec/system con Read/Create/Modify/Delete = true,
+            // pero NO tiene rol con is_admin = true en el sistema MICROID (IdSystem = 1).
+            (
+                new User
+                {
+                    Username = "non_admin_sys_user",
+                    Name = "Operador Sin Rol Admin MicroID",
+                    Avatar = null,
+                    TypeAuthentication = "INTERNA",
+                    AllowPasswordChange = true,
+                    BaseRole = "Único",
+                    Privileges = BuildSecurityUserPrivileges(read: true, create: true, modify: true, delete: true)
+                },
+                "NonAdminSys2026*"
             )
         };
 
-        // 3. Definición de Bloques de Trabajo (BlockWork)
+        // 3. Catálogo semilla de Sistemas Soportados (supported_system)
+        _mockSystems = new List<SystemAdminItemDto>
+        {
+            new()
+            {
+                IdSystem = MicroIdBaseSystemId,
+                Alias = MicroIdBaseSystemAlias,
+                Name = "MicroID Identity & Access Management",
+                AuthOptions = new List<string> { "self", "LDAP", "OIDC" },
+                AllowSelfRegistration = false,
+                Status = "A",
+                DateCreation = seedDate,
+                UserCreation = "SYSTEM_SEED"
+            },
+            new()
+            {
+                IdSystem = 2,
+                Alias = "VOGEL_PORTAL",
+                Name = "Portal Corporativo Vogel",
+                AuthOptions = new List<string> { "self", "OIDC" },
+                AllowSelfRegistration = true,
+                Status = "A",
+                DateCreation = seedDate.AddDays(1),
+                UserCreation = "admin"
+            },
+            new()
+            {
+                IdSystem = 3,
+                Alias = "VOGEL_ERP",
+                Name = "Sistema ERP Empresarial",
+                AuthOptions = new List<string> { "LDAP" },
+                AllowSelfRegistration = false,
+                Status = "A",
+                DateCreation = seedDate.AddDays(2),
+                UserCreation = "admin"
+            },
+            new()
+            {
+                IdSystem = 4,
+                Alias = "LEGACY_CRM",
+                Name = "CRM Histórico Desincorporado",
+                AuthOptions = new List<string> { "self" },
+                AllowSelfRegistration = false,
+                Status = "I",
+                DateCreation = seedDate.AddDays(3),
+                UserCreation = "admin",
+                DateModification = seedDate.AddDays(10),
+                UserModification = "admin"
+            }
+        };
+
+        // 4. Catálogo semilla de Roles (role)
+        _mockRoles = new List<RoleAdminItemDto>
+        {
+            new()
+            {
+                IdRole = 1,
+                IdSystem = MicroIdBaseSystemId,
+                Codename = "microid_admin",
+                Name = "Administrador MicroID",
+                Description = "Rol administrador global del sistema base MicroID",
+                IsAdmin = true,
+                Status = "A",
+                DateCreation = seedDate,
+                UserCreation = "SYSTEM_SEED"
+            },
+            new()
+            {
+                IdRole = 2,
+                IdSystem = MicroIdBaseSystemId,
+                Codename = "sec_operator",
+                Name = "Operador de Seguridad",
+                Description = "Gestión operativa de roles y usuarios sin administración de sistemas",
+                IsAdmin = false,
+                Status = "A",
+                DateCreation = seedDate.AddDays(1),
+                UserCreation = "admin"
+            },
+            new()
+            {
+                IdRole = 3,
+                IdSystem = MicroIdBaseSystemId,
+                Codename = "sec_auditor",
+                Name = "Auditor de Seguridad",
+                Description = "Consulta de catálogos de seguridad en modo solo lectura",
+                IsAdmin = false,
+                Status = "A",
+                DateCreation = seedDate.AddDays(2),
+                UserCreation = "admin"
+            },
+            new()
+            {
+                IdRole = 4,
+                IdSystem = MicroIdBaseSystemId,
+                Codename = "legacy_reviewer",
+                Name = "Revisor Histórico",
+                Description = "Rol inactivo para pruebas de reactivación",
+                IsAdmin = false,
+                Status = "I",
+                DateCreation = seedDate.AddDays(3),
+                UserCreation = "admin",
+                DateModification = seedDate.AddDays(10),
+                UserModification = "admin"
+            },
+            new()
+            {
+                IdRole = 5,
+                IdSystem = 2,
+                Codename = "portal_admin",
+                Name = "Administrador Portal",
+                Description = "Rol administrador exclusivo del Portal Corporativo",
+                IsAdmin = true,
+                Status = "A",
+                DateCreation = seedDate.AddDays(4),
+                UserCreation = "admin"
+            }
+        };
+
+        // 5. Catálogo semilla de Usuarios Administrativos (app_user — sin contraseñas)
+        _mockAdminUsers = new List<UserAdminItemDto>
+        {
+            new()
+            {
+                IdUser = 1,
+                ExternalId = "kc-mock-0001",
+                Username = "admin",
+                Sysauth = "self",
+                Mfa = "NO",
+                Alias = "admin",
+                FirstName = "Administrador",
+                LastName = "Vogel",
+                Email = "admin@vogel.local",
+                Avatar = "images/avatars/admin.jpg",
+                Status = "A",
+                DateCreation = seedDate,
+                UserCreation = "SYSTEM_SEED"
+            },
+            new()
+            {
+                IdUser = 2,
+                ExternalId = "kc-mock-0002",
+                Username = "jdoe",
+                Sysauth = "self",
+                Mfa = "NO",
+                Alias = "jdoe",
+                FirstName = "John",
+                LastName = "Doe",
+                Email = "jdoe@vogel.local",
+                Avatar = null,
+                Status = "A",
+                DateCreation = seedDate,
+                UserCreation = "SYSTEM_SEED"
+            },
+            new()
+            {
+                IdUser = 3,
+                ExternalId = "kc-mock-0003",
+                Username = "external_user",
+                Sysauth = "OIDC",
+                Mfa = "NO",
+                Alias = "ext_sso",
+                FirstName = "Usuario Externo",
+                LastName = "SSO",
+                Email = "external.sso@vogel.local",
+                Avatar = null,
+                Status = "A",
+                DateCreation = seedDate.AddDays(1),
+                UserCreation = "admin"
+            },
+            new()
+            {
+                IdUser = 4,
+                ExternalId = "kc-mock-0004",
+                Username = "readonly_user",
+                Sysauth = "self",
+                Mfa = "NO",
+                Alias = "readonly",
+                FirstName = "Usuario",
+                LastName = "Solo Lectura",
+                Email = "readonly@vogel.local",
+                Avatar = null,
+                Status = "A",
+                DateCreation = seedDate.AddDays(1),
+                UserCreation = "admin"
+            },
+            new()
+            {
+                IdUser = 5,
+                ExternalId = "kc-mock-0005",
+                Username = "read_delete_user",
+                Sysauth = "self",
+                Mfa = "TOTP",
+                Alias = "readdel",
+                FirstName = "Usuario",
+                LastName = "Lectura e Inactivación",
+                Email = "readdel@vogel.local",
+                Avatar = null,
+                Status = "A",
+                DateCreation = seedDate.AddDays(1),
+                UserCreation = "admin"
+            },
+            new()
+            {
+                IdUser = 6,
+                ExternalId = "kc-mock-0006",
+                Username = "create_only_user",
+                Sysauth = "self",
+                Mfa = "NO",
+                Alias = "createonly",
+                FirstName = "Usuario",
+                LastName = "Solo Creación",
+                Email = "createonly@vogel.local",
+                Avatar = null,
+                Status = "A",
+                DateCreation = seedDate.AddDays(1),
+                UserCreation = "admin"
+            },
+            new()
+            {
+                IdUser = 7,
+                ExternalId = "kc-mock-0007",
+                Username = "non_admin_sys_user",
+                Sysauth = "self",
+                Mfa = "NO",
+                Alias = "nonadminsys",
+                FirstName = "Operador",
+                LastName = "Sin Rol Admin MicroID",
+                Email = "nonadmin.sys@vogel.local",
+                Avatar = null,
+                Status = "A",
+                DateCreation = seedDate.AddDays(2),
+                UserCreation = "admin"
+            },
+            new()
+            {
+                IdUser = 8,
+                ExternalId = "kc-mock-0008",
+                Username = "inactive_user",
+                Sysauth = "LDAP",
+                Mfa = "EMAIL",
+                Alias = "inactivo",
+                FirstName = "Usuario",
+                LastName = "Inactivo Demo",
+                Email = "inactivo@vogel.local",
+                Avatar = null,
+                Status = "I",
+                DateCreation = seedDate.AddDays(3),
+                UserCreation = "admin",
+                DateModification = seedDate.AddDays(10),
+                UserModification = "admin"
+            },
+            new()
+            {
+                IdUser = 9,
+                ExternalId = "kc-mock-0009",
+                Username = "portal_only_user",
+                Sysauth = "OIDC",
+                Mfa = "NO",
+                Alias = "portalonly",
+                FirstName = "Usuario",
+                LastName = "Portal Externo",
+                Email = "portal.only@vogel.local",
+                Avatar = null,
+                Status = "A",
+                DateCreation = seedDate.AddDays(4),
+                UserCreation = "admin"
+            }
+        };
+
+        // 6. Vinculaciones semilla usuario-sistema (user_system)
+        _mockUserSystemLinks = new List<(int IdUser, int IdSystem)>
+        {
+            (1, MicroIdBaseSystemId),
+            (2, MicroIdBaseSystemId),
+            (3, MicroIdBaseSystemId),
+            (4, MicroIdBaseSystemId),
+            (5, MicroIdBaseSystemId),
+            (6, MicroIdBaseSystemId),
+            (7, MicroIdBaseSystemId),
+            (7, 2),
+            (8, MicroIdBaseSystemId),
+            (9, 2)
+        };
+
+        // 7. Asignaciones semilla usuario-rol (user_role)
+        // Nota: non_admin_sys_user (IdUser = 7) tiene sec_operator (IsAdmin = false en MICROID)
+        // y portal_admin (IsAdmin = true en VOGEL_PORTAL, IdSystem = 2), pero NO tiene ningún rol
+        // con IsAdmin = true en MICROID (IdSystem = 1).
+        _mockUserRoleLinks = new List<(int IdUser, int IdRole)>
+        {
+            (1, 1), // admin -> microid_admin (IsAdmin = true en MICROID)
+            (2, 1), // jdoe -> microid_admin (IsAdmin = true en MICROID)
+            (3, 3), // external_user -> sec_auditor (IsAdmin = false en MICROID)
+            (4, 1), // readonly_user -> microid_admin (IsAdmin = true en MICROID, para probar RBAC Read en system/role/user)
+            (5, 1), // read_delete_user -> microid_admin (IsAdmin = true en MICROID, para probar RBAC Read+Delete)
+            (6, 1), // create_only_user -> microid_admin (IsAdmin = true en MICROID, para probar RBAC Create-Only)
+            (7, 2), // non_admin_sys_user -> sec_operator (IsAdmin = false en MICROID)
+            (7, 5), // non_admin_sys_user -> portal_admin (IsAdmin = true en sistema 2, NO en MICROID)
+            (9, 5)  // portal_only_user -> portal_admin (sistema 2)
+        };
+
+        // 8. Definición de Bloques de Trabajo (BlockWork)
         _mockBlockWorks = new List<BlockWork>
         {
             new BlockWork
@@ -288,7 +618,7 @@ public class MockDataService : IMockDataService
             }
         };
 
-        // 4. Generación de registros detalle de prueba para la tabla paginada
+        // 9. Generación de registros detalle de prueba para la tabla paginada
         _mockDetailRecords = new List<Dictionary<string, object>>();
         for (int i = 1; i <= 35; i++)
         {
@@ -323,7 +653,7 @@ public class MockDataService : IMockDataService
         {
             Success = true,
             Message = "Autenticación exitosa",
-            User = found.User
+            User = CloneUser(found.User)
         });
     }
 
@@ -332,14 +662,14 @@ public class MockDataService : IMockDataService
         var user = _mockUsers.FirstOrDefault(u =>
             string.Equals(u.User.Username, username, StringComparison.OrdinalIgnoreCase)).User;
 
-        return Task.FromResult<User?>(user);
+        return Task.FromResult(user is null ? null : CloneUser(user));
     }
-
 
     public Task<List<Privilege>> GetRootPrivilegesAsync()
     {
         var roots = _mockPrivileges.Where(p => p.IdParent == 0)
                                    .OrderBy(p => p.Order)
+                                   .Select(ClonePrivilege)
                                    .ToList();
 
         return Task.FromResult(roots);
@@ -350,6 +680,7 @@ public class MockDataService : IMockDataService
         var subs = _mockPrivileges.Where(p => p.IdParent == parentId)
                                   .OrderBy(p => p.Group)
                                   .ThenBy(p => p.Order)
+                                  .Select(ClonePrivilege)
                                   .ToList();
 
         return Task.FromResult(subs);
@@ -358,19 +689,19 @@ public class MockDataService : IMockDataService
     public Task<Privilege?> GetPrivilegeByIdAsync(int id)
     {
         var privilege = _mockPrivileges.FirstOrDefault(p => p.Id == id)
-            ?? (_admPrivDefaultPrivilege.Id == id ? _admPrivDefaultPrivilege : null);
-        return Task.FromResult(privilege);
+            ?? _defaultSecurityPrivileges.FirstOrDefault(p => p.Id == id);
+
+        return Task.FromResult(privilege is null ? null : ClonePrivilege(privilege));
     }
 
     public Task<Privilege?> GetPrivilegeByCodenameAsync(string codename)
     {
         var privilege = _mockPrivileges.FirstOrDefault(p =>
-            string.Equals(p.Codename, codename, StringComparison.OrdinalIgnoreCase))
-            ?? (string.Equals(_admPrivDefaultPrivilege.Codename, codename, StringComparison.OrdinalIgnoreCase)
-                ? _admPrivDefaultPrivilege
-                : null);
+                string.Equals(p.Codename, codename, StringComparison.OrdinalIgnoreCase))
+            ?? _defaultSecurityPrivileges.FirstOrDefault(p =>
+                string.Equals(p.Codename, codename, StringComparison.OrdinalIgnoreCase));
 
-        return Task.FromResult(privilege);
+        return Task.FromResult(privilege is null ? null : ClonePrivilege(privilege));
     }
 
     public Task<BlockWork?> GetBlockWorkAsync(string codename)
@@ -396,33 +727,249 @@ public class MockDataService : IMockDataService
         return Task.FromResult((pagedItems, total));
     }
 
-    private List<Privilege> BuildUserPrivileges(Privilege admPrivPrivilege)
+    public Task<List<SystemAdminItemDto>> GetSupportedSystemsAsync()
     {
-        var privileges = new List<Privilege>(_mockPrivileges)
+        var systems = _mockSystems.Select(s => new SystemAdminItemDto
         {
-            admPrivPrivilege
-        };
+            IdSystem = s.IdSystem,
+            Alias = s.Alias,
+            Name = s.Name,
+            AuthOptions = new List<string>(s.AuthOptions),
+            AllowSelfRegistration = s.AllowSelfRegistration,
+            Status = s.Status,
+            DateCreation = s.DateCreation,
+            UserCreation = s.UserCreation,
+            DateModification = s.DateModification,
+            UserModification = s.UserModification
+        }).ToList();
+
+        return Task.FromResult(systems);
+    }
+
+    public Task<List<RoleAdminItemDto>> GetRolesAsync()
+    {
+        var roles = _mockRoles.Select(r => new RoleAdminItemDto
+        {
+            IdRole = r.IdRole,
+            IdSystem = r.IdSystem,
+            Codename = r.Codename,
+            Name = r.Name,
+            Description = r.Description,
+            IsAdmin = r.IsAdmin,
+            Status = r.Status,
+            DateCreation = r.DateCreation,
+            UserCreation = r.UserCreation,
+            DateModification = r.DateModification,
+            UserModification = r.UserModification
+        }).ToList();
+
+        return Task.FromResult(roles);
+    }
+
+    public Task<List<UserAdminItemDto>> GetAdminUsersAsync()
+    {
+        var users = _mockAdminUsers.Select(u => new UserAdminItemDto
+        {
+            IdUser = u.IdUser,
+            ExternalId = u.ExternalId,
+            Username = u.Username,
+            Sysauth = u.Sysauth,
+            Mfa = u.Mfa,
+            Alias = u.Alias,
+            FirstName = u.FirstName,
+            LastName = u.LastName,
+            Email = u.Email,
+            Avatar = u.Avatar,
+            Status = u.Status,
+            DateCreation = u.DateCreation,
+            UserCreation = u.UserCreation,
+            DateModification = u.DateModification,
+            UserModification = u.UserModification
+        }).ToList();
+
+        return Task.FromResult(users);
+    }
+
+    public Task<List<(int IdUser, int IdSystem)>> GetUserSystemLinksAsync()
+        => Task.FromResult(new List<(int IdUser, int IdSystem)>(_mockUserSystemLinks));
+
+    public Task<List<(int IdUser, int IdRole)>> GetUserRoleLinksAsync()
+        => Task.FromResult(new List<(int IdUser, int IdRole)>(_mockUserRoleLinks));
+
+    public Task<bool> HasActiveMicroIdAdminRoleAsync(string username)
+    {
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            return Task.FromResult(false);
+        }
+
+        var normalizedUsername = username.Trim();
+
+        var microIdSystem = _mockSystems.FirstOrDefault(s =>
+            s.IdSystem == MicroIdBaseSystemId &&
+            string.Equals(s.Alias, MicroIdBaseSystemAlias, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(s.Status, "A", StringComparison.OrdinalIgnoreCase));
+
+        if (microIdSystem is null)
+        {
+            return Task.FromResult(false);
+        }
+
+        var adminUser = _mockAdminUsers.FirstOrDefault(u =>
+            string.Equals(u.Username, normalizedUsername, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(u.Status, "A", StringComparison.OrdinalIgnoreCase));
+
+        if (adminUser is null)
+        {
+            return Task.FromResult(false);
+        }
+
+        var isLinkedToMicroId = _mockUserSystemLinks.Any(link =>
+            link.IdUser == adminUser.IdUser &&
+            link.IdSystem == microIdSystem.IdSystem);
+
+        if (!isLinkedToMicroId)
+        {
+            return Task.FromResult(false);
+        }
+
+        var assignedRoleIds = _mockUserRoleLinks
+            .Where(ur => ur.IdUser == adminUser.IdUser)
+            .Select(ur => ur.IdRole)
+            .ToHashSet();
+
+        var hasActiveAdminRoleInMicroId = _mockRoles.Any(r =>
+            assignedRoleIds.Contains(r.IdRole) &&
+            r.IdSystem == microIdSystem.IdSystem &&
+            r.IsAdmin &&
+            string.Equals(r.Status, "A", StringComparison.OrdinalIgnoreCase));
+
+        return Task.FromResult(hasActiveAdminRoleInMicroId);
+    }
+
+    private List<Privilege> BuildSecurityUserPrivileges(bool read, bool create, bool modify, bool delete)
+    {
+        var privileges = _mockPrivileges.Select(ClonePrivilege).ToList();
+        privileges.Add(CreateAdmSecurityMenuPrivilege());
+        privileges.Add(CreateAdmPrivPrivilege(read, create, modify, delete));
+        privileges.Add(CreateAdmSystemPrivilege(read, create, modify, delete));
+        privileges.Add(CreateAdmRolePrivilege(read, create, modify, delete));
+        privileges.Add(CreateAdmUserPrivilege(read, create, modify, delete));
 
         return privileges;
     }
 
+    private static Privilege CreateAdmSecurityMenuPrivilege() => new()
+    {
+        Id = 3,
+        IdParent = 1,
+        Codename = "adm_sec",
+        Group = "Seguridad",
+        Title = "Seguridad",
+        Action = "/admsec/menu",
+        Icon = "icons/roles.svg",
+        Order = 4,
+        Access = new PrivilegeAccess
+        {
+            Read = true,
+            Execute = true
+        }
+    };
+
     private static Privilege CreateAdmPrivPrivilege(bool read, bool create, bool modify, bool delete) => new()
     {
         Id = 204,
-        IdParent = 1,
+        IdParent = 3,
         Codename = "adm_priv",
         Group = "Seguridad",
         Title = "Administración de Privilegios",
         Action = "/admsec/priv",
         Icon = "icons/roles.svg",
+        Order = 1,
+        Access = BuildCrudAccess(read, create, modify, delete)
+    };
+
+    private static Privilege CreateAdmSystemPrivilege(bool read, bool create, bool modify, bool delete) => new()
+    {
+        Id = 205,
+        IdParent = 3,
+        Codename = "adm_system",
+        Group = "Seguridad",
+        Title = "Administración de Sistemas",
+        Action = "/admsec/system",
+        Icon = "icons/roles.svg",
+        Order = 2,
+        Access = BuildCrudAccess(read, create, modify, delete)
+    };
+
+    private static Privilege CreateAdmRolePrivilege(bool read, bool create, bool modify, bool delete) => new()
+    {
+        Id = 206,
+        IdParent = 3,
+        Codename = "adm_role",
+        Group = "Seguridad",
+        Title = "Administración de Roles",
+        Action = "/admsec/role",
+        Icon = "icons/roles.svg",
+        Order = 3,
+        Access = BuildCrudAccess(read, create, modify, delete)
+    };
+
+    private static Privilege CreateAdmUserPrivilege(bool read, bool create, bool modify, bool delete) => new()
+    {
+        Id = 207,
+        IdParent = 3,
+        Codename = "adm_user",
+        Group = "Seguridad",
+        Title = "Administración de Usuarios",
+        Action = "/admsec/user",
+        Icon = "icons/users.svg",
         Order = 4,
-        Access = new PrivilegeAccess
-        {
-            Read = read,
-            Create = create,
-            Modify = modify,
-            Delete = delete,
-            Execute = read || create || modify || delete
-        }
+        Access = BuildCrudAccess(read, create, modify, delete)
+    };
+
+    private static PrivilegeAccess BuildCrudAccess(bool read, bool create, bool modify, bool delete) => new()
+    {
+        Read = read,
+        Create = create,
+        Modify = modify,
+        Delete = delete,
+        Execute = read || create || modify || delete
+    };
+
+    private static User CloneUser(User source) => new()
+    {
+        Username = source.Username,
+        Name = source.Name,
+        Avatar = source.Avatar,
+        TypeAuthentication = source.TypeAuthentication,
+        AllowPasswordChange = source.AllowPasswordChange,
+        BaseRole = source.BaseRole,
+        IsMicroIdSystemAdmin = source.IsMicroIdSystemAdmin,
+        Privileges = source.Privileges?.Select(ClonePrivilege).ToList() ?? new List<Privilege>()
+    };
+
+    private static Privilege ClonePrivilege(Privilege source) => new()
+    {
+        Id = source.Id,
+        IdParent = source.IdParent,
+        Codename = source.Codename,
+        Group = source.Group,
+        Title = source.Title,
+        Action = source.Action,
+        Icon = source.Icon,
+        Order = source.Order,
+        Access = source.Access is null
+            ? null
+            : new PrivilegeAccess
+            {
+                Read = source.Access.Read,
+                Create = source.Access.Create,
+                Modify = source.Access.Modify,
+                Delete = source.Access.Delete,
+                Validate = source.Access.Validate,
+                Execute = source.Access.Execute,
+                Approve = source.Access.Approve
+            }
     };
 }

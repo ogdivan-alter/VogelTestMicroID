@@ -1,0 +1,29 @@
+@page "/admsec/system"
+@namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmSystem
+
+@if (SessionState.IsAuthenticated && SessionState.IsMicroIdSystemAdmin)
+{
+    <WorkViewFrame BlockWork="@ModuleBlockWork" ShowActionToolbar="false" />
+}
+
+@code {
+    private BlockWork CreateBlockWork() => new()
+    {
+        Codename = "adm_system",
+        Title = "Administración de Sistemas Soportados",
+        ShowInfo = true,
+        KeyMasterAttribute = "IdSystem",
+        KeyDetailAttribute = "IdSystem",
+        ActionSet = new ActionBlockWork
+        {
+            Exit = "/admsec/menu"
+        },
+        ViewSet = new ViewBlockWork
+        {
+            Info = nameof(AdmSystemInfo),
+            Capture = nameof(AdmSystemCapture),
+            Filter = nameof(AdmSystemFilter),
+            List = nameof(AdmSystemList)
+        }
+    };
+}

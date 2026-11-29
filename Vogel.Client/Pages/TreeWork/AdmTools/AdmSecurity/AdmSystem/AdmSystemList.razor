@@ -1,0 +1,128 @@
+@namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmSystem
+
+@if (HasSuccessMessage)
+{
+    <div class="adm-system-list__alert adm-system-list__alert--success" role="status">
+        <span>@AdmSystemState.SuccessMessage</span>
+        <button type="button"
+                class="adm-system-list__alert-close"
+                aria-label="Cerrar notificación"
+                @onclick="DismissAlert">&times;</button>
+    </div>
+}
+
+@if (HasErrorMessage)
+{
+    <div class="adm-system-list__alert adm-system-list__alert--error" role="alert">
+        <span>@AdmSystemState.ErrorMessage</span>
+        <button type="button"
+                class="adm-system-list__alert-close"
+                aria-label="Cerrar alerta"
+                @onclick="DismissAlert">&times;</button>
+    </div>
+}
+
+@if (!CanRead)
+{
+    <div class="adm-system-list__restricted" role="status" aria-live="polite">
+        <p class="adm-system-list__restricted-title">Acceso de lectura restringido</p>
+        <p class="adm-system-list__restricted-desc">
+            No cuenta con permiso de lectura para consultar el catálogo de sistemas soportados.
+        </p>
+    </div>
+}
+else
+{
+    <ListViewFrame TItem="SystemAdminItemDto"
+                   PageSize="@AdmSystemState.PageSize"
+                   CurrentPage="@AdmSystemState.CurrentPage"
+                   TotalCount="@AdmSystemState.TotalFilteredCount"
+                   Data="@AdmSystemState.PagedItems"
+                   PageMethod="HandlePageChangedAsync"
+                   IsLoading="@AdmSystemState.IsLoading">
+        <HeaderContent>
+            <th scope="col">ID</th>
+            <th scope="col">alias</th>
+            <th scope="col">nombre</th>
+            <th scope="col">opciones auth</th>
+            <th scope="col" class="text-center">autorregistro</th>
+            <th scope="col" class="text-center">estado</th>
+            <th scope="col" class="text-center"></th>
+        </HeaderContent>
+        <RowTemplate Context="item">
+            <td class="font-mono">@item.IdSystem</td>
+            <td>
+                <span class="vogel-item-code">@item.Alias</span>
+            </td>
+            <td>@item.Name</td>
+            <td>
+                <div class="adm-system-list__badges">
+                    @foreach (var authOpt in item.AuthOptions)
+                    {
+                        <span class="vogel-badge vogel-badge--info">@authOpt</span>
+                    }
+                </div>
+            </td>
+            <td class="text-center">
+                <span class="vogel-badge @(item.AllowSelfRegistration ? "vogel-badge--info" : "vogel-badge--muted")">
+                    @(item.AllowSelfRegistration ? "Sí" : "No")
+                </span>
+            </td>
+            <td class="text-center">
+                <input type="checkbox" checked="@IsActive(item)" disabled aria-label="Estado activo" />
+            </td>
+            <td class="text-center">
+                @if (IsActive(item))
+                {
+                    @if (CanModify)
+                    {
+                        <button type="button"
+                                class="adm-system-list__action-btn adm-system-list__action-btn--edit"
+                                title="Editar sistema"
+                                aria-label="Editar sistema"
+                                @onclick="() => HandleEditClick(item)">
+                            <img src="icons/edit.svg"
+                                 alt=""
+                                 aria-hidden="true"
+                                 class="adm-system-list__action-icon" />
+                        </button>
+                    }
+                    else if (CanRead)
+                    {
+                        <button type="button"
+                                class="adm-system-list__action-btn adm-system-list__action-btn--view"
+                                title="Ver detalle del sistema"
+                                aria-label="Ver detalle del sistema"
+                                @onclick="() => HandleViewClick(item)">
+                            <img src="icons/view.svg"
+                                 alt=""
+                                 aria-hidden="true"
+                                 class="adm-system-list__action-icon" />
+                        </button>
+                    }
+                }
+                else if (IsInactive(item) && CanCreate)
+                {
+                    <button type="button"
+                            class="adm-system-list__action-btn adm-system-list__action-btn--reactivate"
+                            title="Reactivar sistema"
+                            aria-label="Reactivar sistema"
+                            disabled="@IsReactivating(item.IdSystem)"
+                            @onclick="() => HandleReactivateClickAsync(item)">
+                        @if (IsReactivating(item.IdSystem))
+                        {
+                            <span class="vogel-spinner-small adm-system-list__spinner" aria-hidden="true"></span>
+                        }
+                        else
+                        {
+                            <img src="icons/reactivate.svg"
+                                 alt=""
+                                 aria-hidden="true"
+                                 class="adm-system-list__action-icon" />
+                        }
+                    </button>
+                }
+            </td>
+        </RowTemplate>
+    </ListViewFrame>
+}

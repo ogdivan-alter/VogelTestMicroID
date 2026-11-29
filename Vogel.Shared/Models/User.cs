@@ -41,4 +41,11 @@ public class User
     /// Rol base asignado en la sesión (por defecto "Único").
     /// </summary>
     public string BaseRole { get; set; } = "Único";
+
+    /// <summary>
+    /// Indica si el usuario autenticado es administrador del sistema base MICROID
+    /// (posee un rol activo con is_admin = true en MICROID).
+    /// Calculado exclusivamente en el servidor (BFF); por defecto false (fail-closed).
+    /// </summary>
+    public bool IsMicroIdSystemAdmin { get; set; }
 }

@@ -57,6 +57,19 @@ builder.Services.AddHttpClient<IMicroIdApiClient, MicroIdApiClient>((sp, client)
     client.Timeout = TimeSpan.FromSeconds(opts.TimeoutSeconds);
 });
 
+// Autorización exclusiva de administrador del sistema base MICROID (Api [MicroID] por defecto, Mock explícito)
+builder.Services.AddScoped<MicroIdSystemAdminAuthorizationService>();
+builder.Services.AddScoped<MockSystemAdminAuthorizationService>();
+builder.Services.AddScoped<ISystemAdminAuthorizationService>(sp =>
+{
+    var configuration = sp.GetRequiredService<IConfiguration>();
+    var authProvider = configuration.GetValue<string>("AuthProvider", "Api") ?? "Api";
+
+    return string.Equals(authProvider, "Mock", StringComparison.OrdinalIgnoreCase)
+        ? sp.GetRequiredService<MockSystemAdminAuthorizationService>()
+        : sp.GetRequiredService<MicroIdSystemAdminAuthorizationService>();
+});
+
 // Proveedores de autenticación desacoplados para el BFF (Api [MicroID] por defecto, Mock explícito)
 builder.Services.AddScoped<MicroIdAuthService>();
 builder.Services.AddScoped<MockAuthProviderService>();
@@ -84,6 +97,45 @@ builder.Services.AddScoped<IPrivilegeAdminProviderService>(sp =>
     return string.Equals(authProvider, "Mock", StringComparison.OrdinalIgnoreCase)
         ? sp.GetRequiredService<MockPrivilegeAdminService>()
         : sp.GetRequiredService<MicroIdPrivilegeAdminService>();
+});
+
+// Proveedores de administración de sistemas soportados desacoplados para el BFF (Api [MicroID] por defecto, Mock explícito)
+builder.Services.AddScoped<MicroIdSystemAdminService>();
+builder.Services.AddSingleton<MockSystemAdminService>();
+builder.Services.AddScoped<ISystemAdminProviderService>(sp =>
+{
+    var configuration = sp.GetRequiredService<IConfiguration>();
+    var authProvider = configuration.GetValue<string>("AuthProvider", "Api") ?? "Api";
+
+    return string.Equals(authProvider, "Mock", StringComparison.OrdinalIgnoreCase)
+        ? sp.GetRequiredService<MockSystemAdminService>()
+        : sp.GetRequiredService<MicroIdSystemAdminService>();
+});
+
+// Proveedores de administración de roles desacoplados para el BFF (Api [MicroID] por defecto, Mock explícito)
+builder.Services.AddScoped<MicroIdRoleAdminService>();
+builder.Services.AddSingleton<MockRoleAdminService>();
+builder.Services.AddScoped<IRoleAdminProviderService>(sp =>
+{
+    var configuration = sp.GetRequiredService<IConfiguration>();
+    var authProvider = configuration.GetValue<string>("AuthProvider", "Api") ?? "Api";
+
+    return string.Equals(authProvider, "Mock", StringComparison.OrdinalIgnoreCase)
+        ? sp.GetRequiredService<MockRoleAdminService>()
+        : sp.GetRequiredService<MicroIdRoleAdminService>();
+});
+
+// Proveedores de administración de usuarios desacoplados para el BFF (Api [MicroID] por defecto, Mock explícito)
+builder.Services.AddScoped<MicroIdUserAdminService>();
+builder.Services.AddSingleton<MockUserAdminService>();
+builder.Services.AddScoped<IUserAdminProviderService>(sp =>
+{
+    var configuration = sp.GetRequiredService<IConfiguration>();
+    var authProvider = configuration.GetValue<string>("AuthProvider", "Api") ?? "Api";
+
+    return string.Equals(authProvider, "Mock", StringComparison.OrdinalIgnoreCase)
+        ? sp.GetRequiredService<MockUserAdminService>()
+        : sp.GetRequiredService<MicroIdUserAdminService>();
 });
 
 // Cliente HTTP del BFF hacia el Backend de negocio y autenticación externo
@@ -126,6 +178,21 @@ builder.Services.AddRateLimiter(options =>
             factory: _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 15,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+
+    options.AddPolicy("AdminMutation", httpContext =>
+    {
+        var remoteIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: $"admin-mut:{remoteIp}",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
                 Window = TimeSpan.FromMinutes(1),
                 QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                 QueueLimit = 0,

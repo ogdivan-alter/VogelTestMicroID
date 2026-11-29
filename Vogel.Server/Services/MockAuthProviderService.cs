@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Vogel.Shared.DTOs;
 using Vogel.Shared.Models;
 using Vogel.Shared.Services;
@@ -10,19 +11,42 @@ namespace Vogel.Server.Services;
 /// </summary>
 public sealed class MockAuthProviderService : IAuthProviderService
 {
+    private const string SystemAdminModuleAction = "admsec/system";
+
     private readonly IMockDataService _mockDataService;
     private readonly MockSessionStore _sessionStore;
+    private readonly ISystemAdminAuthorizationService _systemAdminAuthorization;
     private readonly ILogger<MockAuthProviderService> _logger;
 
     [ActivatorUtilitiesConstructor]
     public MockAuthProviderService(
         IMockDataService mockDataService,
         MockSessionStore sessionStore,
+        ISystemAdminAuthorizationService systemAdminAuthorization,
         ILogger<MockAuthProviderService> logger)
     {
         _mockDataService = mockDataService;
         _sessionStore = sessionStore;
+        _systemAdminAuthorization = systemAdminAuthorization;
         _logger = logger;
+    }
+
+    /// <summary>
+    /// Constructor de compatibilidad para pruebas unitarias con MockSessionStore explícito.
+    /// </summary>
+    public MockAuthProviderService(
+        IMockDataService mockDataService,
+        MockSessionStore sessionStore,
+        ILogger<MockAuthProviderService> logger)
+        : this(
+            mockDataService,
+            sessionStore,
+            new MockSystemAdminAuthorizationService(
+                mockDataService,
+                sessionStore,
+                NullLogger<MockSystemAdminAuthorizationService>.Instance),
+            logger)
+    {
     }
 
     /// <summary>
@@ -55,7 +79,24 @@ public sealed class MockAuthProviderService : IAuthProviderService
 
         var mockToken = $"vogel.mock_session_token.{Guid.NewGuid():N}";
         _sessionStore.RegisterSession(mockToken, mockResult.User.Username);
-        _logger.LogInformation("Autenticación exitosa (Mock BFF) para usuario '{Username}'.", safeUsername);
+
+        var isSystemAdmin = await _systemAdminAuthorization.IsMicroIdSystemAdminAsync(
+            mockToken,
+            mockResult.User.Username,
+            cancellationToken);
+
+        mockResult.User.IsMicroIdSystemAdmin = isSystemAdmin;
+        if (!isSystemAdmin && mockResult.User.Privileges is not null)
+        {
+            mockResult.User.Privileges = mockResult.User.Privileges
+                .Where(p => !IsSystemAdminModuleAction(p.Action))
+                .ToList();
+        }
+
+        _logger.LogInformation(
+            "Autenticación exitosa (Mock BFF) para usuario '{Username}' (IsMicroIdSystemAdmin: {IsSystemAdmin}).",
+            safeUsername,
+            isSystemAdmin);
 
         return new AuthLoginResult(
             true,
@@ -79,17 +120,8 @@ public sealed class MockAuthProviderService : IAuthProviderService
                 new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
         }
 
-        string? resolvedUsername = null;
-        if (_sessionStore.TryGetUsername(token, out var sessionUsername))
-        {
-            resolvedUsername = sessionUsername;
-        }
-        else if (!string.IsNullOrWhiteSpace(username))
-        {
-            resolvedUsername = username.Trim();
-        }
-
-        if (string.IsNullOrWhiteSpace(resolvedUsername))
+        if (!_sessionStore.TryGetUsername(token, out var sessionUsername) ||
+            string.IsNullOrWhiteSpace(sessionUsername))
         {
             _logger.LogWarning("Consulta de privilegios (Mock BFF) rechazada: sesión no válida o expirada.");
             return new AuthPrivilegesResult(
@@ -99,12 +131,23 @@ public sealed class MockAuthProviderService : IAuthProviderService
                 new BackendErrorDto(StatusCodes.Status401Unauthorized, "Sesión no válida o expirada."));
         }
 
-        var user = await _mockDataService.GetUserByUsernameAsync(resolvedUsername);
+        if (!string.IsNullOrWhiteSpace(username) &&
+            !string.Equals(sessionUsername, username.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            _logger.LogWarning("Consulta de privilegios (Mock BFF) rechazada: discrepancia entre sesión activa y usuario solicitado.");
+            return new AuthPrivilegesResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "El usuario solicitado no coincide con la sesión activa."));
+        }
+
+        var user = await _mockDataService.GetUserByUsernameAsync(sessionUsername);
         if (user is null)
         {
             _logger.LogWarning(
                 "Consulta de privilegios (Mock BFF) rechazada: usuario '{Username}' no encontrado.",
-                SanitizeForLog(resolvedUsername));
+                SanitizeForLog(sessionUsername));
             return new AuthPrivilegesResult(
                 false,
                 StatusCodes.Status401Unauthorized,
@@ -112,7 +155,15 @@ public sealed class MockAuthProviderService : IAuthProviderService
                 new BackendErrorDto(StatusCodes.Status401Unauthorized, "Sesión no válida o expirada."));
         }
 
-        var privilegeItems = (user.Privileges ?? new List<Privilege>()).Select(p => new BackendPrivilegeItemDto(
+        var isSystemAdmin = await _systemAdminAuthorization.IsMicroIdSystemAdminAsync(
+            token,
+            sessionUsername,
+            cancellationToken);
+
+        var visiblePrivileges = (user.Privileges ?? new List<Privilege>())
+            .Where(p => isSystemAdmin || !IsSystemAdminModuleAction(p.Action));
+
+        var privilegeItems = visiblePrivileges.Select(p => new BackendPrivilegeItemDto(
             p.IdParent,
             p.Id,
             p.Codename,
@@ -147,6 +198,18 @@ public sealed class MockAuthProviderService : IAuthProviderService
                 Success = true,
                 Message = "Contraseña actualizada exitosamente (Modo Mock)."
             }));
+    }
+
+    private static bool IsSystemAdminModuleAction(string? action)
+    {
+        if (string.IsNullOrWhiteSpace(action))
+        {
+            return false;
+        }
+
+        var normalized = action.Trim().Trim('/');
+        return string.Equals(normalized, SystemAdminModuleAction, StringComparison.OrdinalIgnoreCase) ||
+               normalized.StartsWith($"{SystemAdminModuleAction}/", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string SanitizeForLog(string? value)

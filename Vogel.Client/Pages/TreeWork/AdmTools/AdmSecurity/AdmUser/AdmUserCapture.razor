@@ -1,0 +1,18 @@
+@namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmUser
+
+@if (CanCreate)
+{
+    <div class="vogel-filter-panel adm-user-capture">
+        <div class="vogel-work-toolbar__group adm-user-capture__actions">
+            <button type="button"
+                    class="adm-user-capture__btn-create"
+                    @onclick="HandleCreateUserClick">
+                <img src="icons/plus.svg"
+                     alt=""
+                     aria-hidden="true"
+                     class="adm-user-capture__icon" />
+                <span>Crear usuario</span>
+            </button>
+        </div>
+    </div>
+}

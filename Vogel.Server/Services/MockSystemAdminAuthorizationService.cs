@@ -1,0 +1,122 @@
+using Vogel.Shared.DTOs;
+using Vogel.Shared.Services;
+
+namespace Vogel.Server.Services;
+
+/// <summary>
+/// Implementación de <see cref="ISystemAdminAuthorizationService"/> para modo Mock.
+/// Valida que el token corresponda a una sesión activa en <see cref="MockSessionStore"/> y evalúa
+/// sobre <see cref="IMockDataService"/> que el usuario posea al menos un rol activo con IsAdmin = true
+/// vinculado al sistema base MICROID (IdSystem = 1).
+/// </summary>
+public sealed class MockSystemAdminAuthorizationService : ISystemAdminAuthorizationService
+{
+    private const string ForbiddenMessage = "Acceso restringido exclusivamente a administradores del sistema MicroID.";
+
+    private readonly IMockDataService _mockDataService;
+    private readonly MockSessionStore _sessionStore;
+    private readonly ILogger<MockSystemAdminAuthorizationService> _logger;
+
+    public MockSystemAdminAuthorizationService(
+        IMockDataService mockDataService,
+        MockSessionStore sessionStore,
+        ILogger<MockSystemAdminAuthorizationService> logger)
+    {
+        _mockDataService = mockDataService;
+        _sessionStore = sessionStore;
+        _logger = logger;
+    }
+
+    public async Task<bool> IsMicroIdSystemAdminAsync(
+        string token,
+        string? username = null,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return false;
+        }
+
+        if (!_sessionStore.TryGetUsername(token, out var sessionUsername) ||
+            string.IsNullOrWhiteSpace(sessionUsername))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(username) &&
+            !string.Equals(sessionUsername, username.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            _logger.LogWarning(
+                "Discrepancia entre usuario de sesión Mock y username informado en IsMicroIdSystemAdminAsync. Acceso denegado (fail-closed).");
+            return false;
+        }
+
+        return await _mockDataService.HasActiveMicroIdAdminRoleAsync(sessionUsername);
+    }
+
+    public async Task<SystemAdminAuthorizationResult> AuthorizeMicroIdSystemAdminAsync(
+        string token,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new SystemAdminAuthorizationResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        if (!_sessionStore.TryGetUsername(token, out var sessionUsername) ||
+            string.IsNullOrWhiteSpace(sessionUsername))
+        {
+            _logger.LogWarning("Autorización Admin MicroID (Mock BFF) rechazada (401): sesión no válida o expirada.");
+            return new SystemAdminAuthorizationResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Sesión no válida o expirada."));
+        }
+
+        var safeUsername = SanitizeForLog(sessionUsername);
+        var user = await _mockDataService.GetUserByUsernameAsync(sessionUsername);
+        if (user is null)
+        {
+            _logger.LogWarning(
+                "Autorización Admin MicroID (Mock BFF) rechazada (401): usuario '{Username}' no encontrado.",
+                safeUsername);
+            return new SystemAdminAuthorizationResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Sesión no válida o expirada."));
+        }
+
+        var isSystemAdmin = await _mockDataService.HasActiveMicroIdAdminRoleAsync(sessionUsername);
+        if (!isSystemAdmin)
+        {
+            _logger.LogWarning(
+                "Acceso denegado (403) al módulo de sistemas (Mock BFF) para usuario '{Username}': carece de rol activo is_admin en MICROID.",
+                safeUsername);
+
+            return new SystemAdminAuthorizationResult(
+                false,
+                StatusCodes.Status403Forbidden,
+                new BackendErrorDto(StatusCodes.Status403Forbidden, ForbiddenMessage));
+        }
+
+        return new SystemAdminAuthorizationResult(true, StatusCodes.Status200OK, null);
+    }
+
+    private static string SanitizeForLog(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return string.Empty;
+        }
+
+        return value.Replace("\r", string.Empty, StringComparison.Ordinal)
+                    .Replace("\n", string.Empty, StringComparison.Ordinal);
+    }
+}

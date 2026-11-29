@@ -1,0 +1,18 @@
+@namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmRole
+
+@if (CanCreate)
+{
+    <div class="vogel-filter-panel adm-role-capture">
+        <div class="vogel-work-toolbar__group adm-role-capture__actions">
+            <button type="button"
+                    class="adm-role-capture__btn-create"
+                    @onclick="HandleCreateRoleClick">
+                <img src="icons/plus.svg"
+                     alt=""
+                     aria-hidden="true"
+                     class="adm-role-capture__icon" />
+                <span>Crear rol</span>
+            </button>
+        </div>
+    </div>
+}
