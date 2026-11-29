@@ -81,4 +81,10 @@ public interface IMockDataService
     /// MICROID (IdSystem = 1, activo) y posee al menos un rol activo con IsAdmin = true en MICROID.
     /// </summary>
     Task<bool> HasActiveMicroIdAdminRoleAsync(string username);
+
+    /// <summary>
+    /// Evalúa sobre el modelo semilla Mock si el usuario indicado está activo, vinculado al sistema
+    /// especificado (activo) y posee al menos un rol activo de administrador en dicho sistema.
+    /// </summary>
+    Task<bool> HasActiveSystemAdminRoleAsync(string username, int idSystem);
 }

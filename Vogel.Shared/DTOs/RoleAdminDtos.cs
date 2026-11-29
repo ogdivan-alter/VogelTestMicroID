@@ -45,20 +45,24 @@ public sealed class RoleAdminListResponseDto
 }
 
 /// <summary>
-/// Solicitud para crear un nuevo rol en el sistema configurado del BFF.
-/// No incluye IdSystem porque siempre es resuelto por el BFF desde configuración.
+/// Solicitud para crear un nuevo rol.
+/// IdSystem es opcional y solo es considerado por el BFF cuando el usuario es administrador de MicroID;
+/// en cualquier otro caso el BFF impone el sistema en el que inició sesión.
 /// </summary>
 public sealed class CreateRoleRequestDto
 {
-    [Required(ErrorMessage = "El campo codename es obligatorio.")]
-    [MaxLength(100, ErrorMessage = "El campo codename no puede exceder los 100 caracteres.")]
+    [Range(1, int.MaxValue, ErrorMessage = "El sistema seleccionado no es válido.")]
+    public int? IdSystem { get; set; }
+
+    [Required(ErrorMessage = "El código es obligatorio.")]
+    [MaxLength(100, ErrorMessage = "El código no puede exceder los 100 caracteres.")]
     public string Codename { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "El campo name es obligatorio.")]
-    [MaxLength(150, ErrorMessage = "El campo name no puede exceder los 150 caracteres.")]
+    [Required(ErrorMessage = "El nombre es obligatorio.")]
+    [MaxLength(150, ErrorMessage = "El nombre no puede exceder los 150 caracteres.")]
     public string Name { get; set; } = string.Empty;
 
-    [MaxLength(300, ErrorMessage = "El campo description no puede exceder los 300 caracteres.")]
+    [MaxLength(300, ErrorMessage = "La descripción no puede exceder los 300 caracteres.")]
     public string? Description { get; set; }
 
     public bool IsAdmin { get; set; }
@@ -83,15 +87,15 @@ public sealed class CreateRoleResponseDto
 /// </summary>
 public sealed class UpdateRoleRequestDto
 {
-    [Required(ErrorMessage = "El campo codename es obligatorio.")]
-    [MaxLength(100, ErrorMessage = "El campo codename no puede exceder los 100 caracteres.")]
+    [Required(ErrorMessage = "El código es obligatorio.")]
+    [MaxLength(100, ErrorMessage = "El código no puede exceder los 100 caracteres.")]
     public string Codename { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "El campo name es obligatorio.")]
-    [MaxLength(150, ErrorMessage = "El campo name no puede exceder los 150 caracteres.")]
+    [Required(ErrorMessage = "El nombre es obligatorio.")]
+    [MaxLength(150, ErrorMessage = "El nombre no puede exceder los 150 caracteres.")]
     public string Name { get; set; } = string.Empty;
 
-    [MaxLength(300, ErrorMessage = "El campo description no puede exceder los 300 caracteres.")]
+    [MaxLength(300, ErrorMessage = "La descripción no puede exceder los 300 caracteres.")]
     public string? Description { get; set; }
 
     public bool IsAdmin { get; set; }

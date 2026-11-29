@@ -41,31 +41,35 @@ public sealed class PrivilegeAdminListResponseDto
 }
 
 /// <summary>
-/// Solicitud para crear un nuevo privilegio en el sistema configurado del BFF.
-/// No incluye IdSystem porque siempre es inyectado por el BFF desde configuración.
+/// Solicitud para crear un nuevo privilegio.
+/// IdSystem es opcional y solo es considerado por el BFF cuando el usuario es administrador de MicroID;
+/// en cualquier otro caso el BFF impone el sistema en el que inició sesión.
 /// </summary>
 public sealed class CreatePrivilegeRequestDto
 {
+    [Range(1, int.MaxValue, ErrorMessage = "El sistema seleccionado no es válido.")]
+    public int? IdSystem { get; set; }
+
     [Range(0, int.MaxValue, ErrorMessage = "El privilegio padre debe ser mayor o igual a 0.")]
     public int? IdParent { get; set; }
 
-    [Required(ErrorMessage = "El campo codename es obligatorio.")]
-    [MaxLength(100, ErrorMessage = "El campo codename no puede exceder los 100 caracteres.")]
+    [Required(ErrorMessage = "El código es obligatorio.")]
+    [MaxLength(100, ErrorMessage = "El código no puede exceder los 100 caracteres.")]
     public string Codename { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "El campo group_name es obligatorio.")]
-    [MaxLength(100, ErrorMessage = "El campo group_name no puede exceder los 100 caracteres.")]
+    [Required(ErrorMessage = "El grupo es obligatorio.")]
+    [MaxLength(100, ErrorMessage = "El grupo no puede exceder los 100 caracteres.")]
     public string GroupName { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "El campo title es obligatorio.")]
-    [MaxLength(150, ErrorMessage = "El campo title no puede exceder los 150 caracteres.")]
+    [Required(ErrorMessage = "El título es obligatorio.")]
+    [MaxLength(150, ErrorMessage = "El título no puede exceder los 150 caracteres.")]
     public string Title { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "El campo action es obligatorio.")]
-    [MaxLength(250, ErrorMessage = "El campo action no puede exceder los 250 caracteres.")]
+    [Required(ErrorMessage = "La ruta de acción es obligatoria.")]
+    [MaxLength(250, ErrorMessage = "La ruta de acción no puede exceder los 250 caracteres.")]
     public string Action { get; set; } = string.Empty;
 
-    [MaxLength(100, ErrorMessage = "El campo icon no puede exceder los 100 caracteres.")]
+    [MaxLength(100, ErrorMessage = "El ícono no puede exceder los 100 caracteres.")]
     public string? Icon { get; set; }
 }
 
@@ -91,23 +95,23 @@ public sealed class UpdatePrivilegeRequestDto
     [Range(0, int.MaxValue, ErrorMessage = "El privilegio padre debe ser mayor o igual a 0.")]
     public int? IdParent { get; set; }
 
-    [Required(ErrorMessage = "El campo codename es obligatorio.")]
-    [MaxLength(100, ErrorMessage = "El campo codename no puede exceder los 100 caracteres.")]
+    [Required(ErrorMessage = "El código es obligatorio.")]
+    [MaxLength(100, ErrorMessage = "El código no puede exceder los 100 caracteres.")]
     public string Codename { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "El campo group_name es obligatorio.")]
-    [MaxLength(100, ErrorMessage = "El campo group_name no puede exceder los 100 caracteres.")]
+    [Required(ErrorMessage = "El grupo es obligatorio.")]
+    [MaxLength(100, ErrorMessage = "El grupo no puede exceder los 100 caracteres.")]
     public string GroupName { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "El campo title es obligatorio.")]
-    [MaxLength(150, ErrorMessage = "El campo title no puede exceder los 150 caracteres.")]
+    [Required(ErrorMessage = "El título es obligatorio.")]
+    [MaxLength(150, ErrorMessage = "El título no puede exceder los 150 caracteres.")]
     public string Title { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "El campo action es obligatorio.")]
-    [MaxLength(250, ErrorMessage = "El campo action no puede exceder los 250 caracteres.")]
+    [Required(ErrorMessage = "La ruta de acción es obligatoria.")]
+    [MaxLength(250, ErrorMessage = "La ruta de acción no puede exceder los 250 caracteres.")]
     public string Action { get; set; } = string.Empty;
 
-    [MaxLength(100, ErrorMessage = "El campo icon no puede exceder los 100 caracteres.")]
+    [MaxLength(100, ErrorMessage = "El ícono no puede exceder los 100 caracteres.")]
     public string? Icon { get; set; }
 }
 
