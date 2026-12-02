@@ -98,6 +98,13 @@ public partial class SecondaryMenu : ComponentBase
                     .ToList();
             }
 
+            if (SessionState?.IsSystemAdmin != true)
+            {
+                source = source
+                    .Where(p => !SessionState.IsAdminOnlySecurityModuleAction(p.Action))
+                    .ToList();
+            }
+
             // Agrupar por 'Group' (o "General" si viene vacío/nulo) y ordenar cada grupo por 'Order'
             _groupedPrivileges = source
                 .GroupBy(p => string.IsNullOrWhiteSpace(p.Group) ? "General" : p.Group)

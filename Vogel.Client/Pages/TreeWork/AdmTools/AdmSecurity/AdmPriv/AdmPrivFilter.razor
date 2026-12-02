@@ -1,6 +1,29 @@
 @namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmPriv
 
 <div class="vogel-filter-panel adm-priv-filter" role="search" aria-label="Filtros de privilegios">
+    @if (CanSelectSystem)
+    {
+        <div class="adm-priv-filter__row">
+            <label for="adm-priv-filter-system"
+                   class="vogel-master-field__label adm-priv-filter__label">SISTEMA</label>
+            <div class="adm-priv-filter__control vogel-select-container">
+                <select id="adm-priv-filter-system"
+                        class="vogel-form-select"
+                        value="@SelectedSystemValue"
+                        @onchange="HandleSystemChangedAsync"
+                        disabled="@AdmPrivState.IsLoading">
+                    @foreach (var sys in AdmPrivState.AvailableSystems)
+                    {
+                        <option value="@sys.IdSystem">@($"{sys.Alias} — {sys.Name}")</option>
+                    }
+                </select>
+                <span class="vogel-select-chevron" aria-hidden="true">
+                    <img src="icons/chevron-down.svg" alt="" aria-hidden="true" />
+                </span>
+            </div>
+        </div>
+    }
+
     <div class="adm-priv-filter__row">
         <span id="adm-priv-filter-status-label"
               class="vogel-master-field__label adm-priv-filter__label">ESTADO</span>

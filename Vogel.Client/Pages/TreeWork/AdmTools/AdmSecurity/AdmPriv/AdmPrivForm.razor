@@ -4,6 +4,8 @@
 
 <PageTitle>@PageTitleText</PageTitle>
 
+@if (IsRouteAuthorized)
+{
 <div class="vogel-form-mock-view">
     <HeaderWork Title="@HeaderTitle"
                 Color="#0c0e14"
@@ -69,14 +71,36 @@
 
                         <div class="vogel-form-row @(IsEditMode ? "vogel-form-row--3col" : "vogel-form-row--2col")">
                             <div class="vogel-form-group">
-                                <label class="vogel-form-label" for="txtPrivSystem">Sistema</label>
-                                <input id="txtPrivSystem"
-                                       type="text"
-                                       class="vogel-form-input"
-                                       value="@SystemDisplayText"
-                                       readonly
-                                       disabled />
-                                <small class="vogel-form-helper">Asignado automáticamente por la configuración del sistema.</small>
+                                <label class="vogel-form-label" for="@(CanSelectSystem ? "selPrivSystem" : "txtPrivSystem")">Sistema</label>
+                                @if (CanSelectSystem)
+                                {
+                                    <div class="vogel-select-container">
+                                        <select id="selPrivSystem"
+                                                class="vogel-form-select"
+                                                value="@SelectedSystemValue"
+                                                @onchange="HandleTargetSystemChangedAsync"
+                                                disabled="@(IsFormDisabled || IsLoadingParents)">
+                                            @foreach (var sys in AvailableSystems)
+                                            {
+                                                <option value="@sys.IdSystem">@($"{sys.Alias} — {sys.Name}")</option>
+                                            }
+                                        </select>
+                                        <span class="vogel-select-chevron" aria-hidden="true">
+                                            <img src="icons/chevron-down.svg" alt="" aria-hidden="true" />
+                                        </span>
+                                    </div>
+                                    <small class="vogel-form-helper">Seleccione el sistema donde se registrará el privilegio.</small>
+                                }
+                                else
+                                {
+                                    <input id="txtPrivSystem"
+                                           type="text"
+                                           class="vogel-form-input"
+                                           value="@SystemDisplayText"
+                                           readonly
+                                           disabled />
+                                    <small class="vogel-form-helper">Asignado automáticamente por la configuración del sistema.</small>
+                                }
                             </div>
 
                             @if (IsEditMode)
@@ -315,3 +339,4 @@
         </div>
     </main>
 </div>
+}

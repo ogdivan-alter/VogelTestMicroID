@@ -1,6 +1,29 @@
 @namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmRole
 
 <div class="vogel-filter-panel adm-role-filter" role="search" aria-label="Filtros de roles">
+    @if (CanSelectSystem)
+    {
+        <div class="adm-role-filter__row">
+            <label for="adm-role-filter-system"
+                   class="vogel-master-field__label adm-role-filter__label">SISTEMA</label>
+            <div class="adm-role-filter__control vogel-select-container">
+                <select id="adm-role-filter-system"
+                        class="vogel-form-select"
+                        value="@SelectedSystemValue"
+                        @onchange="HandleSystemChangedAsync"
+                        disabled="@AdmRoleState.IsLoading">
+                    @foreach (var sys in AdmRoleState.AvailableSystems)
+                    {
+                        <option value="@sys.IdSystem">@($"{sys.Alias} — {sys.Name}")</option>
+                    }
+                </select>
+                <span class="vogel-select-chevron" aria-hidden="true">
+                    <img src="icons/chevron-down.svg" alt="" aria-hidden="true" />
+                </span>
+            </div>
+        </div>
+    }
+
     <div class="adm-role-filter__row">
         <span id="adm-role-filter-status-label"
               class="vogel-master-field__label adm-role-filter__label">ESTADO</span>

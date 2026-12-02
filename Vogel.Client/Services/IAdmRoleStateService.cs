@@ -66,23 +66,33 @@ public interface IAdmRoleStateService
 
     int? SelectedEditId { get; }
 
+    IReadOnlyList<SystemAdminItemDto> AvailableSystems { get; }
+
+    int? SelectedSystemId { get; }
+
+    bool IsLoadingSystems { get; }
+
     event Action? OnStateChanged;
 
     Task LoadAsync();
+
+    Task LoadAvailableSystemsAsync(CancellationToken cancellationToken = default);
+
+    Task SetSelectedSystemAsync(int? idSystem, CancellationToken cancellationToken = default);
 
     void SetSelectedEditId(int id);
 
     void ClearSelectedEditId();
 
-    Task<RoleOperationResult<RoleAdminItemDto>> GetByIdAsync(int id);
+    Task<RoleOperationResult<RoleAdminItemDto>> GetByIdAsync(int id, int? targetSystemId = null);
 
     Task<RoleOperationResult<CreateRoleResponseDto>> CreateAsync(CreateRoleRequestDto request);
 
-    Task<RoleOperationResult<UpdateRoleResponseDto>> UpdateAsync(int id, UpdateRoleRequestDto request);
+    Task<RoleOperationResult<UpdateRoleResponseDto>> UpdateAsync(int id, UpdateRoleRequestDto request, int? targetSystemId = null);
 
-    Task<RoleOperationResult<DeactivateRoleResponseDto>> DeactivateAsync(int id, DeactivateRoleRequestDto? request = null);
+    Task<RoleOperationResult<DeactivateRoleResponseDto>> DeactivateAsync(int id, DeactivateRoleRequestDto? request = null, int? targetSystemId = null);
 
-    Task<RoleOperationResult<ReactivateRoleResponseDto>> ReactivateAsync(int id);
+    Task<RoleOperationResult<ReactivateRoleResponseDto>> ReactivateAsync(int id, int? targetSystemId = null);
 
     void ClearMessages();
 

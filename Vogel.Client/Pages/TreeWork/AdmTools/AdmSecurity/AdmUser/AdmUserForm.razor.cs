@@ -66,6 +66,7 @@ public partial class AdmUserForm : ComponentBase, IDisposable
 
     protected int IdUser { get; private set; }
     protected int EffectiveIdSystem { get; private set; }
+    protected int? SelectedTargetSystemId { get; private set; }
     protected string Status { get; private set; } = "A";
 
     protected string Username { get; set; } = string.Empty;
@@ -83,8 +84,9 @@ public partial class AdmUserForm : ComponentBase, IDisposable
     private string? _lastInitializedRouteKey;
 
     private bool HasModuleAccess(PrivilegeAction action) =>
-        SessionState.HasPrivilegeAccessByAction(ModuleRouteAction, action) ||
-        SessionState.HasPrivilegeAccess(AdmUserState.ModuleCodename, action);
+        SessionState.IsSystemAdmin &&
+        (SessionState.HasPrivilegeAccessByAction(ModuleRouteAction, action) ||
+         SessionState.HasPrivilegeAccess(AdmUserState.ModuleCodename, action));
 
     protected bool CanRead => HasModuleAccess(PrivilegeAction.Read);
     protected bool CanCreate => HasModuleAccess(PrivilegeAction.Create);
@@ -116,9 +118,24 @@ public partial class AdmUserForm : ComponentBase, IDisposable
 
     protected bool IsRouteAuthorized =>
         SessionState.IsAuthenticated &&
+        SessionState.IsSystemAdmin &&
         (string.Equals(GetNormalizedRelativePath(), "admsec/user/edit", StringComparison.OrdinalIgnoreCase)
             ? CanRead
             : CanCreate);
+
+    protected IReadOnlyList<SystemAdminItemDto> AvailableSystems => AdmUserState.AvailableSystems;
+
+    protected bool CanSelectSystem =>
+        SessionState.IsMicroIdSystemAdmin && !IsEditMode && AvailableSystems.Count > 0;
+
+    protected string SelectedSystemValue
+    {
+        get
+        {
+            var effectiveId = SelectedTargetSystemId ?? EffectiveIdSystem;
+            return effectiveId > 0 ? effectiveId.ToString() : string.Empty;
+        }
+    }
 
     protected string StatusDisplayText =>
         string.Equals(Status, "A", StringComparison.OrdinalIgnoreCase) ? "Activo" : "Inactivo";
@@ -140,6 +157,15 @@ public partial class AdmUserForm : ComponentBase, IDisposable
             Password = string.Empty;
             AdmUserState.ClearSelectedEditId();
             NavigationManager.NavigateTo("/login", replace: true);
+            return;
+        }
+
+        if (!SessionState.IsSystemAdmin)
+        {
+            Password = string.Empty;
+            AdmUserState.ClearSelectedEditId();
+            AdmUserState.ClearCatalog();
+            NavigationManager.NavigateTo("/", replace: true);
             return;
         }
 
@@ -218,19 +244,42 @@ public partial class AdmUserForm : ComponentBase, IDisposable
         IsLoadingInitial = true;
         try
         {
+            if (SessionState.IsMicroIdSystemAdmin && AdmUserState.AvailableSystems.Count == 0)
+            {
+                await AdmUserState.LoadAvailableSystemsAsync();
+            }
+
             if (CanRead && AdmUserState.AllItems.Count == 0)
             {
                 await AdmUserState.LoadAsync();
             }
 
             IdUser = 0;
-            EffectiveIdSystem = AdmUserState.IdSystem;
+            SelectedTargetSystemId = SessionState.IsMicroIdSystemAdmin
+                ? (AdmUserState.SelectedSystemId
+                   ?? (AdmUserState.IdSystem > 0 ? AdmUserState.IdSystem : AdmUserState.AvailableSystems.FirstOrDefault()?.IdSystem))
+                : null;
+            EffectiveIdSystem = SelectedTargetSystemId ?? AdmUserState.IdSystem;
             Status = "A";
             ResetCreateFormFields();
         }
         finally
         {
             IsLoadingInitial = false;
+        }
+    }
+
+    protected void HandleTargetSystemChanged(ChangeEventArgs e)
+    {
+        if (!CanSelectSystem)
+        {
+            return;
+        }
+
+        if (int.TryParse(e.Value?.ToString(), out var parsedId) && parsedId > 0)
+        {
+            SelectedTargetSystemId = parsedId;
+            EffectiveIdSystem = parsedId;
         }
     }
 
@@ -331,6 +380,7 @@ public partial class AdmUserForm : ComponentBase, IDisposable
             {
                 var createRequest = new CreateUserRequestDto
                 {
+                    IdSystem = CanSelectSystem ? SelectedTargetSystemId : null,
                     Username = Username.Trim(),
                     Password = passwordSnapshot,
                     Sysauth = Sysauth.Trim(),

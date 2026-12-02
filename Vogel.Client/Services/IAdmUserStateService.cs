@@ -66,23 +66,33 @@ public interface IAdmUserStateService
 
     int? SelectedEditId { get; }
 
+    IReadOnlyList<SystemAdminItemDto> AvailableSystems { get; }
+
+    int? SelectedSystemId { get; }
+
+    bool IsLoadingSystems { get; }
+
     event Action? OnStateChanged;
 
     Task LoadAsync();
+
+    Task LoadAvailableSystemsAsync(CancellationToken cancellationToken = default);
+
+    Task SetSelectedSystemAsync(int? idSystem, CancellationToken cancellationToken = default);
 
     void SetSelectedEditId(int id);
 
     void ClearSelectedEditId();
 
-    Task<UserOperationResult<UserAdminItemDto>> GetByIdAsync(int id);
+    Task<UserOperationResult<UserAdminItemDto>> GetByIdAsync(int id, int? targetSystemId = null);
 
     Task<UserOperationResult<CreateUserResponseDto>> CreateAsync(CreateUserRequestDto request);
 
-    Task<UserOperationResult<UpdateUserResponseDto>> UpdateAsync(int id, UpdateUserRequestDto request);
+    Task<UserOperationResult<UpdateUserResponseDto>> UpdateAsync(int id, UpdateUserRequestDto request, int? targetSystemId = null);
 
-    Task<UserOperationResult<DeactivateUserResponseDto>> DeactivateAsync(int id, DeactivateUserRequestDto? request = null);
+    Task<UserOperationResult<DeactivateUserResponseDto>> DeactivateAsync(int id, DeactivateUserRequestDto? request = null, int? targetSystemId = null);
 
-    Task<UserOperationResult<ReactivateUserResponseDto>> ReactivateAsync(int id);
+    Task<UserOperationResult<ReactivateUserResponseDto>> ReactivateAsync(int id, int? targetSystemId = null);
 
     void ClearMessages();
 

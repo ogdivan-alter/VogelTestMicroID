@@ -32,10 +32,12 @@ public class ClientAdminStateAndMenuGuardTests
             new() { Id = 206, IdParent = 3, Codename = "adm_role", Group = "Seguridad", Title = "Roles", Action = "/admsec/role", Order = 2, Access = FullAccess() }
         };
 
-        // Usuario con privilegio adm_system completo, pero IsMicroIdSystemAdmin = false
+        // Usuario administrador de sistema satélite (IsSystemAdmin = true) con privilegio adm_system asignado,
+        // pero sin condición de administrador del sistema base MICROID (IsMicroIdSystemAdmin = false)
         sessionState.SetUser(new User
         {
             Username = "non_admin_sys_user",
+            IsSystemAdmin = true,
             IsMicroIdSystemAdmin = false,
             Privileges = privilegesWithSystem
         });

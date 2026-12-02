@@ -29,8 +29,9 @@ public partial class AdmPrivCapture : ComponentBase
         !string.IsNullOrWhiteSpace(BlockWork?.Codename) ? BlockWork.Codename : AdmPrivState.ModuleCodename;
 
     protected bool CanCreate =>
-        SessionState.HasPrivilegeAccessByAction(ModuleRouteAction, PrivilegeAction.Create) ||
-        SessionState.HasPrivilegeAccess(EffectiveCodename, PrivilegeAction.Create);
+        SessionState.IsSystemAdmin &&
+        (SessionState.HasPrivilegeAccessByAction(ModuleRouteAction, PrivilegeAction.Create) ||
+         SessionState.HasPrivilegeAccess(EffectiveCodename, PrivilegeAction.Create));
 
     /// <summary>
     /// Limpia cualquier privilegio seleccionado para edición y navega al formulario de creación.

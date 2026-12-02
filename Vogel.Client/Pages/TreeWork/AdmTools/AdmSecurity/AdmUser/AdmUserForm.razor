@@ -79,14 +79,36 @@
 
                         <div class="vogel-form-row @(IsEditMode ? "vogel-form-row--3col" : "vogel-form-row--2col")">
                             <div class="vogel-form-group">
-                                <label class="vogel-form-label" for="txtUserSystem">Sistema</label>
-                                <input id="txtUserSystem"
-                                       type="text"
-                                       class="vogel-form-input"
-                                       value="@SystemDisplayText"
-                                       readonly
-                                       disabled />
-                                <small class="vogel-form-helper">Matriculación automática en el sistema configurado.</small>
+                                <label class="vogel-form-label" for="@(CanSelectSystem ? "selUserSystem" : "txtUserSystem")">Sistema</label>
+                                @if (CanSelectSystem)
+                                {
+                                    <div class="vogel-select-container">
+                                        <select id="selUserSystem"
+                                                class="vogel-form-select"
+                                                value="@SelectedSystemValue"
+                                                @onchange="HandleTargetSystemChanged"
+                                                disabled="@IsFormDisabled">
+                                            @foreach (var sys in AvailableSystems)
+                                            {
+                                                <option value="@sys.IdSystem">@($"{sys.Alias} — {sys.Name}")</option>
+                                            }
+                                        </select>
+                                        <span class="vogel-select-chevron" aria-hidden="true">
+                                            <img src="icons/chevron-down.svg" alt="" aria-hidden="true" />
+                                        </span>
+                                    </div>
+                                    <small class="vogel-form-helper">Seleccione el sistema donde se matriculará el usuario.</small>
+                                }
+                                else
+                                {
+                                    <input id="txtUserSystem"
+                                           type="text"
+                                           class="vogel-form-input"
+                                           value="@SystemDisplayText"
+                                           readonly
+                                           disabled />
+                                    <small class="vogel-form-helper">Matriculación automática en el sistema configurado.</small>
+                                }
                             </div>
 
                             @if (IsEditMode)

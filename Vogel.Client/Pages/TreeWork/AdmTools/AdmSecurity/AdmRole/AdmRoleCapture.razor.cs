@@ -28,8 +28,9 @@ public partial class AdmRoleCapture : ComponentBase
         !string.IsNullOrWhiteSpace(BlockWork?.Codename) ? BlockWork.Codename : AdmRoleState.ModuleCodename;
 
     protected bool CanCreate =>
-        SessionState.HasPrivilegeAccessByAction(ModuleRouteAction, PrivilegeAction.Create) ||
-        SessionState.HasPrivilegeAccess(EffectiveCodename, PrivilegeAction.Create);
+        SessionState.IsSystemAdmin &&
+        (SessionState.HasPrivilegeAccessByAction(ModuleRouteAction, PrivilegeAction.Create) ||
+         SessionState.HasPrivilegeAccess(EffectiveCodename, PrivilegeAction.Create));
 
     protected void HandleCreateRoleClick()
     {

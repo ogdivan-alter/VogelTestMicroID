@@ -89,13 +89,18 @@ public class MainMenuBase : ComponentBase, IDisposable
     private List<Privilege> GetVisiblePrivileges()
     {
         var source = Privileges ?? SessionState?.CurrentUser?.Privileges ?? new List<Privilege>();
-        if (SessionState?.IsMicroIdSystemAdmin == true)
+        var isMicroIdAdmin = SessionState?.IsMicroIdSystemAdmin == true;
+        var isSystemAdmin = SessionState?.IsSystemAdmin == true;
+
+        if (isMicroIdAdmin && isSystemAdmin)
         {
             return source;
         }
 
         return source
-            .Where(p => !SessionState.IsSystemAdminModuleAction(p.Action))
+            .Where(p =>
+                (isMicroIdAdmin || !SessionState.IsSystemAdminModuleAction(p.Action)) &&
+                (isSystemAdmin || !SessionState.IsAdminOnlySecurityModuleAction(p.Action)))
             .ToList();
     }
 
