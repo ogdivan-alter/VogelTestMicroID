@@ -64,6 +64,24 @@ public partial class AdmUserList : ComponentBase, IDisposable
         return string.IsNullOrWhiteSpace(fullName) ? item.Username : fullName;
     }
 
+    protected static string FormatSysauth(string? sysauth) =>
+        sysauth?.Trim().ToUpperInvariant() switch
+        {
+            "SELF" => "Interna",
+            "LDAP" => "Directorio Activo",
+            "OIDC" => "Proveedor Externo",
+            _ => sysauth ?? string.Empty
+        };
+
+    protected static string FormatMfa(string? mfa) =>
+        mfa?.Trim().ToUpperInvariant() switch
+        {
+            "NO" => "Deshabilitado",
+            "TOTP" => "Aplicación autenticadora",
+            "EMAIL" => "Código por correo",
+            _ => mfa ?? string.Empty
+        };
+
     protected Task HandlePageChangedAsync(int page)
     {
         AdmUserState.SetPage(page);

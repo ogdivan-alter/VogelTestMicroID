@@ -136,7 +136,7 @@
 
                         <div class="vogel-form-row vogel-form-row--2col">
                             <div class="vogel-form-group">
-                                <label class="vogel-form-label" for="txtRoleCodename">Codename *</label>
+                                <label class="vogel-form-label" for="txtRoleCodename">Código *</label>
                                 <input id="txtRoleCodename"
                                        type="text"
                                        class="vogel-form-input @(HasFieldError("Codename") ? "vogel-form-input--error" : string.Empty)"
@@ -189,7 +189,7 @@
                                         <input type="checkbox"
                                                @bind="IsAdmin"
                                                disabled="@IsFormDisabled" />
-                                        <span>Rol de Administrador del Sistema (<code>is_admin = true</code>)</span>
+                                        <span>Rol de Administrador del Sistema</span>
                                     </label>
                                 </div>
                                 <small class="vogel-form-helper">Otorga condición administrativa sobre el sistema configurado.</small>
@@ -206,7 +206,7 @@
                             </p>
 
                             <div class="vogel-form-group">
-                                <label class="vogel-form-label" for="txtRoleDelDescription">Motivo de inactivación (del_description)</label>
+                                <label class="vogel-form-label" for="txtRoleDelDescription">Motivo de inactivación</label>
                                 <textarea id="txtRoleDelDescription"
                                           class="vogel-form-textarea @(HasFieldError("DelDescription") ? "vogel-form-textarea--error" : string.Empty)"
                                           rows="3"

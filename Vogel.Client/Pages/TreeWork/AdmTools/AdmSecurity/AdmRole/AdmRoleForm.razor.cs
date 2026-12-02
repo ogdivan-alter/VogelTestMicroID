@@ -507,25 +507,25 @@ public partial class AdmRoleForm : ComponentBase, IDisposable
 
         if (string.IsNullOrWhiteSpace(Codename))
         {
-            _fieldErrors["Codename"] = "El campo codename es obligatorio.";
+            _fieldErrors["Codename"] = "El código es obligatorio.";
         }
         else if (Codename.Trim().Length > MaxCodenameLength)
         {
-            _fieldErrors["Codename"] = $"El campo codename no puede exceder los {MaxCodenameLength} caracteres.";
+            _fieldErrors["Codename"] = $"El código no puede exceder los {MaxCodenameLength} caracteres.";
         }
 
         if (string.IsNullOrWhiteSpace(Name))
         {
-            _fieldErrors["Name"] = "El campo name es obligatorio.";
+            _fieldErrors["Name"] = "El nombre es obligatorio.";
         }
         else if (Name.Trim().Length > MaxNameLength)
         {
-            _fieldErrors["Name"] = $"El campo name no puede exceder los {MaxNameLength} caracteres.";
+            _fieldErrors["Name"] = $"El nombre no puede exceder los {MaxNameLength} caracteres.";
         }
 
         if (!string.IsNullOrWhiteSpace(Description) && Description.Trim().Length > MaxDescriptionLength)
         {
-            _fieldErrors["Description"] = $"El campo description no puede exceder los {MaxDescriptionLength} caracteres.";
+            _fieldErrors["Description"] = $"La descripción no puede exceder los {MaxDescriptionLength} caracteres.";
         }
 
         return _fieldErrors.Count == 0;

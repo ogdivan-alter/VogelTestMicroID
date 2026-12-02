@@ -4,7 +4,7 @@
 **Rama:** `adm-sec-hardening-multisystem`  
 **Issues vinculados:** `#11`, `#12`, `#13`  
 **Documento de Requerimiento:** [Requerimiento_AdmSecHardeningMultisystem.md](./Requerimiento_AdmSecHardeningMultisystem.md)  
-**Estado:** Aprobado — En implementación (Fase 4 completada)
+**Estado:** Aprobado — En implementación (Fase 5 completada)
 
 ---
 
@@ -16,7 +16,7 @@
 | **Fase 2** | Autorización Admin de Sistema en BFF Auth y filtrado de `/admsec/priv`, `/admsec/role`, `/admsec/user` (`#13`) | `[x]` Completada | Dev Backend |
 | **Fase 3** | Soporte multi-sistema seguro (anti-BOLA) en controladores y proveedores `Api`/`Mock` de `Privileges`, `Roles` y `Users` (`#12`, `#13`) | `[x]` Completada | Dev Backend |
 | **Fase 4** | Frontend Blazor: guards `IsSystemAdmin` en `SessionState`/Menús/Vistas y selector de Sistema para Admin MicroID en `AdmPriv`, `AdmRole` y `AdmUser` (`#12`, `#13`) | `[x]` Completada | Dev Frontend |
-| **Fase 5** | Limpieza integral de nombres técnicos de campos y valores en toda la UI `AdmSecurity` y mensajes visibles (`#11`) | `[ ]` Pendiente | Dev Full-Stack |
+| **Fase 5** | Limpieza integral de nombres técnicos de campos y valores en toda la UI `AdmSecurity` y mensajes visibles (`#11`) | `[x]` Completada | Dev Full-Stack |
 | **Fase 6** | Actualización y ampliación de pruebas unitarias en `Vogel.Tests` y compilación limpia (`#11`, `#12`, `#13`) | `[ ]` Pendiente | Dev Full-Stack |
 | **Fase 7** | Auditoría de Seguridad de la Información (`vogel-infosec-guardian`) | `[ ]` Pendiente | `vogel-infosec-guardian` |
 | **Fase 8** | Verificación QA End-to-End en modos `Mock` y `Api` (`vogel-qa-verifier`) | `[ ]` Pendiente | `vogel-qa-verifier` |
@@ -50,8 +50,8 @@
 - `[x]` **T4.4** Incorporar en `AdmPrivForm`, `AdmRoleForm` y `AdmUserForm` el selector de Sistema en el área donde actualmente se muestra el sistema (`@if (SessionState.IsMicroIdSystemAdmin && !IsEditMode)` renderiza `<select>`, en caso contrario renderiza el `<input readonly disabled>`), recargando privilegios padre al cambiar sistema en `AdmPrivForm`, y agregar el selector de Sistema en `AdmPrivFilter`, `AdmRoleFilter` y `AdmUserFilter` exclusivamente para `IsMicroIdSystemAdmin`.
 
 ### Fase 5 — Limpieza Integral de Nombres Técnicos y Valores en UI (`#11`)
-- `[ ]` **T5.1** Auditar y limpiar todas las etiquetas, encabezados de tabla, helpers, placeholders, tooltips, badges y validaciones en `AdmPriv*`, `AdmRole*`, `AdmSystem*` y `AdmUser*` para eliminar cualquier exposición de nombres internos de columnas o valores crudos (`is_admin = true`, `id_parent`, `ID_PARENT`, `del_description`, `codename`, `username`, `sysauth`, `allow_self_registration`, `self`, `NO`, etc.).
-- `[ ]` **T5.2** Ejecutar barrido automatizado sobre `Vogel.Client/Pages/TreeWork/AdmTools/AdmSecurity/` verificando cero ocurrencias visibles al usuario de nombres técnicos de esquema.
+- `[x]` **T5.1** Auditar y limpiar todas las etiquetas, encabezados de tabla, helpers, placeholders, tooltips, badges y validaciones en `AdmPriv*`, `AdmRole*`, `AdmSystem*` y `AdmUser*` para eliminar cualquier exposición de nombres internos de columnas o valores crudos (`is_admin = true`, `id_parent`, `ID_PARENT`, `del_description`, `codename`, `username`, `sysauth`, `allow_self_registration`, `self`, `NO`, etc.).
+- `[x]` **T5.2** Ejecutar barrido automatizado sobre `Vogel.Client/Pages/TreeWork/AdmTools/AdmSecurity/` verificando cero ocurrencias visibles al usuario de nombres técnicos de esquema.
 
 ### Fase 6 — Pruebas Unitarias (`Vogel.Tests`) y Compilación Limpia
 - `[ ]` **T6.1** Actualizar y ampliar pruebas en `AdminControllersTests.cs`, `PrivilegesControllerTests.cs`, `SystemAdminAuthorizationTests.cs`, `SystemRoleUserAdminServicesTests.cs` y `ClientAdminStateAndMenuGuardTests.cs` cubriendo:
@@ -84,3 +84,4 @@
 | 2026-11-29 | Fase 2 completada | Extendido `ISystemAdminAuthorizationService` con `IsConfiguredSystemAdminAsync` y `AuthorizeConfiguredSystemAdminAsync` implementados en `MicroIdSystemAdminAuthorizationService` (vía `POST /auth` + `POST /user/get` + `POST /user/listrole` sobre `SystemNumericId`) y `MockSystemAdminAuthorizationService` (`HasActiveSystemAdminRoleAsync`). Actualizados `MicroIdAuthService` y `MockAuthProviderService` para poblar `User.IsSystemAdmin` y excluir `/admsec/priv`, `/admsec/role` y `/admsec/user` (y subrutas) cuando `!isSystemAdmin`. |
 | 2026-11-29 | Fase 3 completada | Agregado `AuthorizeAndResolveTargetSystemAsync` en `ISystemAdminAuthorizationService` (`Api` y `Mock`) manteniendo los controladores 100% agnósticos al proveedor. Extendidos `IPrivilegeAdminProviderService`, `IRoleAdminProviderService`, `IUserAdminProviderService` y sus 6 implementaciones `Api`/`Mock` con `targetSystemId` opcional. Actualizados `PrivilegesController`, `RolesController` y `UsersController` con barrera administrativa obligatoria (`#13`), resolución anti-BOLA de `idSystem` solo para administradores de MicroID (`#12`) y limpieza de mensajes técnicos de validación en controladores y servicios (`#11`). |
 | 2026-12-01 | Fase 4 completada | Expuesto `SessionState.IsSystemAdmin` y filtros defensivos en `MainMenu`/`SecondaryMenu` y `SessionState` para `/admsec/priv*`, `/admsec/role*` y `/admsec/user*`. Reforzados guards `IsSystemAdmin` con redirección inmediata en `AdmPriv*`, `AdmRole*` y `AdmUser*`. Extendidos `AdmPrivStateService`, `AdmRoleStateService` y `AdmUserStateService` con catálogo de sistemas activos (`GET /api/systems?status=A` solo para `IsMicroIdSystemAdmin`), `SelectedSystemId`, propagación `?idSystem=` y `GetActivePrivilegesForSystemAsync`. Integrado selector de Sistema en formularios de creación y filtros de los 3 módulos (solo para `IsMicroIdSystemAdmin`; `<input readonly disabled>` para el resto). Compilación limpia (`0` advertencias, `0` errores) y `244/244` pruebas en verde. |
+| 2026-12-01 | Fase 5 completada | Limpiadas todas las etiquetas, encabezados de tabla, helpers, placeholders, tooltips, badges (`FormatAuthOption`, `FormatSysauth`, `FormatMfa`) y validaciones en `AdmPriv*`, `AdmRole*`, `AdmSystem*` y `AdmUser*` eliminando toda exposición de nombres de campos internos y valores crudos (`is_admin = true`, `id_parent`, `del_description`, `codename`, `username`, `sysauth`, `self`, `NO`, etc. — Issue `#11`). Barrido automatizado verificado con cero exposiciones visibles. |

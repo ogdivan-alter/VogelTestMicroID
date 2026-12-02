@@ -137,7 +137,7 @@
 
                         <div class="vogel-form-row vogel-form-row--2col">
                             <div class="vogel-form-group">
-                                <label class="vogel-form-label" for="txtUsername">Nombre de Usuario (username) *</label>
+                                <label class="vogel-form-label" for="txtUsername">Nombre de Usuario *</label>
                                 <input id="txtUsername"
                                        type="text"
                                        class="vogel-form-input @(HasFieldError("Username") ? "vogel-form-input--error" : string.Empty)"
@@ -153,21 +153,21 @@
                                 }
                                 else if (IsEditMode)
                                 {
-                                    <small class="vogel-form-helper">El identificador username del usuario es inmutable.</small>
+                                    <small class="vogel-form-helper">El nombre de usuario no se puede modificar.</small>
                                 }
                             </div>
 
                             <div class="vogel-form-group">
-                                <label class="vogel-form-label" for="selUserSysauth">Método de Autenticación (sysauth) *</label>
+                                <label class="vogel-form-label" for="selUserSysauth">Método de Autenticación *</label>
                                 <div class="vogel-select-container">
                                     <select id="selUserSysauth"
                                             class="vogel-form-select @(HasFieldError("Sysauth") ? "vogel-form-select--error" : string.Empty)"
                                             value="@Sysauth"
                                             @onchange="HandleSysauthChanged"
                                             disabled="@IsFormDisabled">
-                                        <option value="self">self (Interna)</option>
-                                        <option value="LDAP">LDAP</option>
-                                        <option value="OIDC">OIDC</option>
+                                        <option value="self">Interna</option>
+                                        <option value="LDAP">Directorio Activo (LDAP)</option>
+                                        <option value="OIDC">Proveedor Externo (OIDC)</option>
                                     </select>
                                     <span class="vogel-select-chevron" aria-hidden="true">
                                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
@@ -201,7 +201,7 @@
                                     }
                                     else
                                     {
-                                        <small class="vogel-form-helper">Obligatoria para autenticación interna ('self'). Se limpia de memoria tras enviarse.</small>
+                                        <small class="vogel-form-helper">Obligatoria para autenticación interna. Se limpia de memoria tras enviarse.</small>
                                     }
                                 </div>
                             }
@@ -213,9 +213,9 @@
                                             class="vogel-form-select @(HasFieldError("Mfa") ? "vogel-form-select--error" : string.Empty)"
                                             @bind="Mfa"
                                             disabled="@IsFormDisabled">
-                                        <option value="NO">NO (Deshabilitado)</option>
-                                        <option value="TOTP">TOTP (Aplicación autenticadora)</option>
-                                        <option value="EMAIL">EMAIL (Código por correo)</option>
+                                        <option value="NO">Deshabilitado</option>
+                                        <option value="TOTP">Aplicación autenticadora</option>
+                                        <option value="EMAIL">Código por correo</option>
                                     </select>
                                     <span class="vogel-select-chevron" aria-hidden="true">
                                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
@@ -269,7 +269,7 @@
 
                         <div class="vogel-form-row vogel-form-row--2col">
                             <div class="vogel-form-group">
-                                <label class="vogel-form-label" for="txtUserEmail">Correo Electrónico (email) *</label>
+                                <label class="vogel-form-label" for="txtUserEmail">Correo Electrónico *</label>
                                 <input id="txtUserEmail"
                                        type="email"
                                        class="vogel-form-input @(HasFieldError("Email") ? "vogel-form-input--error" : string.Empty)"
@@ -291,7 +291,7 @@
                                        maxlength="@MaxAliasLength"
                                        @bind="Alias"
                                        disabled="@IsFormDisabled"
-                                       placeholder="Opcional (por defecto username)" />
+                                       placeholder="Opcional (por defecto el nombre de usuario)" />
                                 @if (HasFieldError("Alias"))
                                 {
                                     <span class="vogel-form-field-error">@GetFieldError("Alias")</span>
@@ -327,7 +327,7 @@
                             </p>
 
                             <div class="vogel-form-group">
-                                <label class="vogel-form-label" for="txtUserDelDescription">Motivo de inactivación (del_description)</label>
+                                <label class="vogel-form-label" for="txtUserDelDescription">Motivo de inactivación</label>
                                 <textarea id="txtUserDelDescription"
                                           class="vogel-form-textarea @(HasFieldError("DelDescription") ? "vogel-form-textarea--error" : string.Empty)"
                                           rows="3"

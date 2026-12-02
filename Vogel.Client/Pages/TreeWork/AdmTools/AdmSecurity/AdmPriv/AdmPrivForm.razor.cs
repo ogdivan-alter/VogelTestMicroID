@@ -579,38 +579,38 @@ public partial class AdmPrivForm : ComponentBase, IDisposable
 
         if (string.IsNullOrWhiteSpace(Codename))
         {
-            _fieldErrors["Codename"] = "El campo codename es obligatorio.";
+            _fieldErrors["Codename"] = "El código es obligatorio.";
         }
         else if (Codename.Trim().Length > MaxCodenameLength)
         {
-            _fieldErrors["Codename"] = $"El campo codename no puede exceder los {MaxCodenameLength} caracteres.";
+            _fieldErrors["Codename"] = $"El código no puede exceder los {MaxCodenameLength} caracteres.";
         }
 
         if (string.IsNullOrWhiteSpace(Title))
         {
-            _fieldErrors["Title"] = "El campo title es obligatorio.";
+            _fieldErrors["Title"] = "El título es obligatorio.";
         }
         else if (Title.Trim().Length > MaxTitleLength)
         {
-            _fieldErrors["Title"] = $"El campo title no puede exceder los {MaxTitleLength} caracteres.";
+            _fieldErrors["Title"] = $"El título no puede exceder los {MaxTitleLength} caracteres.";
         }
 
         if (string.IsNullOrWhiteSpace(GroupName))
         {
-            _fieldErrors["GroupName"] = "El campo group_name es obligatorio.";
+            _fieldErrors["GroupName"] = "El grupo es obligatorio.";
         }
         else if (GroupName.Trim().Length > MaxGroupNameLength)
         {
-            _fieldErrors["GroupName"] = $"El campo group_name no puede exceder los {MaxGroupNameLength} caracteres.";
+            _fieldErrors["GroupName"] = $"El grupo no puede exceder los {MaxGroupNameLength} caracteres.";
         }
 
         if (string.IsNullOrWhiteSpace(ActionPath))
         {
-            _fieldErrors["Action"] = "El campo action es obligatorio.";
+            _fieldErrors["Action"] = "La ruta de acción es obligatoria.";
         }
         else if (ActionPath.Trim().Length > MaxActionLength)
         {
-            _fieldErrors["Action"] = $"El campo action no puede exceder los {MaxActionLength} caracteres.";
+            _fieldErrors["Action"] = $"La ruta de acción no puede exceder los {MaxActionLength} caracteres.";
         }
 
         if (IdParent < 0)
@@ -624,7 +624,7 @@ public partial class AdmPrivForm : ComponentBase, IDisposable
 
         if (!string.IsNullOrWhiteSpace(Icon) && Icon.Trim().Length > MaxIconLength)
         {
-            _fieldErrors["Icon"] = $"El campo icon no puede exceder los {MaxIconLength} caracteres.";
+            _fieldErrors["Icon"] = $"El ícono no puede exceder los {MaxIconLength} caracteres.";
         }
 
         return _fieldErrors.Count == 0;

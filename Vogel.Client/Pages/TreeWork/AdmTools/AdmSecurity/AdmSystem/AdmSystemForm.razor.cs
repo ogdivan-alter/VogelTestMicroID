@@ -451,34 +451,34 @@ public partial class AdmSystemForm : ComponentBase, IDisposable
         {
             if (string.IsNullOrWhiteSpace(Alias))
             {
-                _fieldErrors["Alias"] = "El campo alias es obligatorio.";
+                _fieldErrors["Alias"] = "El alias es obligatorio.";
             }
             else
             {
                 var trimmedAlias = Alias.Trim();
                 if (trimmedAlias.Length > MaxAliasLength)
                 {
-                    _fieldErrors["Alias"] = $"El campo alias no puede exceder los {MaxAliasLength} caracteres.";
+                    _fieldErrors["Alias"] = $"El alias no puede exceder los {MaxAliasLength} caracteres.";
                 }
                 else if (!AliasRegex.IsMatch(trimmedAlias))
                 {
-                    _fieldErrors["Alias"] = "El campo alias solo puede contener caracteres alfanuméricos, guiones y guiones bajos.";
+                    _fieldErrors["Alias"] = "El alias solo puede contener caracteres alfanuméricos, guiones y guiones bajos.";
                 }
             }
         }
 
         if (string.IsNullOrWhiteSpace(Name))
         {
-            _fieldErrors["Name"] = "El campo name es obligatorio.";
+            _fieldErrors["Name"] = "El nombre es obligatorio.";
         }
         else if (Name.Trim().Length > MaxNameLength)
         {
-            _fieldErrors["Name"] = $"El campo name no puede exceder los {MaxNameLength} caracteres.";
+            _fieldErrors["Name"] = $"El nombre no puede exceder los {MaxNameLength} caracteres.";
         }
 
         if (!AuthSelf && !AuthLdap && !AuthOidc)
         {
-            _fieldErrors["AuthOptions"] = "Debe seleccionar al menos una opción de autenticación ('self', 'LDAP', 'OIDC').";
+            _fieldErrors["AuthOptions"] = "Debe seleccionar al menos una opción de autenticación.";
         }
 
         return _fieldErrors.Count == 0;
