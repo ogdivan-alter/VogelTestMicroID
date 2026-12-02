@@ -1,10 +1,10 @@
-# Plan de Implementación: Endurecimiento Admin RBAC, Selector Multi-Sistema y Limpieza UI (Issues #11, #12 y #13)
+# Plan de Implementación: Endurecimiento Admin RBAC, Selector Multi-Sistema, Limpieza UI y Cierre por Sesión Caducada (Issues #11, #12, #13 y #15)
 
-**Fecha:** 2026-11-29  
+**Fecha:** 2026-11-29 (Actualizado: 2026-12-01 por incorporación de Issue #15)  
 **Rama:** `adm-sec-hardening-multisystem`  
-**Issues vinculados:** `#11`, `#12`, `#13`  
+**Issues vinculados:** `#11`, `#12`, `#13`, `#15`  
 **Documento de Requerimiento:** [Requerimiento_AdmSecHardeningMultisystem.md](./Requerimiento_AdmSecHardeningMultisystem.md)  
-**Estado:** Aprobado — En implementación (Fase 6 completada)
+**Estado:** Pendiente de aprobación del ajuste (Fase 8B por Issue #15)
 
 ---
 
@@ -18,9 +18,10 @@
 | **Fase 4** | Frontend Blazor: guards `IsSystemAdmin` en `SessionState`/Menús/Vistas y selector de Sistema para Admin MicroID en `AdmPriv`, `AdmRole` y `AdmUser` (`#12`, `#13`) | `[x]` Completada | Dev Frontend |
 | **Fase 5** | Limpieza integral de nombres técnicos de campos y valores en toda la UI `AdmSecurity` y mensajes visibles (`#11`) | `[x]` Completada | Dev Full-Stack |
 | **Fase 6** | Actualización y ampliación de pruebas unitarias en `Vogel.Tests` y compilación limpia (`#11`, `#12`, `#13`) | `[x]` Completada | Dev Full-Stack |
-| **Fase 7** | Auditoría de Seguridad de la Información (`vogel-infosec-guardian`) | `[ ]` Pendiente | `vogel-infosec-guardian` |
-| **Fase 8** | Verificación QA End-to-End en modos `Mock` y `Api` (`vogel-qa-verifier`) | `[ ]` Pendiente | `vogel-qa-verifier` |
-| **Fase 9** | Cierre documental en `VogelTestMicroID-Docs`, limpieza de `reqs/` y Pull Request a `main` cerrando `#11`, `#12` y `#13` | `[ ]` Pendiente | `vogel-req-analyst` |
+| **Fase 7** | Auditoría de Seguridad de la Información (`vogel-infosec-guardian`) — alcance `#11`, `#12`, `#13` | `[x]` Completada | `vogel-infosec-guardian` |
+| **Fase 8** | Verificación QA End-to-End en modos `Mock` y `Api` (`vogel-qa-verifier`) — alcance `#11`, `#12`, `#13` | `[x]` Completada | `vogel-qa-verifier` |
+| **Fase 8B** | **Remediación Issue #15 (Sesión Caducada):** Interceptor HTTP `401`, endurecimiento reactivo de `AuthGuard` y `SessionValidationService`, paridad `SessionController` (`Api`/`Mock`), aviso en `LoginView`, pruebas unitarias, delta InfoSec y QA E2E (`CA-08`) | `[ ]` Pendiente | Dev Full-Stack + InfoSec + QA |
+| **Fase 9** | Cierre documental en `VogelTestMicroID-Docs`, limpieza de `reqs/` y Pull Request a `main` cerrando `#11`, `#12`, `#13` y `#15` | `[ ]` Pendiente | `vogel-req-analyst` |
 
 ---
 
@@ -69,9 +70,20 @@
 - `[x]` **T8.1** Verificar E2E en modo **`Mock`** todos los criterios `CA-01` a `CA-07` (admin MicroID multi-sistema, admin de sistema satélite, no-admin con privilegios asignados, textos limpios en UI).
 - `[x]` **T8.2** Verificar E2E en modo **`Api`** contra MicroID real (`http://localhost:8021`) validando `admin_user` (acceso a los 4 módulos + creación multi-sistema en `role`/`privilege`/`user`) vs `carlos.gomez` (sin acceso en menú/DOM y `403` en los 4 controladores) y limpieza de datos temporales.
 
+### Fase 8B — Remediación Issue #15: Expulsión Inmediata por Sesión Caducada (`CA-08`)
+- `[ ]` **T8B.1 (Backend BFF):** Desacoplar `Vogel.Server/Controllers/SessionController.cs` eliminando la condición `AuthProvider == "Api"`, de modo que `/api/session/validate` valide la vigencia del token a través de `IAuthProviderService` tanto en modo `Api` como en modo `Mock` (retornando `Valid = false` ante `401`/`403` o `!Success`).
+- `[ ]` **T8B.2 (Frontend — Invalidación centralizada + Interceptor `401`):**
+  - Extender `ISessionValidationService` / `SessionValidationService` con `InvalidateSessionAsync()` (thread-safe e idempotente: limpia caché TTL, elimina claves de `sessionStorage` y ejecuta `SessionState.ClearUser()`), además de validar *fail-closed* si falta `vogel_backend_token` con sesión activa o si `/api/session/validate` responde no exitoso.
+  - Crear `SessionExpirationHttpHandler : DelegatingHandler` en `Vogel.Client/Services/` y registrarlo en `Vogel.Client/Program.cs` dentro del `HttpClient` del BFF para interceptar cualquier `401 Unauthorized` (excluyendo `api/auth/login` y `api/auth/logout`), invalidar la sesión de inmediato y redirigir a `/login?reason=expired` (`replace: true`).
+- `[ ]` **T8B.3 (Frontend — `AuthGuard` reactivo y `LoginView`):**
+  - Suscribir `AuthGuardBase` a `SessionState.OnChange` (`IDisposable`) y condicionar `AuthGuard.razor` con `@if (_ready && (_isPublicPage || SessionState.IsAuthenticated))` para desmontar inmediatamente vistas/menús protegidos y redirigir a `/login` en cuanto la sesión caduque o sea limpiada; evitar saltos de validación por concurrencia.
+  - Mostrar en `LoginView` un mensaje claro en lenguaje natural cuando el query param `reason=expired` esté presente (`"Tu sesión ha caducado. Por favor, inicia sesión nuevamente."`).
+- `[ ]` **T8B.4 (Pruebas Unitarias `Vogel.Tests`):** Agregar pruebas unitarias para `SessionExpirationHttpHandler` (`401` en endpoint protegido limpia sesión y redirige a `/login?reason=expired`; `401` en `api/auth/login` NO redirige), `SessionValidationService` (token ausente *fail-closed*, invalidación inmediata de caché TTL), `AuthGuard` (reacción a `SessionState.ClearUser()`) y `SessionController` (validación de token en modo `Mock` y `Api`). Verificar `dotnet build Vogel.slnx` (`0` errores, `0` advertencias) y `dotnet test Vogel.slnx --no-build` (`100%` en verde).
+- `[ ]` **T8B.5 (Delta InfoSec + QA E2E):** Ejecutar revisión delta de `vogel-infosec-guardian` (OWASP A07 / ciclo de vida de sesión, no-bucle en `/login`, sin fugas CWE-209) y verificación QA E2E (`vogel-qa-verifier`) en modos `Mock` y `Api` confirmando `CA-08` (token caducado/inválido en `/api/session/validate` y `401` en endpoints protegidos).
+
 ### Fase 9 — Cierre Documental y Pull Request (`vogel-req-analyst`)
 - `[ ]` **T9.1** Archivar los 2 documentos finales y `Cierre_RFC.md` en `VogelTestMicroID-Docs/rfc/rfc_YYYYMMDD_adm_sec_hardening_multisystem/`, actualizar `README.md`, hacer `commit` y `push`.
-- `[ ]` **T9.2** Eliminar los documentos temporales de `reqs/` en `adm-sec-hardening-multisystem`, subir la rama y abrir el Pull Request hacia `main` vinculando `Closes #11`, `Closes #12`, `Closes #13`.
+- `[ ]` **T9.2** Eliminar los documentos temporales de `reqs/` en `adm-sec-hardening-multisystem`, subir la rama y abrir el Pull Request hacia `main` vinculando `Closes #11`, `Closes #12`, `Closes #13`, `Closes #15`.
 
 ---
 
@@ -88,3 +100,4 @@
 | 2026-12-01 | Fase 6 completada | Limpiadas las 2 etiquetas restantes (`first_name`/`last_name`) en `AdmUserForm.razor` y ampliadas las pruebas unitarias en `SystemAdminAuthorizationTests`, `AdminControllersTests` y `PrivilegesControllerTests` cubriendo bloqueo `403` de no-admins (`#13`), resolución anti-BOLA multi-sistema (`#12`) y ausencia de nombres técnicos en mensajes de validación (`#11`). Compilación limpia (`0` advertencias, `0` errores) y `100%` de pruebas en verde. |
 | 2026-12-01 | Fase 7 completada | Auditoría InfoSec (`vogel-infosec-guardian`) aprobada sin hallazgos Críticos ni Altos (OWASP A01, Anti-BOLA/IDOR, DOM estricto, desacoplamiento, cabeceras y `MICROID` intacto). Remediados los 6 hallazgos medios residuales de CWE-209 / `#11` (`H-01` a `H-06`) en `AdmPrivList.razor`, `AdmPrivForm.razor`, `AdmPrivFilter.razor`, `AdmRoleForm.razor`, `AdmSystemForm.razor` y `MicroIdRoleAdminService.cs`. Compilación limpia y pruebas en verde. |
 | 2026-12-01 | Fase 8 completada | Verificación QA End-to-End (`vogel-qa-verifier`) aprobada al 100% (`88/88` aserciones HTTP E2E y `CA-01` a `CA-07` en `CUMPLE`): `T8.1` modo `Mock` (`64/64` tras corregir `BUG-QA-01` en `Program.cs` y `BUG-QA-01b` en `MockSystemAdminAuthorizationService.cs` para soporte real de sistema satélite) y `T8.2` modo `Api` contra MicroID real `http://localhost:8021` (`24/24` con `admin_user` y `carlos.gomez`). Compilación limpia (`0` advertencias, `0` errores), `247/247` pruebas unitarias en verde, puertos limpios y `MICROID` intacto. |
+| 2026-12-01 | Ampliación por Issue #15 | Incorporado el Issue `#15` (*"Sesión caducada - Permite acceder a los módulos"*) al Requerimiento (`Sección 2.1.D`, `Sección 3.4` y `CA-08`) y ajustado el Plan de Implementación agregando la **Fase 8B** (`T8B.1` a `T8B.5`) antes del cierre de Fase 9. Entregado para aprobación del usuario previo a modificar código. |
