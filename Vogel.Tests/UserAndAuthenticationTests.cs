@@ -267,6 +267,7 @@ public class UserAndAuthenticationTests
         public Task<bool> ValidateServerInstanceAsync() => Task.FromResult(true);
         public Task<bool> EnsureValidAsync() => Task.FromResult(true);
         public Task<bool> EstablishSessionAsync() => Task.FromResult(true);
+        public Task InvalidateSessionAsync() => Task.CompletedTask;
     }
 
     private sealed class RecordingClientLogger : IClientLogger

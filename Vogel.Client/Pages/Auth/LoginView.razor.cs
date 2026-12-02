@@ -54,6 +54,12 @@ public class LoginViewBase : ComponentBase
             return;
         }
 
+        // Mostrar aviso amigable cuando la redirección se produjo por sesión caducada (Issue #15)
+        if (IsExpiredSessionRedirect())
+        {
+            ErrorMessage = "Tu sesión ha caducado. Por favor, inicia sesión nuevamente.";
+        }
+
         // Leer configuraciones desde appsettings.json
         var rememberSection = Configuration.GetSection("RememberMe");
         if (rememberSection.Exists())
@@ -133,5 +139,28 @@ public class LoginViewBase : ComponentBase
     {
         ErrorMessage = null;
         StateHasChanged();
+    }
+
+    private bool IsExpiredSessionRedirect()
+    {
+        var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
+        if (string.IsNullOrWhiteSpace(uri.Query))
+        {
+            return false;
+        }
+
+        var query = uri.Query.TrimStart('?');
+        foreach (var pair in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var kv = pair.Split('=', 2);
+            if (kv.Length == 2 &&
+                string.Equals(kv[0], "reason", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(Uri.UnescapeDataString(kv[1]), "expired", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

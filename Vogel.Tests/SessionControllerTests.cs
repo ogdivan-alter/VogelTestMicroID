@@ -87,7 +87,27 @@ public class SessionControllerTests
     }
 
     [Fact]
-    public async Task Validate_MockMode_ShouldReturnValidTrueWithoutCallingAuthProvider()
+    public async Task Validate_MockMode_WithRejectedToken_ShouldDelegateToAuthProviderAndReturnValidFalse()
+    {
+        var stubProvider = new StubAuthProviderService(new AuthPrivilegesResult(
+            false,
+            StatusCodes.Status401Unauthorized,
+            null,
+            new BackendErrorDto(StatusCodes.Status401Unauthorized, "Sesión expirada.")));
+
+        var controller = CreateController("Mock", stubProvider, bearerToken: "expired-mock-token");
+
+        var actionResult = await controller.Validate();
+
+        var ok = Assert.IsType<OkObjectResult>(actionResult.Result);
+        var dto = Assert.IsType<SessionValidationDto>(ok.Value);
+        Assert.False(dto.Valid);
+        Assert.Equal(1, stubProvider.CallCount);
+        Assert.Equal("expired-mock-token", stubProvider.LastToken);
+    }
+
+    [Fact]
+    public async Task Validate_WithoutToken_ShouldReturnValidTrueWithoutCallingAuthProvider()
     {
         var stubProvider = new StubAuthProviderService(new AuthPrivilegesResult(
             false,
@@ -95,7 +115,7 @@ public class SessionControllerTests
             null,
             null));
 
-        var controller = CreateController("Mock", stubProvider, bearerToken: "mock-token");
+        var controller = CreateController("Mock", stubProvider, bearerToken: null);
 
         var actionResult = await controller.Validate();
 

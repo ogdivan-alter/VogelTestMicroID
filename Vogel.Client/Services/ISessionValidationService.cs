@@ -24,4 +24,10 @@ public interface ISessionValidationService
     /// </summary>
     /// <returns>True si el marcador fue registrado correctamente.</returns>
     Task<bool> EstablishSessionAsync();
+
+    /// <summary>
+    /// Invalida inmediatamente la caché de validación TTL, limpia el almacenamiento seguro de sesión
+    /// y vacía el estado de usuario autenticado (idempotente y libre de bloqueos).
+    /// </summary>
+    Task InvalidateSessionAsync();
 }

@@ -37,8 +37,7 @@ public class SessionController : ControllerBase
     {
         var ttlSeconds = _configuration.GetValue<int>("SessionValidation:TtlSeconds", 10);
 
-        var authProvider = _configuration.GetValue<string>("AuthProvider", "Api") ?? "Api";
-        if (string.Equals(authProvider, "Api", StringComparison.OrdinalIgnoreCase) && _authProviderService != null)
+        if (_authProviderService != null)
         {
             string? token = null;
 
