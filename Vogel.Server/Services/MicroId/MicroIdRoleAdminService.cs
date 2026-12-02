@@ -691,7 +691,7 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
 
         if (isDuplicateCodename)
         {
-            return (StatusCodes.Status422UnprocessableEntity, "Ya existe un rol activo con el codename especificado en el sistema.");
+            return (StatusCodes.Status422UnprocessableEntity, "Ya existe un rol activo con el código especificado en el sistema.");
         }
 
         return code switch
