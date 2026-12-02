@@ -112,7 +112,7 @@ public sealed class MockSystemAdminAuthorizationService : ISystemAdminAuthorizat
 
         if (!requestedSystemId.HasValue)
         {
-            return new TargetSystemResolutionResult(true, StatusCodes.Status200OK, null, null);
+            return new TargetSystemResolutionResult(true, StatusCodes.Status200OK, _configuredSystemId, null);
         }
 
         if (requestedSystemId.Value <= 0)
