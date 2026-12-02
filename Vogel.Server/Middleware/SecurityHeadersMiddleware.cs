@@ -19,7 +19,9 @@ public class SecurityHeadersMiddleware
         "/api/roles",
         "/api/v1/roles",
         "/api/users",
-        "/api/v1/users"
+        "/api/v1/users",
+        "/api/session",
+        "/api/v1/session"
     };
 
     private readonly RequestDelegate _next;

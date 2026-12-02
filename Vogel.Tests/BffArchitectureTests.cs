@@ -183,7 +183,7 @@ public class BffArchitectureTests
     }
 
     [Fact]
-    public void AuthController_Logout_ShouldReturnOk()
+    public async Task AuthController_Logout_ShouldReturnOk()
     {
         // Arrange
         var inMemoryConfig = new Dictionary<string, string?> { ["AuthProvider"] = "Mock" };
@@ -191,7 +191,7 @@ public class BffArchitectureTests
         var controller = new AuthController(new FakeBackendApiService(), new MockDataService(), config, NullLogger<AuthController>.Instance);
 
         // Act
-        var result = controller.Logout();
+        var result = await controller.Logout();
 
         // Assert
         Assert.IsType<OkObjectResult>(result);

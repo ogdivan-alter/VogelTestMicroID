@@ -249,6 +249,17 @@ public sealed class MockAuthProviderService : IAuthProviderService
             normalized.StartsWith($"{restricted}/", StringComparison.OrdinalIgnoreCase));
     }
 
+    public Task LogoutAsync(string? token, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!string.IsNullOrWhiteSpace(token))
+        {
+            _sessionStore.RemoveSession(token);
+        }
+
+        return Task.CompletedTask;
+    }
+
     private static string SanitizeForLog(string? value)
     {
         if (string.IsNullOrEmpty(value))

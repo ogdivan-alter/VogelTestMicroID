@@ -4,7 +4,7 @@
 **Rama:** `adm-sec-hardening-multisystem`  
 **Issues vinculados:** `#11`, `#12`, `#13`, `#15`  
 **Documento de Requerimiento:** [Requerimiento_AdmSecHardeningMultisystem.md](./Requerimiento_AdmSecHardeningMultisystem.md)  
-**Estado:** Pendiente de aprobación del ajuste (Fase 8B por Issue #15)
+**Estado:** En cierre documental (Fase 8B completada al 100%)
 
 ---
 
@@ -20,7 +20,7 @@
 | **Fase 6** | Actualización y ampliación de pruebas unitarias en `Vogel.Tests` y compilación limpia (`#11`, `#12`, `#13`) | `[x]` Completada | Dev Full-Stack |
 | **Fase 7** | Auditoría de Seguridad de la Información (`vogel-infosec-guardian`) — alcance `#11`, `#12`, `#13` | `[x]` Completada | `vogel-infosec-guardian` |
 | **Fase 8** | Verificación QA End-to-End en modos `Mock` y `Api` (`vogel-qa-verifier`) — alcance `#11`, `#12`, `#13` | `[x]` Completada | `vogel-qa-verifier` |
-| **Fase 8B** | **Remediación Issue #15 (Sesión Caducada):** Interceptor HTTP `401`, endurecimiento reactivo de `AuthGuard` y `SessionValidationService`, paridad `SessionController` (`Api`/`Mock`), aviso en `LoginView`, pruebas unitarias, delta InfoSec y QA E2E (`CA-08`) | `[ ]` Pendiente | Dev Full-Stack + InfoSec + QA |
+| **Fase 8B** | **Remediación Issue #15 (Sesión Caducada):** Interceptor HTTP `401`, endurecimiento reactivo de `AuthGuard` y `SessionValidationService`, paridad `SessionController` (`Api`/`Mock`), aviso en `LoginView`, pruebas unitarias, delta InfoSec y QA E2E (`CA-08`) | `[x]` Completada | Dev Full-Stack + InfoSec + QA |
 | **Fase 9** | Cierre documental en `VogelTestMicroID-Docs`, limpieza de `reqs/` y Pull Request a `main` cerrando `#11`, `#12`, `#13` y `#15` | `[ ]` Pendiente | `vogel-req-analyst` |
 
 ---
@@ -79,7 +79,7 @@
   - Suscribir `AuthGuardBase` a `SessionState.OnChange` (`IDisposable`) y condicionar `AuthGuard.razor` con `@if (_ready && (_isPublicPage || SessionState.IsAuthenticated))` para desmontar inmediatamente vistas/menús protegidos y redirigir a `/login` en cuanto la sesión caduque o sea limpiada; evitar saltos de validación por concurrencia.
   - Mostrar en `LoginView` un mensaje claro en lenguaje natural cuando el query param `reason=expired` esté presente (`"Tu sesión ha caducado. Por favor, inicia sesión nuevamente."`).
 - `[x]` **T8B.4 (Pruebas Unitarias `Vogel.Tests`):** Agregar pruebas unitarias para `SessionExpirationHttpHandler` (`401` en endpoint protegido limpia sesión y redirige a `/login?reason=expired`; `401` en `api/auth/login` NO redirige), `SessionValidationService` (token ausente *fail-closed*, invalidación inmediata de caché TTL), `AuthGuard` (reacción a `SessionState.ClearUser()`) y `SessionController` (validación de token en modo `Mock` y `Api`). Verificar `dotnet build Vogel.slnx` (`0` errores, `0` advertencias) y `dotnet test Vogel.slnx --no-build` (`100%` en verde).
-- `[ ]` **T8B.5 (Delta InfoSec + QA E2E):** Ejecutar revisión delta de `vogel-infosec-guardian` (OWASP A07 / ciclo de vida de sesión, no-bucle en `/login`, sin fugas CWE-209) y verificación QA E2E (`vogel-qa-verifier`) en modos `Mock` y `Api` confirmando `CA-08` (token caducado/inválido en `/api/session/validate` y `401` en endpoints protegidos).
+- `[x]` **T8B.5 (Delta InfoSec + QA E2E):** Ejecutar revisión delta de `vogel-infosec-guardian` (OWASP A07 / ciclo de vida de sesión, no-bucle en `/login`, sin fugas CWE-209) y verificación QA E2E (`vogel-qa-verifier`) en modos `Mock` y `Api` confirmando `CA-08` (token caducado/inválido en `/api/session/validate` y `401` en endpoints protegidos).
 
 ### Fase 9 — Cierre Documental y Pull Request (`vogel-req-analyst`)
 - `[ ]` **T9.1** Archivar los 2 documentos finales y `Cierre_RFC.md` en `VogelTestMicroID-Docs/rfc/rfc_YYYYMMDD_adm_sec_hardening_multisystem/`, actualizar `README.md`, hacer `commit` y `push`.
@@ -101,3 +101,4 @@
 | 2026-12-01 | Fase 7 completada | Auditoría InfoSec (`vogel-infosec-guardian`) aprobada sin hallazgos Críticos ni Altos (OWASP A01, Anti-BOLA/IDOR, DOM estricto, desacoplamiento, cabeceras y `MICROID` intacto). Remediados los 6 hallazgos medios residuales de CWE-209 / `#11` (`H-01` a `H-06`) en `AdmPrivList.razor`, `AdmPrivForm.razor`, `AdmPrivFilter.razor`, `AdmRoleForm.razor`, `AdmSystemForm.razor` y `MicroIdRoleAdminService.cs`. Compilación limpia y pruebas en verde. |
 | 2026-12-01 | Fase 8 completada | Verificación QA End-to-End (`vogel-qa-verifier`) aprobada al 100% (`88/88` aserciones HTTP E2E y `CA-01` a `CA-07` en `CUMPLE`): `T8.1` modo `Mock` (`64/64` tras corregir `BUG-QA-01` en `Program.cs` y `BUG-QA-01b` en `MockSystemAdminAuthorizationService.cs` para soporte real de sistema satélite) y `T8.2` modo `Api` contra MicroID real `http://localhost:8021` (`24/24` con `admin_user` y `carlos.gomez`). Compilación limpia (`0` advertencias, `0` errores), `247/247` pruebas unitarias en verde, puertos limpios y `MICROID` intacto. |
 | 2026-12-01 | Ampliación por Issue #15 | Incorporado el Issue `#15` (*"Sesión caducada - Permite acceder a los módulos"*) al Requerimiento (`Sección 2.1.D`, `Sección 3.4` y `CA-08`) y ajustado el Plan de Implementación agregando la **Fase 8B** (`T8B.1` a `T8B.5`) antes del cierre de Fase 9. Entregado para aprobación del usuario previo a modificar código. |
+| 2026-12-01 | Fase 8B completada | Implementada expulsión inmediata a `/login?reason=expired` ante sesión caducada (`SessionExpirationHttpHandler`, `SessionValidationService` *fail-closed*, `AuthGuard` reactivo, `LoginView`, paridad `SessionController`, revocación en `AuthController.Logout`/`MockAuthProviderService` por `BUG-QA-02` y `no-store` en `/api/session` por `H-8B-01`). Delta InfoSec aprobada (`0` Críticos/Altos/Medios), QA E2E `T8B.5` aprobada al 100% (`13/13` en `Mock` y `Api`), `dotnet build` (`0` err/`0` warn) y `252/252` pruebas unitarias en verde. |
