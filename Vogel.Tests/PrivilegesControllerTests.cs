@@ -48,6 +48,23 @@ public class PrivilegesControllerTests
         return controller;
     }
 
+    [Fact]
+    public async Task AllEndpoints_WhenNotSystemAdmin_ShouldReturn403WithoutCallingProvider()
+    {
+        var provider = new StubPrivilegeAdminProviderService();
+        var privAuth = new StubPrivilegeAuthorizationService();
+        var sysAdminAuth = new StubSystemAdminAuthorizationService { IsSystemAdmin = false, IsMicroIdAdmin = false };
+        var controller = CreateController(provider, authService: privAuth, sysAdminAuthService: sysAdminAuth);
+
+        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(await controller.List()).StatusCode);
+        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(await controller.GetById(1)).StatusCode);
+        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(await controller.Create(CreateValidCreateRequest())).StatusCode);
+        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(await controller.Update(1, CreateValidUpdateRequest())).StatusCode);
+        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(await controller.Deactivate(1)).StatusCode);
+        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(await controller.Reactivate(1)).StatusCode);
+        Assert.Equal(0, provider.ListCalls + provider.GetCalls + provider.CreateCalls + provider.UpdateCalls + provider.DeactivateCalls + provider.ReactivateCalls);
+    }
+
     private static CreatePrivilegeRequestDto CreateValidCreateRequest() => new()
     {
         IdParent = 1,

@@ -314,6 +314,70 @@ public class AdminControllersTests
         }
     }
 
+    [Fact]
+    public async Task RolesAndUsersControllers_WhenNotSystemAdmin_ShouldReturn403WithoutCallingProviderOrRbac()
+    {
+        var roleProvider = new StubRoleProvider();
+        var rolePrivAuth = new StubPrivilegeAuth();
+        var rolesController = CreateRolesController(roleProvider, rolePrivAuth, sysAdminAuth: StubSystemAdminAuth.DenyForbidden());
+
+        AssertStatus(403, await rolesController.List());
+        AssertStatus(403, await rolesController.GetById(2));
+        AssertStatus(403, await rolesController.Create(ValidCreateRole()));
+        AssertStatus(403, await rolesController.Update(2, ValidUpdateRole()));
+        AssertStatus(403, await rolesController.Deactivate(2));
+        AssertStatus(403, await rolesController.Reactivate(2));
+        Assert.Equal(0, roleProvider.TotalCalls);
+        Assert.Equal(0, rolePrivAuth.Calls);
+
+        var userProvider = new StubUserProvider();
+        var userPrivAuth = new StubPrivilegeAuth();
+        var usersController = CreateUsersController(userProvider, userPrivAuth, sysAdminAuth: StubSystemAdminAuth.DenyForbidden());
+
+        AssertStatus(403, await usersController.List());
+        AssertStatus(403, await usersController.GetById(2));
+        AssertStatus(403, await usersController.Create(ValidCreateUser()));
+        AssertStatus(403, await usersController.Update(2, ValidUpdateUser()));
+        AssertStatus(403, await usersController.Deactivate(2));
+        AssertStatus(403, await usersController.Reactivate(2));
+        Assert.Equal(0, userProvider.TotalCalls);
+        Assert.Equal(0, userPrivAuth.Calls);
+    }
+
+    [Fact]
+    public void SharedAdminDtos_ValidationMessages_ShouldNotExposeTechnicalFieldNames()
+    {
+        var invalidDtos = new object[]
+        {
+            new CreatePrivilegeRequestDto { Codename = "", GroupName = "", Title = "", Action = "" },
+            new CreateRoleRequestDto { Codename = "", Name = "" },
+            new CreateSystemRequestDto { Alias = "", Name = "", AuthOptions = [] },
+            new CreateUserRequestDto { Username = "", Sysauth = "invalid", Mfa = "bad", FirstName = "", Email = "bad" }
+        };
+
+        var forbiddenTokens = new[] { "codename", "group_name", "first_name", "last_name", "sysauth", "is_admin", "id_parent", "del_description", "'self'", "'NO'" };
+
+        foreach (var dto in invalidDtos)
+        {
+            var results = new List<System.ComponentModel.DataAnnotations.ValidationResult>();
+            var isValid = System.ComponentModel.DataAnnotations.Validator.TryValidateObject(
+                dto,
+                new System.ComponentModel.DataAnnotations.ValidationContext(dto),
+                results,
+                validateAllProperties: true);
+
+            Assert.False(isValid);
+            Assert.NotEmpty(results);
+            foreach (var r in results)
+            {
+                foreach (var token in forbiddenTokens)
+                {
+                    Assert.DoesNotContain(token, r.ErrorMessage ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+                }
+            }
+        }
+    }
+
     // =========================================================================
     // Helpers & Stubs
     // =========================================================================

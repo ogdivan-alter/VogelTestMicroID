@@ -250,6 +250,36 @@ public class SystemAdminAuthorizationTests
         Assert.False(authzNonAdmin.IsAuthorized);
         Assert.Equal(StatusCodes.Status403Forbidden, authzNonAdmin.StatusCode);
 
+        // Issue #13: non_admin_sys_user tampoco tiene rol admin en MICROID (sistema 1),
+        // por tanto /admsec/priv, /admsec/role y /admsec/user también se excluyen y rechazan con 403
+        Assert.False(loginNonAdmin.User.IsSystemAdmin);
+        foreach (var restricted in new[] { "admsec/priv", "admsec/role", "admsec/user" })
+        {
+            Assert.DoesNotContain(loginNonAdmin.User.Privileges, p =>
+                string.Equals(p.Action.Trim('/'), restricted, StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(privNonAdmin.Data.Privileges, p =>
+                string.Equals(p.Action.Trim('/'), restricted, StringComparison.OrdinalIgnoreCase));
+        }
+
+        var cfgAuthzNonAdmin = await sysAdminAuth.AuthorizeConfiguredSystemAdminAsync(loginNonAdmin.Token!);
+        Assert.False(cfgAuthzNonAdmin.IsAuthorized);
+        Assert.Equal(StatusCodes.Status403Forbidden, cfgAuthzNonAdmin.StatusCode);
+
+        // Issue #12: non_admin_sys_user SÍ es admin en sistema 2 (VOGEL_PORTAL), pero NO admin de MicroID:
+        // puede operar en sistema 2, pero recibe 403 anti-BOLA si intenta solicitar otro sistema (p. ej. sistema 1 o 3)
+        var portalSysAdminAuth = new MockSystemAdminAuthorizationService(
+            mockData,
+            sessionStore,
+            NullLogger<MockSystemAdminAuthorizationService>.Instance,
+            configuredSystemId: 2);
+        var portalOwn = await portalSysAdminAuth.AuthorizeAndResolveTargetSystemAsync(loginNonAdmin.Token!, 2);
+        Assert.True(portalOwn.IsAuthorized);
+        Assert.Equal(2, portalOwn.TargetSystemId);
+
+        var portalCrossSystem = await portalSysAdminAuth.AuthorizeAndResolveTargetSystemAsync(loginNonAdmin.Token!, 1);
+        Assert.False(portalCrossSystem.IsAuthorized);
+        Assert.Equal(StatusCodes.Status403Forbidden, portalCrossSystem.StatusCode);
+
         // 2. Login de admin (sí tiene rol microid_admin con is_admin = true en MICROID)
         var loginAdmin = await authProvider.LoginAsync(new LoginRequestDto
         {

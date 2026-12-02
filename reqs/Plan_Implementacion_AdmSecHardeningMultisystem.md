@@ -4,7 +4,7 @@
 **Rama:** `adm-sec-hardening-multisystem`  
 **Issues vinculados:** `#11`, `#12`, `#13`  
 **Documento de Requerimiento:** [Requerimiento_AdmSecHardeningMultisystem.md](./Requerimiento_AdmSecHardeningMultisystem.md)  
-**Estado:** Aprobado — En implementación (Fase 5 completada)
+**Estado:** Aprobado — En implementación (Fase 6 completada)
 
 ---
 
@@ -17,7 +17,7 @@
 | **Fase 3** | Soporte multi-sistema seguro (anti-BOLA) en controladores y proveedores `Api`/`Mock` de `Privileges`, `Roles` y `Users` (`#12`, `#13`) | `[x]` Completada | Dev Backend |
 | **Fase 4** | Frontend Blazor: guards `IsSystemAdmin` en `SessionState`/Menús/Vistas y selector de Sistema para Admin MicroID en `AdmPriv`, `AdmRole` y `AdmUser` (`#12`, `#13`) | `[x]` Completada | Dev Frontend |
 | **Fase 5** | Limpieza integral de nombres técnicos de campos y valores en toda la UI `AdmSecurity` y mensajes visibles (`#11`) | `[x]` Completada | Dev Full-Stack |
-| **Fase 6** | Actualización y ampliación de pruebas unitarias en `Vogel.Tests` y compilación limpia (`#11`, `#12`, `#13`) | `[ ]` Pendiente | Dev Full-Stack |
+| **Fase 6** | Actualización y ampliación de pruebas unitarias en `Vogel.Tests` y compilación limpia (`#11`, `#12`, `#13`) | `[x]` Completada | Dev Full-Stack |
 | **Fase 7** | Auditoría de Seguridad de la Información (`vogel-infosec-guardian`) | `[ ]` Pendiente | `vogel-infosec-guardian` |
 | **Fase 8** | Verificación QA End-to-End en modos `Mock` y `Api` (`vogel-qa-verifier`) | `[ ]` Pendiente | `vogel-qa-verifier` |
 | **Fase 9** | Cierre documental en `VogelTestMicroID-Docs`, limpieza de `reqs/` y Pull Request a `main` cerrando `#11`, `#12` y `#13` | `[ ]` Pendiente | `vogel-req-analyst` |
@@ -54,12 +54,12 @@
 - `[x]` **T5.2** Ejecutar barrido automatizado sobre `Vogel.Client/Pages/TreeWork/AdmTools/AdmSecurity/` verificando cero ocurrencias visibles al usuario de nombres técnicos de esquema.
 
 ### Fase 6 — Pruebas Unitarias (`Vogel.Tests`) y Compilación Limpia
-- `[ ]` **T6.1** Actualizar y ampliar pruebas en `AdminControllersTests.cs`, `PrivilegesControllerTests.cs`, `SystemAdminAuthorizationTests.cs`, `SystemRoleUserAdminServicesTests.cs` y `ClientAdminStateAndMenuGuardTests.cs` cubriendo:
+- `[x]` **T6.1** Actualizar y ampliar pruebas en `AdminControllersTests.cs`, `PrivilegesControllerTests.cs`, `SystemAdminAuthorizationTests.cs`, `SystemRoleUserAdminServicesTests.cs` y `ClientAdminStateAndMenuGuardTests.cs` cubriendo:
   - Bloqueo `403` en `/api/privileges`, `/api/roles` y `/api/users` para usuarios sin rol admin (`#13`).
   - Exclusión de menú/privilegios para no-admins (`#13`).
   - Selección multi-sistema permitida para `IsMicroIdSystemAdmin` y bloqueada (`403` anti-BOLA) para no-admins de MicroID (`#12`).
   - Ausencia de mensajes técnicos en validaciones (`#11`).
-- `[ ]` **T6.2** Verificar `dotnet build Vogel.slnx` (`0` errores, `0` advertencias) y `dotnet test Vogel.slnx --no-build` (`100%` en verde).
+- `[x]` **T6.2** Verificar `dotnet build Vogel.slnx` (`0` errores, `0` advertencias) y `dotnet test Vogel.slnx --no-build` (`100%` en verde).
 
 ### Fase 7 — Auditoría de Seguridad de la Información (`vogel-infosec-guardian`)
 - `[ ]` **T7.1** Auditar OWASP A01 en los dos niveles administrativos (`IsMicroIdSystemAdmin` vs `IsSystemAdmin`), anti-BOLA/IDOR sobre `idSystem`, exclusión estricta en DOM, CWE-209 (cero fuga de nombres de campos/esquema) y cabeceras HTTP.
@@ -85,3 +85,4 @@
 | 2026-11-29 | Fase 3 completada | Agregado `AuthorizeAndResolveTargetSystemAsync` en `ISystemAdminAuthorizationService` (`Api` y `Mock`) manteniendo los controladores 100% agnósticos al proveedor. Extendidos `IPrivilegeAdminProviderService`, `IRoleAdminProviderService`, `IUserAdminProviderService` y sus 6 implementaciones `Api`/`Mock` con `targetSystemId` opcional. Actualizados `PrivilegesController`, `RolesController` y `UsersController` con barrera administrativa obligatoria (`#13`), resolución anti-BOLA de `idSystem` solo para administradores de MicroID (`#12`) y limpieza de mensajes técnicos de validación en controladores y servicios (`#11`). |
 | 2026-12-01 | Fase 4 completada | Expuesto `SessionState.IsSystemAdmin` y filtros defensivos en `MainMenu`/`SecondaryMenu` y `SessionState` para `/admsec/priv*`, `/admsec/role*` y `/admsec/user*`. Reforzados guards `IsSystemAdmin` con redirección inmediata en `AdmPriv*`, `AdmRole*` y `AdmUser*`. Extendidos `AdmPrivStateService`, `AdmRoleStateService` y `AdmUserStateService` con catálogo de sistemas activos (`GET /api/systems?status=A` solo para `IsMicroIdSystemAdmin`), `SelectedSystemId`, propagación `?idSystem=` y `GetActivePrivilegesForSystemAsync`. Integrado selector de Sistema en formularios de creación y filtros de los 3 módulos (solo para `IsMicroIdSystemAdmin`; `<input readonly disabled>` para el resto). Compilación limpia (`0` advertencias, `0` errores) y `244/244` pruebas en verde. |
 | 2026-12-01 | Fase 5 completada | Limpiadas todas las etiquetas, encabezados de tabla, helpers, placeholders, tooltips, badges (`FormatAuthOption`, `FormatSysauth`, `FormatMfa`) y validaciones en `AdmPriv*`, `AdmRole*`, `AdmSystem*` y `AdmUser*` eliminando toda exposición de nombres de campos internos y valores crudos (`is_admin = true`, `id_parent`, `del_description`, `codename`, `username`, `sysauth`, `self`, `NO`, etc. — Issue `#11`). Barrido automatizado verificado con cero exposiciones visibles. |
+| 2026-12-01 | Fase 6 completada | Limpiadas las 2 etiquetas restantes (`first_name`/`last_name`) en `AdmUserForm.razor` y ampliadas las pruebas unitarias en `SystemAdminAuthorizationTests`, `AdminControllersTests` y `PrivilegesControllerTests` cubriendo bloqueo `403` de no-admins (`#13`), resolución anti-BOLA multi-sistema (`#12`) y ausencia de nombres técnicos en mensajes de validación (`#11`). Compilación limpia (`0` advertencias, `0` errores) y `100%` de pruebas en verde. |
