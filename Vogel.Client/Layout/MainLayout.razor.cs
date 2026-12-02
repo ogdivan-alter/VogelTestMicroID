@@ -14,6 +14,7 @@ public class MainLayoutBase : LayoutComponentBase, IDisposable
     // ——— Servicios inyectados ———
     [Inject] protected SessionState SessionState { get; set; } = default!;
     [Inject] protected IAuthenticationService AuthService { get; set; } = default!;
+    [Inject] protected ISessionValidationService SessionValidationService { get; set; } = default!;
     [Inject] protected NavigationManager NavigationManager { get; set; } = default!;
     [Inject] protected IClientLogger Logger { get; set; } = default!;
     [Inject] protected IConfiguration Configuration { get; set; } = default!;
@@ -38,8 +39,17 @@ public class MainLayoutBase : LayoutComponentBase, IDisposable
         // Suscribirse a cambios del estado de sesión para re-renderizar el header
         SessionState.OnChange += HandleSessionStateChange;
 
-        // Leer tiempo de inactividad de configuración
-        InactivityTimeoutMinutes = Configuration.GetValue<int>("InactivityTimeoutMinutes", 15);
+        // Priorizar la política informada por Vogel.Server/appsettings.json; fallback a Vogel.Client/wwwroot/appsettings.json
+        RefreshInactivityTimeout();
+    }
+
+    private void RefreshInactivityTimeout()
+    {
+        var serverTimeout = SessionValidationService.ServerInactivityTimeoutMinutes;
+        var configured = serverTimeout is > 0
+            ? serverTimeout.Value
+            : Configuration.GetValue<int>("InactivityTimeoutMinutes", 15);
+        InactivityTimeoutMinutes = configured < 1 ? 1 : configured;
     }
 
     // ——————————————————————————————————————————
@@ -105,6 +115,7 @@ public class MainLayoutBase : LayoutComponentBase, IDisposable
     /// </summary>
     private void HandleSessionStateChange()
     {
+        RefreshInactivityTimeout();
         InvokeAsync(StateHasChanged);
     }
 

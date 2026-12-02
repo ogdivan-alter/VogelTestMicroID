@@ -105,8 +105,9 @@ public class SessionExpirationTests
 
         using var service = new SessionValidationService(client, storage, new NoOpClientLogger(), config, sessionState);
 
-        // Primera validación exitosa llena la caché TTL de 60s
+        // Primera validación exitosa llena la caché TTL de 60s y captura InactivityTimeoutMinutes del servidor
         Assert.True(await service.EnsureValidAsync());
+        Assert.Equal(5, service.ServerInactivityTimeoutMinutes);
         Assert.Equal(1, callCounter.CallCount);
 
         // Segunda validación usa caché TTL
@@ -142,7 +143,8 @@ public class SessionExpirationTests
                 ServerStartUtc = new DateTime(638000000000000000, DateTimeKind.Utc),
                 InstanceId = "inst-1",
                 Valid = ReturnValid,
-                TtlSeconds = 60
+                TtlSeconds = 60,
+                InactivityTimeoutMinutes = 5
             };
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {

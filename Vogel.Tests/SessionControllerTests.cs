@@ -23,7 +23,8 @@ public class SessionControllerTests
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["AuthProvider"] = authProvider,
-                ["SessionValidation:TtlSeconds"] = "10"
+                ["SessionValidation:TtlSeconds"] = "10",
+                ["InactivityTimeoutMinutes"] = "5"
             })
             .Build();
 
@@ -63,6 +64,7 @@ public class SessionControllerTests
         var ok = Assert.IsType<OkObjectResult>(actionResult.Result);
         var dto = Assert.IsType<SessionValidationDto>(ok.Value);
         Assert.True(dto.Valid);
+        Assert.Equal(5, dto.InactivityTimeoutMinutes);
         Assert.Equal(1, stubProvider.CallCount);
         Assert.Equal("valid-microid-jwt", stubProvider.LastToken);
     }

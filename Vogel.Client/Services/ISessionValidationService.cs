@@ -30,4 +30,10 @@ public interface ISessionValidationService
     /// y vacía el estado de usuario autenticado (idempotente y libre de bloqueos).
     /// </summary>
     Task InvalidateSessionAsync();
+
+    /// <summary>
+    /// Tiempo de inactividad en minutos informado por el servidor (Vogel.Server/appsettings.json),
+    /// o null si aún no se ha recibido política del servidor.
+    /// </summary>
+    int? ServerInactivityTimeoutMinutes => null;
 }

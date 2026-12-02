@@ -6,19 +6,24 @@ namespace Vogel.Client.Components;
 
 /// <summary>
 /// Componente Code-Behind que monitorea la actividad del usuario en el navegador
-/// y gestiona el temporizador de cierre de sesión automático por inactividad.
-/// Corresponde a la sección 5.1 del Requerimiento Maestro.
+/// y gestiona el cierre de sesión automático por inactividad basado en reloj real (UTC),
+/// invalidando por completo SessionState, almacenamiento seguro, caché TTL y token en el BFF.
+/// Corresponde a la sección 5.1 del Requerimiento Maestro e Issue #15.
 /// </summary>
 public partial class InactivityMonitor : ComponentBase, IAsyncDisposable
 {
+    private const double PollIntervalMs = 5_000;
+
     [Inject] private IJSRuntime JSRuntime { get; set; } = default!;
     [Inject] private NavigationManager Navigation { get; set; } = default!;
     [Inject] private IClientLogger Logger { get; set; } = default!;
-    [Inject] private ISecureSessionStorageService SecureSessionStorage { get; set; } = default!;
+    [Inject] private IAuthenticationService AuthService { get; set; } = default!;
+    [Inject] private ISessionValidationService SessionValidationService { get; set; } = default!;
+    [Inject] private SessionState SessionState { get; set; } = default!;
 
     /// <summary>
     /// Tiempo máximo en minutos de inactividad antes de forzar el cierre de sesión.
-    /// Configurable por defecto en 15 minutos.
+    /// Configurable desde Vogel.Server/appsettings.json (por defecto 15 minutos).
     /// </summary>
     [Parameter] public int TimeoutMinutes { get; set; } = 15;
 
@@ -28,71 +33,143 @@ public partial class InactivityMonitor : ComponentBase, IAsyncDisposable
     [Parameter] public EventCallback OnTimeout { get; set; }
 
     private DotNetObjectReference<InactivityMonitor>? _dotNetRef;
-    private System.Timers.Timer? _inactivityTimer;
+    private System.Timers.Timer? _checkTimer;
+    private DateTime _lastActivityUtc = DateTime.UtcNow;
+    private bool _timeoutTriggered;
+    private bool _disposed;
+
+    private TimeSpan EffectiveTimeout => TimeSpan.FromMinutes(Math.Max(TimeoutMinutes, 1));
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
+            _lastActivityUtc = DateTime.UtcNow;
+            _timeoutTriggered = false;
             _dotNetRef = DotNetObjectReference.Create(this);
             await JSRuntime.InvokeVoidAsync("vogelInactivity.init", _dotNetRef);
-            StartTimer();
+            StartCheckTimer();
         }
     }
 
     /// <summary>
     /// Método invocado desde JavaScript cuando se detecta actividad del usuario (teclado, mouse, touch).
+    /// Si el tiempo real de inactividad ya se cumplió (p. ej. pestaña suspendida en segundo plano),
+    /// dispara el cierre inmediato en lugar de extender una sesión vencida.
     /// </summary>
     [JSInvokable]
-    public void OnUserActivity()
+    public async Task OnUserActivity()
     {
-        ResetTimer();
+        if (_disposed || _timeoutTriggered || !SessionState.IsAuthenticated)
+        {
+            return;
+        }
+
+        if (DateTime.UtcNow - _lastActivityUtc >= EffectiveTimeout)
+        {
+            await HandleInactivityTimeoutAsync();
+            return;
+        }
+
+        _lastActivityUtc = DateTime.UtcNow;
     }
 
-    private void StartTimer()
+    private void StartCheckTimer()
     {
-        var intervalMs = Math.Max(TimeoutMinutes, 1) * 60 * 1000;
-        _inactivityTimer = new System.Timers.Timer(intervalMs)
+        StopAndDisposeTimer();
+
+        _checkTimer = new System.Timers.Timer(PollIntervalMs)
         {
-            AutoReset = false
+            AutoReset = true
         };
-        _inactivityTimer.Elapsed += async (_, _) => await HandleInactivityTimeoutAsync();
-        _inactivityTimer.Start();
+        _checkTimer.Elapsed += async (_, _) => await CheckInactivityAsync();
+        _checkTimer.Start();
     }
 
-    private void ResetTimer()
+    private async Task CheckInactivityAsync()
     {
-        if (_inactivityTimer != null)
+        if (_disposed || _timeoutTriggered || !SessionState.IsAuthenticated)
         {
-            _inactivityTimer.Stop();
-            _inactivityTimer.Start();
+            return;
+        }
+
+        if (DateTime.UtcNow - _lastActivityUtc >= EffectiveTimeout)
+        {
+            await HandleInactivityTimeoutAsync();
         }
     }
 
     private async Task HandleInactivityTimeoutAsync()
     {
-        await Logger.LogWarningAsync($"Sesión cerrada automáticamente tras {TimeoutMinutes} minutos de inactividad.", nameof(InactivityMonitor));
-        await SecureSessionStorage.ClearAsync();
-
-        if (OnTimeout.HasDelegate)
+        if (_timeoutTriggered || _disposed)
         {
-            await InvokeAsync(async () => await OnTimeout.InvokeAsync());
+            return;
         }
 
-        await InvokeAsync(() =>
+        _timeoutTriggered = true;
+        StopAndDisposeTimer();
+
+        await InvokeAsync(async () =>
         {
-            Navigation.NavigateTo("login", forceLoad: false);
+            try
+            {
+                await Logger.LogWarningAsync(
+                    $"Sesión cerrada automáticamente tras {Math.Max(TimeoutMinutes, 1)} minutos de inactividad.",
+                    nameof(InactivityMonitor));
+            }
+            catch
+            {
+                // No bloquear el cierre de sesión si falla el registro remoto
+            }
+
+            try
+            {
+                await AuthService.LogoutAsync();
+            }
+            catch
+            {
+                // Garantizado igualmente por InvalidateSessionAsync()
+            }
+
+            try
+            {
+                await SessionValidationService.InvalidateSessionAsync();
+            }
+            catch
+            {
+                SessionState.ClearUser();
+            }
+
+            if (OnTimeout.HasDelegate)
+            {
+                try
+                {
+                    await OnTimeout.InvokeAsync();
+                }
+                catch
+                {
+                    // Ignorar errores del callback opcional
+                }
+            }
+
+            Navigation.NavigateTo("/login?reason=expired", replace: true);
         });
+    }
+
+    private void StopAndDisposeTimer()
+    {
+        if (_checkTimer != null)
+        {
+            _checkTimer.Stop();
+            _checkTimer.Dispose();
+            _checkTimer = null;
+        }
     }
 
     public async ValueTask DisposeAsync()
     {
-        if (_inactivityTimer != null)
-        {
-            _inactivityTimer.Stop();
-            _inactivityTimer.Dispose();
-            _inactivityTimer = null;
-        }
+        _disposed = true;
+        StopAndDisposeTimer();
 
         if (_dotNetRef != null)
         {

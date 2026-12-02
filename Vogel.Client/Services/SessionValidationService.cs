@@ -29,6 +29,8 @@ public class SessionValidationService : ISessionValidationService, IDisposable
 
     private TimeSpan _cacheTtl;
 
+    public int? ServerInactivityTimeoutMinutes { get; private set; }
+
     public SessionValidationService(
         HttpClient httpClient,
         ISecureSessionStorageService sessionStorage,
@@ -119,6 +121,10 @@ public class SessionValidationService : ISessionValidationService, IDisposable
             }
 
             _cacheTtl = TimeSpan.FromSeconds(validationResponse.TtlSeconds < 0 ? 0 : validationResponse.TtlSeconds);
+            if (validationResponse.InactivityTimeoutMinutes is > 0)
+            {
+                ServerInactivityTimeoutMinutes = validationResponse.InactivityTimeoutMinutes;
+            }
 
             var newMarker = $"{validationResponse.ServerStartUtc.Ticks}:{validationResponse.InstanceId}";
             await _sessionStorage.SetItemEncryptedAsync(ServerMarkerKey, newMarker);
@@ -186,6 +192,10 @@ public class SessionValidationService : ISessionValidationService, IDisposable
 
             // El servidor define la política de caché vigente.
             _cacheTtl = TimeSpan.FromSeconds(validationResponse.TtlSeconds < 0 ? 0 : validationResponse.TtlSeconds);
+            if (validationResponse.InactivityTimeoutMinutes is > 0)
+            {
+                ServerInactivityTimeoutMinutes = validationResponse.InactivityTimeoutMinutes;
+            }
 
             var newMarker = $"{validationResponse.ServerStartUtc.Ticks}:{validationResponse.InstanceId}";
 

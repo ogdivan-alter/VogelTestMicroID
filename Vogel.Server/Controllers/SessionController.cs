@@ -36,6 +36,8 @@ public class SessionController : ControllerBase
     public async Task<ActionResult<SessionValidationDto>> Validate()
     {
         var ttlSeconds = _configuration.GetValue<int>("SessionValidation:TtlSeconds", 10);
+        var configuredInactivityMinutes = _configuration.GetValue<int>("InactivityTimeoutMinutes", 15);
+        var inactivityTimeoutMinutes = configuredInactivityMinutes < 1 ? 1 : configuredInactivityMinutes;
 
         if (_authProviderService != null)
         {
@@ -68,7 +70,8 @@ public class SessionController : ControllerBase
                         ServerStartUtc = _serverSessionInfo.StartTimeUtc,
                         InstanceId = _serverSessionInfo.InstanceId,
                         Valid = false,
-                        TtlSeconds = ttlSeconds < 0 ? 0 : ttlSeconds
+                        TtlSeconds = ttlSeconds < 0 ? 0 : ttlSeconds,
+                        InactivityTimeoutMinutes = inactivityTimeoutMinutes
                     });
                 }
             }
@@ -79,7 +82,8 @@ public class SessionController : ControllerBase
             ServerStartUtc = _serverSessionInfo.StartTimeUtc,
             InstanceId = _serverSessionInfo.InstanceId,
             Valid = true,
-            TtlSeconds = ttlSeconds < 0 ? 0 : ttlSeconds
+            TtlSeconds = ttlSeconds < 0 ? 0 : ttlSeconds,
+            InactivityTimeoutMinutes = inactivityTimeoutMinutes
         };
 
         return Ok(response);
