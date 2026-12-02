@@ -29,8 +29,9 @@ public partial class AdmUserList : ComponentBase, IDisposable
         !string.IsNullOrWhiteSpace(BlockWork?.Codename) ? BlockWork.Codename : AdmUserState.ModuleCodename;
 
     private bool HasModuleAccess(PrivilegeAction action) =>
-        SessionState.HasPrivilegeAccessByAction(ModuleRouteAction, action) ||
-        SessionState.HasPrivilegeAccess(EffectiveCodename, action);
+        SessionState.IsSystemAdmin &&
+        (SessionState.HasPrivilegeAccessByAction(ModuleRouteAction, action) ||
+         SessionState.HasPrivilegeAccess(EffectiveCodename, action));
 
     protected bool CanRead => HasModuleAccess(PrivilegeAction.Read);
 
@@ -62,6 +63,24 @@ public partial class AdmUserList : ComponentBase, IDisposable
         var fullName = $"{item.FirstName} {item.LastName}".Trim();
         return string.IsNullOrWhiteSpace(fullName) ? item.Username : fullName;
     }
+
+    protected static string FormatSysauth(string? sysauth) =>
+        sysauth?.Trim().ToUpperInvariant() switch
+        {
+            "SELF" => "Interna",
+            "LDAP" => "Directorio Activo",
+            "OIDC" => "Proveedor Externo",
+            _ => sysauth ?? string.Empty
+        };
+
+    protected static string FormatMfa(string? mfa) =>
+        mfa?.Trim().ToUpperInvariant() switch
+        {
+            "NO" => "Deshabilitado",
+            "TOTP" => "Aplicación autenticadora",
+            "EMAIL" => "Código por correo",
+            _ => mfa ?? string.Empty
+        };
 
     protected Task HandlePageChangedAsync(int page)
     {

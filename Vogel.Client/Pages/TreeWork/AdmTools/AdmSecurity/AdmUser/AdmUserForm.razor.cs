@@ -66,6 +66,7 @@ public partial class AdmUserForm : ComponentBase, IDisposable
 
     protected int IdUser { get; private set; }
     protected int EffectiveIdSystem { get; private set; }
+    protected int? SelectedTargetSystemId { get; private set; }
     protected string Status { get; private set; } = "A";
 
     protected string Username { get; set; } = string.Empty;
@@ -83,8 +84,9 @@ public partial class AdmUserForm : ComponentBase, IDisposable
     private string? _lastInitializedRouteKey;
 
     private bool HasModuleAccess(PrivilegeAction action) =>
-        SessionState.HasPrivilegeAccessByAction(ModuleRouteAction, action) ||
-        SessionState.HasPrivilegeAccess(AdmUserState.ModuleCodename, action);
+        SessionState.IsSystemAdmin &&
+        (SessionState.HasPrivilegeAccessByAction(ModuleRouteAction, action) ||
+         SessionState.HasPrivilegeAccess(AdmUserState.ModuleCodename, action));
 
     protected bool CanRead => HasModuleAccess(PrivilegeAction.Read);
     protected bool CanCreate => HasModuleAccess(PrivilegeAction.Create);
@@ -116,9 +118,24 @@ public partial class AdmUserForm : ComponentBase, IDisposable
 
     protected bool IsRouteAuthorized =>
         SessionState.IsAuthenticated &&
+        SessionState.IsSystemAdmin &&
         (string.Equals(GetNormalizedRelativePath(), "admsec/user/edit", StringComparison.OrdinalIgnoreCase)
             ? CanRead
             : CanCreate);
+
+    protected IReadOnlyList<SystemAdminItemDto> AvailableSystems => AdmUserState.AvailableSystems;
+
+    protected bool CanSelectSystem =>
+        SessionState.IsMicroIdSystemAdmin && !IsEditMode && AvailableSystems.Count > 0;
+
+    protected string SelectedSystemValue
+    {
+        get
+        {
+            var effectiveId = SelectedTargetSystemId ?? EffectiveIdSystem;
+            return effectiveId > 0 ? effectiveId.ToString() : string.Empty;
+        }
+    }
 
     protected string StatusDisplayText =>
         string.Equals(Status, "A", StringComparison.OrdinalIgnoreCase) ? "Activo" : "Inactivo";
@@ -140,6 +157,15 @@ public partial class AdmUserForm : ComponentBase, IDisposable
             Password = string.Empty;
             AdmUserState.ClearSelectedEditId();
             NavigationManager.NavigateTo("/login", replace: true);
+            return;
+        }
+
+        if (!SessionState.IsSystemAdmin)
+        {
+            Password = string.Empty;
+            AdmUserState.ClearSelectedEditId();
+            AdmUserState.ClearCatalog();
+            NavigationManager.NavigateTo("/", replace: true);
             return;
         }
 
@@ -218,19 +244,42 @@ public partial class AdmUserForm : ComponentBase, IDisposable
         IsLoadingInitial = true;
         try
         {
+            if (SessionState.IsMicroIdSystemAdmin && AdmUserState.AvailableSystems.Count == 0)
+            {
+                await AdmUserState.LoadAvailableSystemsAsync();
+            }
+
             if (CanRead && AdmUserState.AllItems.Count == 0)
             {
                 await AdmUserState.LoadAsync();
             }
 
             IdUser = 0;
-            EffectiveIdSystem = AdmUserState.IdSystem;
+            SelectedTargetSystemId = SessionState.IsMicroIdSystemAdmin
+                ? (AdmUserState.SelectedSystemId
+                   ?? (AdmUserState.IdSystem > 0 ? AdmUserState.IdSystem : AdmUserState.AvailableSystems.FirstOrDefault()?.IdSystem))
+                : null;
+            EffectiveIdSystem = SelectedTargetSystemId ?? AdmUserState.IdSystem;
             Status = "A";
             ResetCreateFormFields();
         }
         finally
         {
             IsLoadingInitial = false;
+        }
+    }
+
+    protected void HandleTargetSystemChanged(ChangeEventArgs e)
+    {
+        if (!CanSelectSystem)
+        {
+            return;
+        }
+
+        if (int.TryParse(e.Value?.ToString(), out var parsedId) && parsedId > 0)
+        {
+            SelectedTargetSystemId = parsedId;
+            EffectiveIdSystem = parsedId;
         }
     }
 
@@ -331,6 +380,7 @@ public partial class AdmUserForm : ComponentBase, IDisposable
             {
                 var createRequest = new CreateUserRequestDto
                 {
+                    IdSystem = CanSelectSystem ? SelectedTargetSystemId : null,
                     Username = Username.Trim(),
                     Password = passwordSnapshot,
                     Sysauth = Sysauth.Trim(),
@@ -537,23 +587,23 @@ public partial class AdmUserForm : ComponentBase, IDisposable
         {
             if (string.IsNullOrWhiteSpace(Username))
             {
-                _fieldErrors["Username"] = "El campo username es obligatorio.";
+                _fieldErrors["Username"] = "El nombre de usuario es obligatorio.";
             }
             else if (Username.Trim().Length > MaxUsernameLength)
             {
-                _fieldErrors["Username"] = $"El campo username no puede exceder los {MaxUsernameLength} caracteres.";
+                _fieldErrors["Username"] = $"El nombre de usuario no puede exceder los {MaxUsernameLength} caracteres.";
             }
         }
 
         if (string.IsNullOrWhiteSpace(Sysauth) || !AllowedSysauthMethods.Contains(Sysauth.Trim()))
         {
-            _fieldErrors["Sysauth"] = "Seleccione un método de autenticación válido ('self', 'LDAP' u 'OIDC').";
+            _fieldErrors["Sysauth"] = "Seleccione un método de autenticación válido (Interna, Directorio Activo o Proveedor Externo).";
         }
         else if (!IsEditMode && string.Equals(Sysauth.Trim(), "self", StringComparison.OrdinalIgnoreCase))
         {
             if (string.IsNullOrWhiteSpace(Password))
             {
-                _fieldErrors["Password"] = "La contraseña inicial es obligatoria para autenticación interna ('self').";
+                _fieldErrors["Password"] = "La contraseña inicial es obligatoria para la autenticación interna.";
             }
             else if (Password.Length > MaxPasswordLength)
             {
@@ -563,30 +613,30 @@ public partial class AdmUserForm : ComponentBase, IDisposable
 
         if (string.IsNullOrWhiteSpace(Mfa) || !AllowedMfaModes.Contains(Mfa.Trim()))
         {
-            _fieldErrors["Mfa"] = "Seleccione un modo MFA válido ('NO', 'TOTP' o 'EMAIL').";
+            _fieldErrors["Mfa"] = "Seleccione una opción válida de verificación en dos pasos.";
         }
 
         if (string.IsNullOrWhiteSpace(FirstName))
         {
-            _fieldErrors["FirstName"] = "El campo first_name es obligatorio.";
+            _fieldErrors["FirstName"] = "El nombre es obligatorio.";
         }
         else if (FirstName.Trim().Length > MaxFirstNameLength)
         {
-            _fieldErrors["FirstName"] = $"El campo first_name no puede exceder los {MaxFirstNameLength} caracteres.";
+            _fieldErrors["FirstName"] = $"El nombre no puede exceder los {MaxFirstNameLength} caracteres.";
         }
 
         if (!string.IsNullOrWhiteSpace(LastName) && LastName.Trim().Length > MaxLastNameLength)
         {
-            _fieldErrors["LastName"] = $"El campo last_name no puede exceder los {MaxLastNameLength} caracteres.";
+            _fieldErrors["LastName"] = $"El apellido no puede exceder los {MaxLastNameLength} caracteres.";
         }
 
         if (string.IsNullOrWhiteSpace(Email))
         {
-            _fieldErrors["Email"] = "El campo email es obligatorio.";
+            _fieldErrors["Email"] = "El correo electrónico es obligatorio.";
         }
         else if (Email.Trim().Length > MaxEmailLength)
         {
-            _fieldErrors["Email"] = $"El campo email no puede exceder los {MaxEmailLength} caracteres.";
+            _fieldErrors["Email"] = $"El correo electrónico no puede exceder los {MaxEmailLength} caracteres.";
         }
         else if (!EmailValidator.IsValid(Email.Trim()))
         {
@@ -595,14 +645,14 @@ public partial class AdmUserForm : ComponentBase, IDisposable
 
         if (!string.IsNullOrWhiteSpace(Alias) && Alias.Trim().Length > MaxAliasLength)
         {
-            _fieldErrors["Alias"] = $"El campo alias no puede exceder los {MaxAliasLength} caracteres.";
+            _fieldErrors["Alias"] = $"El alias no puede exceder los {MaxAliasLength} caracteres.";
         }
 
         if (!string.IsNullOrWhiteSpace(Avatar))
         {
             if (Avatar.Trim().Length > MaxAvatarLength)
             {
-                _fieldErrors["Avatar"] = $"El campo avatar no puede exceder los {MaxAvatarLength} caracteres.";
+                _fieldErrors["Avatar"] = $"El avatar no puede exceder los {MaxAvatarLength} caracteres.";
             }
             else if (!UserAvatarValidator.IsValid(Avatar))
             {

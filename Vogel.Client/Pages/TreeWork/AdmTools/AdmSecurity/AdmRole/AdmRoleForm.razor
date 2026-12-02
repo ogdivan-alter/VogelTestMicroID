@@ -78,14 +78,36 @@
 
                         <div class="vogel-form-row @(IsEditMode ? "vogel-form-row--3col" : "vogel-form-row--2col")">
                             <div class="vogel-form-group">
-                                <label class="vogel-form-label" for="txtRoleSystem">Sistema</label>
-                                <input id="txtRoleSystem"
-                                       type="text"
-                                       class="vogel-form-input"
-                                       value="@SystemDisplayText"
-                                       readonly
-                                       disabled />
-                                <small class="vogel-form-helper">Asignado automáticamente por la configuración del sistema.</small>
+                                <label class="vogel-form-label" for="@(CanSelectSystem ? "selRoleSystem" : "txtRoleSystem")">Sistema</label>
+                                @if (CanSelectSystem)
+                                {
+                                    <div class="vogel-select-container">
+                                        <select id="selRoleSystem"
+                                                class="vogel-form-select"
+                                                value="@SelectedSystemValue"
+                                                @onchange="HandleTargetSystemChanged"
+                                                disabled="@IsFormDisabled">
+                                            @foreach (var sys in AvailableSystems)
+                                            {
+                                                <option value="@sys.IdSystem">@($"{sys.Alias} — {sys.Name}")</option>
+                                            }
+                                        </select>
+                                        <span class="vogel-select-chevron" aria-hidden="true">
+                                            <img src="icons/chevron-down.svg" alt="" aria-hidden="true" />
+                                        </span>
+                                    </div>
+                                    <small class="vogel-form-helper">Seleccione el sistema donde se registrará el rol.</small>
+                                }
+                                else
+                                {
+                                    <input id="txtRoleSystem"
+                                           type="text"
+                                           class="vogel-form-input"
+                                           value="@SystemDisplayText"
+                                           readonly
+                                           disabled />
+                                    <small class="vogel-form-helper">Asignado automáticamente por la configuración del sistema.</small>
+                                }
                             </div>
 
                             @if (IsEditMode)
@@ -114,7 +136,7 @@
 
                         <div class="vogel-form-row vogel-form-row--2col">
                             <div class="vogel-form-group">
-                                <label class="vogel-form-label" for="txtRoleCodename">Codename *</label>
+                                <label class="vogel-form-label" for="txtRoleCodename">Código *</label>
                                 <input id="txtRoleCodename"
                                        type="text"
                                        class="vogel-form-input @(HasFieldError("Codename") ? "vogel-form-input--error" : string.Empty)"
@@ -129,7 +151,7 @@
                             </div>
 
                             <div class="vogel-form-group">
-                                <label class="vogel-form-label" for="txtRoleName">Nombre (Name) *</label>
+                                <label class="vogel-form-label" for="txtRoleName">Nombre *</label>
                                 <input id="txtRoleName"
                                        type="text"
                                        class="vogel-form-input @(HasFieldError("Name") ? "vogel-form-input--error" : string.Empty)"
@@ -167,7 +189,7 @@
                                         <input type="checkbox"
                                                @bind="IsAdmin"
                                                disabled="@IsFormDisabled" />
-                                        <span>Rol de Administrador del Sistema (<code>is_admin = true</code>)</span>
+                                        <span>Rol de Administrador del Sistema</span>
                                     </label>
                                 </div>
                                 <small class="vogel-form-helper">Otorga condición administrativa sobre el sistema configurado.</small>
@@ -184,7 +206,7 @@
                             </p>
 
                             <div class="vogel-form-group">
-                                <label class="vogel-form-label" for="txtRoleDelDescription">Motivo de inactivación (del_description)</label>
+                                <label class="vogel-form-label" for="txtRoleDelDescription">Motivo de inactivación</label>
                                 <textarea id="txtRoleDelDescription"
                                           class="vogel-form-textarea @(HasFieldError("DelDescription") ? "vogel-form-textarea--error" : string.Empty)"
                                           rows="3"

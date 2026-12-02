@@ -28,8 +28,9 @@ public partial class AdmUserCapture : ComponentBase
         !string.IsNullOrWhiteSpace(BlockWork?.Codename) ? BlockWork.Codename : AdmUserState.ModuleCodename;
 
     protected bool CanCreate =>
-        SessionState.HasPrivilegeAccessByAction(ModuleRouteAction, PrivilegeAction.Create) ||
-        SessionState.HasPrivilegeAccess(EffectiveCodename, PrivilegeAction.Create);
+        SessionState.IsSystemAdmin &&
+        (SessionState.HasPrivilegeAccessByAction(ModuleRouteAction, PrivilegeAction.Create) ||
+         SessionState.HasPrivilegeAccess(EffectiveCodename, PrivilegeAction.Create));
 
     protected void HandleCreateUserClick()
     {

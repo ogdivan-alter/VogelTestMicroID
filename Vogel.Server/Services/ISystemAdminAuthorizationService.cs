@@ -12,8 +12,18 @@ public sealed record SystemAdminAuthorizationResult(
     BackendErrorDto? Error);
 
 /// <summary>
+/// Resultado tipado de la autorización administrativa y resolución segura del sistema destino
+/// para los módulos de Privilegios, Roles y Usuarios (anti-BOLA/IDOR).
+/// </summary>
+public sealed record TargetSystemResolutionResult(
+    bool IsAuthorized,
+    int StatusCode,
+    int? TargetSystemId,
+    BackendErrorDto? Error);
+
+/// <summary>
 /// Abstracción agnóstica al proveedor para determinar y autorizar si el usuario autenticado
-/// posee condición de administrador activo del sistema base MICROID (is_admin = true en id_system = 1).
+/// posee condición de administrador activo del sistema base MICROID o del sistema configurado.
 /// Aplica evaluación estricta fail-closed.
 /// </summary>
 public interface ISystemAdminAuthorizationService
@@ -21,7 +31,8 @@ public interface ISystemAdminAuthorizationService
     /// <summary>
     /// Evalúa de forma booleana (fail-closed) si el usuario propietario del <paramref name="token"/>
     /// es administrador activo del sistema base MICROID.
-    /// Se emplea en el BFF para poblar User.IsMicroIdSystemAdmin y filtrar el privilegio /admsec/system.
+    /// Se emplea en el BFF para poblar User.IsMicroIdSystemAdmin, filtrar /admsec/system
+    /// y habilitar el selector multi-sistema en módulos administrativos.
     /// </summary>
     Task<bool> IsMicroIdSystemAdminAsync(
         string token,
@@ -35,5 +46,35 @@ public interface ISystemAdminAuthorizationService
     /// </summary>
     Task<SystemAdminAuthorizationResult> AuthorizeMicroIdSystemAdminAsync(
         string token,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Evalúa de forma booleana (fail-closed) si el usuario propietario del <paramref name="token"/>
+    /// posee un rol activo de administrador en el sistema configurado del BFF.
+    /// Se emplea para poblar User.IsSystemAdmin y filtrar /admsec/priv, /admsec/role y /admsec/user.
+    /// </summary>
+    Task<bool> IsConfiguredSystemAdminAsync(
+        string token,
+        string? username = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Autoriza en tiempo real que el portador del <paramref name="token"/> tenga sesión activa válida
+    /// y posea un rol activo de administrador en el sistema configurado del BFF antes de ejecutar
+    /// endpoints de /api/privileges, /api/roles y /api/users (fail-closed).
+    /// </summary>
+    Task<SystemAdminAuthorizationResult> AuthorizeConfiguredSystemAdminAsync(
+        string token,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Valida que el usuario sea administrador activo del sistema configurado (403 si no lo es)
+    /// y resuelve de forma segura el sistema destino solicitado. Solo un administrador de MicroID
+    /// puede especificar un <paramref name="requestedSystemId"/> distinto al sistema configurado;
+    /// cualquier otro intento retorna 403 Forbidden (anti-BOLA/IDOR).
+    /// </summary>
+    Task<TargetSystemResolutionResult> AuthorizeAndResolveTargetSystemAsync(
+        string token,
+        int? requestedSystemId,
         CancellationToken cancellationToken = default);
 }

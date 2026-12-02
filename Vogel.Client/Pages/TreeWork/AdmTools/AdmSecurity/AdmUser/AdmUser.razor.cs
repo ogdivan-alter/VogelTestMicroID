@@ -24,12 +24,28 @@ public partial class AdmUser : ComponentBase
     protected BlockWork ModuleBlockWork { get; private set; } = new();
 
     protected bool CanRead =>
-        SessionState.HasPrivilegeAccessByAction(ModuleRouteAction, PrivilegeAction.Read) ||
-        SessionState.HasPrivilegeAccess(AdmUserState.ModuleCodename, PrivilegeAction.Read);
+        SessionState.IsSystemAdmin &&
+        (SessionState.HasPrivilegeAccessByAction(ModuleRouteAction, PrivilegeAction.Read) ||
+         SessionState.HasPrivilegeAccess(AdmUserState.ModuleCodename, PrivilegeAction.Read));
 
     protected override async Task OnInitializedAsync()
     {
         ModuleBlockWork = CreateBlockWork();
+
+        if (!SessionState.IsAuthenticated)
+        {
+            AdmUserState.ClearCatalog();
+            NavigationManager.NavigateTo("/login", replace: true);
+            return;
+        }
+
+        if (!SessionState.IsSystemAdmin)
+        {
+            AdmUserState.ClearCatalog();
+            NavigationManager.NavigateTo("/", replace: true);
+            return;
+        }
+
         var resolvedPrivilege = SessionState.GetPrivilegeByAction(ModuleRouteAction);
         if (!string.IsNullOrWhiteSpace(resolvedPrivilege?.Codename))
         {
@@ -38,11 +54,9 @@ public partial class AdmUser : ComponentBase
 
         AdmUserState.SetModuleCodename(ModuleBlockWork.Codename);
 
-        if (!SessionState.IsAuthenticated)
+        if (SessionState.IsMicroIdSystemAdmin)
         {
-            AdmUserState.ClearCatalog();
-            NavigationManager.NavigateTo("/login", replace: true);
-            return;
+            await AdmUserState.LoadAvailableSystemsAsync();
         }
 
         if (!CanRead)

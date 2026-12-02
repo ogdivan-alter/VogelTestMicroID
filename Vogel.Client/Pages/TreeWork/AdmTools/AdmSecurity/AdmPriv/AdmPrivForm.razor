@@ -4,6 +4,8 @@
 
 <PageTitle>@PageTitleText</PageTitle>
 
+@if (IsRouteAuthorized)
+{
 <div class="vogel-form-mock-view">
     <HeaderWork Title="@HeaderTitle"
                 Color="#0c0e14"
@@ -69,14 +71,36 @@
 
                         <div class="vogel-form-row @(IsEditMode ? "vogel-form-row--3col" : "vogel-form-row--2col")">
                             <div class="vogel-form-group">
-                                <label class="vogel-form-label" for="txtPrivSystem">Sistema</label>
-                                <input id="txtPrivSystem"
-                                       type="text"
-                                       class="vogel-form-input"
-                                       value="@SystemDisplayText"
-                                       readonly
-                                       disabled />
-                                <small class="vogel-form-helper">Asignado automáticamente por la configuración del sistema.</small>
+                                <label class="vogel-form-label" for="@(CanSelectSystem ? "selPrivSystem" : "txtPrivSystem")">Sistema</label>
+                                @if (CanSelectSystem)
+                                {
+                                    <div class="vogel-select-container">
+                                        <select id="selPrivSystem"
+                                                class="vogel-form-select"
+                                                value="@SelectedSystemValue"
+                                                @onchange="HandleTargetSystemChangedAsync"
+                                                disabled="@(IsFormDisabled || IsLoadingParents)">
+                                            @foreach (var sys in AvailableSystems)
+                                            {
+                                                <option value="@sys.IdSystem">@($"{sys.Alias} — {sys.Name}")</option>
+                                            }
+                                        </select>
+                                        <span class="vogel-select-chevron" aria-hidden="true">
+                                            <img src="icons/chevron-down.svg" alt="" aria-hidden="true" />
+                                        </span>
+                                    </div>
+                                    <small class="vogel-form-helper">Seleccione el sistema donde se registrará el privilegio.</small>
+                                }
+                                else
+                                {
+                                    <input id="txtPrivSystem"
+                                           type="text"
+                                           class="vogel-form-input"
+                                           value="@SystemDisplayText"
+                                           readonly
+                                           disabled />
+                                    <small class="vogel-form-helper">Asignado automáticamente por la configuración del sistema.</small>
+                                }
                             </div>
 
                             @if (IsEditMode)
@@ -105,7 +129,7 @@
 
                         <div class="vogel-form-row vogel-form-row--2col">
                             <div class="vogel-form-group">
-                                <label class="vogel-form-label" for="txtPrivCodename">Codename *</label>
+                                <label class="vogel-form-label" for="txtPrivCodename">Código *</label>
                                 <input id="txtPrivCodename"
                                        type="text"
                                        class="vogel-form-input @(HasFieldError("Codename") ? "vogel-form-input--error" : string.Empty)"
@@ -120,7 +144,7 @@
                             </div>
 
                             <div class="vogel-form-group">
-                                <label class="vogel-form-label" for="txtPrivTitle">Título (Title) *</label>
+                                <label class="vogel-form-label" for="txtPrivTitle">Título *</label>
                                 <input id="txtPrivTitle"
                                        type="text"
                                        class="vogel-form-input @(HasFieldError("Title") ? "vogel-form-input--error" : string.Empty)"
@@ -137,7 +161,7 @@
 
                         <div class="vogel-form-row vogel-form-row--2col">
                             <div class="vogel-form-group">
-                                <label class="vogel-form-label" for="txtPrivGroup">Grupo (GroupName) *</label>
+                                <label class="vogel-form-label" for="txtPrivGroup">Grupo *</label>
                                 <input id="txtPrivGroup"
                                        type="text"
                                        class="vogel-form-input @(HasFieldError("GroupName") ? "vogel-form-input--error" : string.Empty)"
@@ -152,7 +176,7 @@
                             </div>
 
                             <div class="vogel-form-group">
-                                <label class="vogel-form-label" for="txtPrivAction">Acción / Ruta (Action) *</label>
+                                <label class="vogel-form-label" for="txtPrivAction">Acción / Ruta *</label>
                                 <input id="txtPrivAction"
                                        type="text"
                                        class="vogel-form-input @(HasFieldError("Action") ? "vogel-form-input--error" : string.Empty)"
@@ -174,7 +198,7 @@
 
                         <div class="vogel-form-row vogel-form-row--2col">
                             <div class="vogel-form-group">
-                                <label class="vogel-form-label" for="selPrivParent">Privilegio Padre (id_parent)</label>
+                                <label class="vogel-form-label" for="selPrivParent">Privilegio Padre</label>
                                 <div class="vogel-select-container">
                                     <select id="selPrivParent"
                                             class="vogel-form-select @(HasFieldError("IdParent") ? "vogel-form-select--error" : string.Empty)"
@@ -201,7 +225,7 @@
                             </div>
 
                             <div class="vogel-form-group">
-                                <label class="vogel-form-label" for="txtPrivIcon">Ícono (Icon)</label>
+                                <label class="vogel-form-label" for="txtPrivIcon">Ícono</label>
                                 <input id="txtPrivIcon"
                                        type="text"
                                        class="vogel-form-input @(HasFieldError("Icon") ? "vogel-form-input--error" : string.Empty)"
@@ -231,7 +255,7 @@
                             </p>
 
                             <div class="vogel-form-group">
-                                <label class="vogel-form-label" for="txtDelDescription">Motivo de inactivación (del_description)</label>
+                                <label class="vogel-form-label" for="txtDelDescription">Motivo de inactivación</label>
                                 <textarea id="txtDelDescription"
                                           class="vogel-form-textarea @(HasFieldError("DelDescription") ? "vogel-form-textarea--error" : string.Empty)"
                                           rows="3"
@@ -315,3 +339,4 @@
         </div>
     </main>
 </div>
+}

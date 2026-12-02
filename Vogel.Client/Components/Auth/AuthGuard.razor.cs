@@ -8,7 +8,7 @@ namespace Vogel.Client.Components;
 /// Code-behind para AuthGuard. Controla el acceso a páginas según el estado de autenticación
 /// y valida la vigencia de la sesión al ingresar a opciones controladas por privilegios.
 /// </summary>
-public class AuthGuardBase : ComponentBase
+public class AuthGuardBase : ComponentBase, IDisposable
 {
     [Inject] protected SessionState SessionState { get; set; } = default!;
     [Inject] protected NavigationManager NavigationManager { get; set; } = default!;
@@ -39,52 +39,95 @@ public class AuthGuardBase : ComponentBase
     /// </summary>
     protected bool _ready;
 
+    /// <summary>
+    /// Indica si la ruta actual es pública (por ejemplo /login).
+    /// </summary>
+    protected bool _isPublicPage;
+
     private bool _checking;
+    private bool _recheckRequested;
+
+    protected override void OnInitialized()
+    {
+        SessionState.OnChange += HandleSessionStateChanged;
+    }
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_checking) return;
+        if (_checking)
+        {
+            _recheckRequested = true;
+            return;
+        }
+
         _checking = true;
 
         try
         {
-            var isPublic = _publicPages.Contains(RouteData.PageType);
-
-            if (isPublic)
+            do
             {
-                if (SessionState.IsAuthenticated)
+                _recheckRequested = false;
+                _isPublicPage = _publicPages.Contains(RouteData.PageType);
+
+                if (_isPublicPage)
                 {
-                    NavigationManager.NavigateTo("/", replace: true);
+                    if (SessionState.IsAuthenticated)
+                    {
+                        NavigationManager.NavigateTo("/", replace: true);
+                        return;
+                    }
+
+                    _ready = true;
+                    continue;
+                }
+
+                if (!SessionState.IsAuthenticated)
+                {
+                    _ready = false;
+                    NavigationManager.NavigateTo("/login", replace: true);
+                    return;
+                }
+
+                // Validar vigencia de la sesión antes de desplegar cualquier opción protegida.
+                var sessionValid = await SessionValidationService.EnsureValidAsync();
+                if (!sessionValid || !SessionState.IsAuthenticated)
+                {
+                    await SessionValidationService.InvalidateSessionAsync();
+                    _ready = false;
+                    NavigationManager.NavigateTo("/login?reason=expired", replace: true);
                     return;
                 }
 
                 _ready = true;
-                return;
             }
-
-            // Validar vigencia de la sesión antes de desplegar cualquier opción protegida.
-            var sessionValid = await SessionValidationService.EnsureValidAsync();
-            if (!sessionValid)
-            {
-                try { await SessionStorage.ClearAsync(); } catch { }
-                SessionState.ClearUser();
-                _ready = false;
-                NavigationManager.NavigateTo("/login", replace: true);
-                return;
-            }
-
-            if (!SessionState.IsAuthenticated)
-            {
-                _ready = false;
-                NavigationManager.NavigateTo("/login", replace: true);
-                return;
-            }
-
-            _ready = true;
+            while (_recheckRequested);
         }
         finally
         {
             _checking = false;
         }
+    }
+
+    private void HandleSessionStateChanged()
+    {
+        if (!_isPublicPage && !SessionState.IsAuthenticated)
+        {
+            _ready = false;
+            _ = InvokeAsync(() =>
+            {
+                StateHasChanged();
+                var relativePath = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+                if (!relativePath.StartsWith("login", StringComparison.OrdinalIgnoreCase))
+                {
+                    NavigationManager.NavigateTo("/login", replace: true);
+                }
+            });
+        }
+    }
+
+    public void Dispose()
+    {
+        SessionState.OnChange -= HandleSessionStateChanged;
+        GC.SuppressFinalize(this);
     }
 }

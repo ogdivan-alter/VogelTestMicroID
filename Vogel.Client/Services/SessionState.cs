@@ -37,14 +37,35 @@ public class SessionState
     public bool IsMicroIdSystemAdmin => IsAuthenticated && _currentUser?.IsMicroIdSystemAdmin == true;
 
     /// <summary>
+    /// Indica si el usuario autenticado posee condición activa de administrador del sistema configurado
+    /// (o administrador del sistema base MICROID) según la validación realizada por el BFF (fail-closed).
+    /// </summary>
+    public bool IsSystemAdmin => IsAuthenticated && (_currentUser?.IsSystemAdmin == true || _currentUser?.IsMicroIdSystemAdmin == true);
+
+    /// <summary>
     /// Determina si una ruta o acción corresponde al módulo exclusivo de administración de sistemas soportados (/admsec/system).
     /// </summary>
     public static bool IsSystemAdminModuleAction(string? action)
     {
         var normalized = NormalizeAction(action);
-        return string.Equals(normalized, "admsec/system", StringComparison.OrdinalIgnoreCase) ||
-               normalized.StartsWith("admsec/system/", StringComparison.OrdinalIgnoreCase);
+        return IsModuleOrSubroute(normalized, "admsec/system");
     }
+
+    /// <summary>
+    /// Determina si una ruta o acción corresponde a los módulos de administración de seguridad
+    /// restringidos a administradores de sistema (/admsec/priv, /admsec/role, /admsec/user y subrutas).
+    /// </summary>
+    public static bool IsAdminOnlySecurityModuleAction(string? action)
+    {
+        var normalized = NormalizeAction(action);
+        return IsModuleOrSubroute(normalized, "admsec/priv") ||
+               IsModuleOrSubroute(normalized, "admsec/role") ||
+               IsModuleOrSubroute(normalized, "admsec/user");
+    }
+
+    private static bool IsModuleOrSubroute(string normalizedAction, string moduleRoot) =>
+        string.Equals(normalizedAction, moduleRoot, StringComparison.OrdinalIgnoreCase) ||
+        normalizedAction.StartsWith(moduleRoot + "/", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Evento disparado cuando el estado de autenticación cambia.
@@ -87,9 +108,17 @@ public class SessionState
             (string.Equals(p.Codename, trimmedCodename, StringComparison.OrdinalIgnoreCase) ||
              string.Equals(p.Codename.Replace("_", "-"), normalizedTarget, StringComparison.OrdinalIgnoreCase)));
 
-        if (found is not null && !IsMicroIdSystemAdmin && IsSystemAdminModuleAction(found.Action))
+        if (found is not null)
         {
-            return null;
+            if (!IsMicroIdSystemAdmin && IsSystemAdminModuleAction(found.Action))
+            {
+                return null;
+            }
+
+            if (!IsSystemAdmin && IsAdminOnlySecurityModuleAction(found.Action))
+            {
+                return null;
+            }
         }
 
         return found;
@@ -108,6 +137,11 @@ public class SessionState
         }
 
         if (!IsMicroIdSystemAdmin && IsSystemAdminModuleAction(action))
+        {
+            return null;
+        }
+
+        if (!IsSystemAdmin && IsAdminOnlySecurityModuleAction(action))
         {
             return null;
         }

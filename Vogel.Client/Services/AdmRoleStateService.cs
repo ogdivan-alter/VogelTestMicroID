@@ -24,6 +24,7 @@ public sealed class AdmRoleStateService : IAdmRoleStateService
     private List<RoleAdminItemDto> _allItems = new();
     private List<RoleAdminItemDto> _filteredItems = new();
     private List<RoleAdminItemDto> _pagedItems = new();
+    private List<SystemAdminItemDto> _availableSystems = new();
 
     public AdmRoleStateService(
         HttpClient httpClient,
@@ -75,7 +76,80 @@ public sealed class AdmRoleStateService : IAdmRoleStateService
 
     public int? SelectedEditId { get; private set; }
 
+    public IReadOnlyList<SystemAdminItemDto> AvailableSystems => _availableSystems;
+
+    public int? SelectedSystemId { get; private set; }
+
+    public bool IsLoadingSystems { get; private set; }
+
     public event Action? OnStateChanged;
+
+    public async Task LoadAvailableSystemsAsync(CancellationToken cancellationToken = default)
+    {
+        if (!_sessionState.IsMicroIdSystemAdmin)
+        {
+            _availableSystems = new List<SystemAdminItemDto>();
+            SelectedSystemId = null;
+            IsLoadingSystems = false;
+            NotifyStateChanged();
+            return;
+        }
+
+        IsLoadingSystems = true;
+        NotifyStateChanged();
+
+        try
+        {
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, "api/systems?status=A");
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                _availableSystems = new List<SystemAdminItemDto>();
+                await _logger.LogWarningAsync(
+                    $"Consulta a api/systems?status=A rechazada con código {(int)response.StatusCode}.",
+                    nameof(AdmRoleStateService));
+                return;
+            }
+
+            var payload = await response.Content.ReadFromJsonAsync<SystemAdminListResponseDto>(cancellationToken: cancellationToken);
+            _availableSystems = (payload?.Items ?? new List<SystemAdminItemDto>())
+                .Where(s => string.Equals(s.Status, "A", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(s => s.IdSystem)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            _availableSystems = new List<SystemAdminItemDto>();
+            await _logger.LogErrorAsync(
+                "Error inesperado al consultar api/systems?status=A.",
+                ex,
+                nameof(AdmRoleStateService));
+        }
+        finally
+        {
+            IsLoadingSystems = false;
+            NotifyStateChanged();
+        }
+    }
+
+    public async Task SetSelectedSystemAsync(int? idSystem, CancellationToken cancellationToken = default)
+    {
+        if (!_sessionState.IsMicroIdSystemAdmin)
+        {
+            return;
+        }
+
+        var normalized = idSystem is > 0 ? idSystem : null;
+        if (SelectedSystemId == normalized)
+        {
+            return;
+        }
+
+        SelectedSystemId = normalized;
+        NotifyStateChanged();
+        await LoadAsync();
+    }
 
     public async Task LoadAsync()
     {
@@ -85,7 +159,7 @@ public sealed class AdmRoleStateService : IAdmRoleStateService
 
         try
         {
-            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, "api/roles");
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, AppendSystemQuery("api/roles"));
             using var response = await _httpClient.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
@@ -158,7 +232,7 @@ public sealed class AdmRoleStateService : IAdmRoleStateService
         NotifyStateChanged();
     }
 
-    public async Task<RoleOperationResult<RoleAdminItemDto>> GetByIdAsync(int id)
+    public async Task<RoleOperationResult<RoleAdminItemDto>> GetByIdAsync(int id, int? targetSystemId = null)
     {
         if (id <= 0)
         {
@@ -171,7 +245,7 @@ public sealed class AdmRoleStateService : IAdmRoleStateService
 
         try
         {
-            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, $"api/roles/{id}");
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, AppendSystemQuery($"api/roles/{id}", targetSystemId));
             using var response = await _httpClient.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
@@ -231,7 +305,7 @@ public sealed class AdmRoleStateService : IAdmRoleStateService
 
         try
         {
-            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Post, "api/roles", requestDto);
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Post, AppendSystemQuery("api/roles", requestDto.IdSystem), requestDto);
             using var response = await _httpClient.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
@@ -283,7 +357,7 @@ public sealed class AdmRoleStateService : IAdmRoleStateService
         }
     }
 
-    public async Task<RoleOperationResult<UpdateRoleResponseDto>> UpdateAsync(int id, UpdateRoleRequestDto requestDto)
+    public async Task<RoleOperationResult<UpdateRoleResponseDto>> UpdateAsync(int id, UpdateRoleRequestDto requestDto, int? targetSystemId = null)
     {
         if (id <= 0)
         {
@@ -305,7 +379,7 @@ public sealed class AdmRoleStateService : IAdmRoleStateService
 
         try
         {
-            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Put, $"api/roles/{id}", requestDto);
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Put, AppendSystemQuery($"api/roles/{id}", targetSystemId), requestDto);
             using var response = await _httpClient.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
@@ -357,7 +431,7 @@ public sealed class AdmRoleStateService : IAdmRoleStateService
         }
     }
 
-    public async Task<RoleOperationResult<DeactivateRoleResponseDto>> DeactivateAsync(int id, DeactivateRoleRequestDto? requestDto = null)
+    public async Task<RoleOperationResult<DeactivateRoleResponseDto>> DeactivateAsync(int id, DeactivateRoleRequestDto? requestDto = null, int? targetSystemId = null)
     {
         if (id <= 0)
         {
@@ -370,7 +444,7 @@ public sealed class AdmRoleStateService : IAdmRoleStateService
 
         try
         {
-            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Delete, $"api/roles/{id}", requestDto);
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Delete, AppendSystemQuery($"api/roles/{id}", targetSystemId), requestDto);
             using var response = await _httpClient.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
@@ -422,7 +496,7 @@ public sealed class AdmRoleStateService : IAdmRoleStateService
         }
     }
 
-    public async Task<RoleOperationResult<ReactivateRoleResponseDto>> ReactivateAsync(int id)
+    public async Task<RoleOperationResult<ReactivateRoleResponseDto>> ReactivateAsync(int id, int? targetSystemId = null)
     {
         SuccessMessage = null;
 
@@ -439,7 +513,7 @@ public sealed class AdmRoleStateService : IAdmRoleStateService
 
         try
         {
-            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Post, $"api/roles/{id}/reactivate");
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Post, AppendSystemQuery($"api/roles/{id}/reactivate", targetSystemId));
             using var response = await _httpClient.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
@@ -550,8 +624,11 @@ public sealed class AdmRoleStateService : IAdmRoleStateService
         _allItems = new List<RoleAdminItemDto>();
         _filteredItems = new List<RoleAdminItemDto>();
         _pagedItems = new List<RoleAdminItemDto>();
+        _availableSystems = new List<SystemAdminItemDto>();
+        SelectedSystemId = null;
         CurrentPage = 1;
         IsLoading = false;
+        IsLoadingSystems = false;
         NotifyStateChanged();
     }
 
@@ -683,6 +760,17 @@ public sealed class AdmRoleStateService : IAdmRoleStateService
             .Skip((CurrentPage - 1) * PageSize)
             .Take(PageSize)
             .ToList();
+    }
+
+    private string AppendSystemQuery(string baseUri, int? targetSystemId = null)
+    {
+        var effectiveId = _sessionState.IsMicroIdSystemAdmin
+            ? (targetSystemId is > 0 ? targetSystemId : SelectedSystemId)
+            : null;
+
+        return effectiveId is > 0
+            ? $"{baseUri}?idSystem={effectiveId.Value}"
+            : baseUri;
     }
 
     private async Task<HttpRequestMessage> CreateAuthenticatedRequestAsync(

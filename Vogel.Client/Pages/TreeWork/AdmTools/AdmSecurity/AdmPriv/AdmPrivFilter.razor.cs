@@ -12,10 +12,25 @@ namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmPriv;
 public partial class AdmPrivFilter : ComponentBase, IDisposable
 {
     [Inject]
+    protected SessionState SessionState { get; set; } = default!;
+
+    [Inject]
     protected IAdmPrivStateService AdmPrivState { get; set; } = default!;
 
     [Parameter]
     public BlockWork? BlockWork { get; set; }
+
+    protected bool CanSelectSystem =>
+        SessionState.IsMicroIdSystemAdmin && AdmPrivState.AvailableSystems.Count > 0;
+
+    protected string SelectedSystemValue
+    {
+        get
+        {
+            var effectiveId = AdmPrivState.SelectedSystemId ?? AdmPrivState.IdSystem;
+            return effectiveId > 0 ? effectiveId.ToString() : string.Empty;
+        }
+    }
 
     protected bool HasTitleFilter => !string.IsNullOrWhiteSpace(AdmPrivState.TitleFilter);
 
@@ -24,6 +39,19 @@ public partial class AdmPrivFilter : ComponentBase, IDisposable
     protected override void OnInitialized()
     {
         AdmPrivState.OnStateChanged += HandleStateChanged;
+    }
+
+    protected async Task HandleSystemChangedAsync(ChangeEventArgs e)
+    {
+        if (!CanSelectSystem)
+        {
+            return;
+        }
+
+        if (int.TryParse(e.Value?.ToString(), out var parsedId) && parsedId > 0)
+        {
+            await AdmPrivState.SetSelectedSystemAsync(parsedId);
+        }
     }
 
     protected bool IsStatusSelected(string status)

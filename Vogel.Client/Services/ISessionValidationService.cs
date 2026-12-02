@@ -24,4 +24,16 @@ public interface ISessionValidationService
     /// </summary>
     /// <returns>True si el marcador fue registrado correctamente.</returns>
     Task<bool> EstablishSessionAsync();
+
+    /// <summary>
+    /// Invalida inmediatamente la caché de validación TTL, limpia el almacenamiento seguro de sesión
+    /// y vacía el estado de usuario autenticado (idempotente y libre de bloqueos).
+    /// </summary>
+    Task InvalidateSessionAsync();
+
+    /// <summary>
+    /// Tiempo de inactividad en minutos informado por el servidor (Vogel.Server/appsettings.json),
+    /// o null si aún no se ha recibido política del servidor.
+    /// </summary>
+    int? ServerInactivityTimeoutMinutes => null;
 }

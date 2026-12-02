@@ -27,25 +27,30 @@ public class PrivilegesController : ControllerBase
     private const int MaxDelDescriptionLength = 500;
 
     private readonly IPrivilegeAdminProviderService _privilegeAdminProvider;
+    private readonly ISystemAdminAuthorizationService _systemAdminAuthorization;
     private readonly IPrivilegeAuthorizationService _privilegeAuthorization;
     private readonly ILogger<PrivilegesController> _logger;
 
     public PrivilegesController(
         IPrivilegeAdminProviderService privilegeAdminProvider,
+        ISystemAdminAuthorizationService systemAdminAuthorization,
         IPrivilegeAuthorizationService privilegeAuthorization,
         ILogger<PrivilegesController> logger)
     {
         _privilegeAdminProvider = privilegeAdminProvider;
+        _systemAdminAuthorization = systemAdminAuthorization;
         _privilegeAuthorization = privilegeAuthorization;
         _logger = logger;
     }
 
     /// <summary>
-    /// Obtiene el listado administrativo de privilegios del sistema configurado.
-    /// Exige token de sesión en cabecera Authorization: Bearer o X-Session-Token y permiso Read sobre el módulo.
+    /// Obtiene el listado administrativo de privilegios del sistema objetivo.
+    /// Exige token de sesión, rol activo de administrador y permiso Read sobre el módulo.
     /// </summary>
     [HttpGet]
-    public async Task<IActionResult> List([FromQuery] string? status = null)
+    public async Task<IActionResult> List(
+        [FromQuery] string? status = null,
+        [FromQuery] int? idSystem = null)
     {
         var token = ExtractSessionToken();
         if (string.IsNullOrWhiteSpace(token))
@@ -54,13 +59,13 @@ public class PrivilegesController : ControllerBase
             return Unauthorized(new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
         }
 
-        var authFailure = await AuthorizeModuleActionAsync(token, PrivilegeAction.Read);
+        var (targetSystemId, authFailure) = await AuthorizeModuleActionAsync(token, PrivilegeAction.Read, idSystem);
         if (authFailure is not null)
         {
             return authFailure;
         }
 
-        var result = await _privilegeAdminProvider.ListPrivilegesAsync(token, status, HttpContext.RequestAborted);
+        var result = await _privilegeAdminProvider.ListPrivilegesAsync(token, status, HttpContext.RequestAborted, targetSystemId);
 
         if (!result.Success || result.Data is null)
         {
@@ -76,7 +81,7 @@ public class PrivilegesController : ControllerBase
     /// Obtiene el detalle de un privilegio activo por su identificador.
     /// </summary>
     [HttpGet("{id:int}")]
-    public async Task<IActionResult> GetById(int id)
+    public async Task<IActionResult> GetById(int id, [FromQuery] int? idSystem = null)
     {
         var token = ExtractSessionToken();
         if (string.IsNullOrWhiteSpace(token))
@@ -85,7 +90,7 @@ public class PrivilegesController : ControllerBase
             return Unauthorized(new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
         }
 
-        var authFailure = await AuthorizeModuleActionAsync(token, PrivilegeAction.Read);
+        var (targetSystemId, authFailure) = await AuthorizeModuleActionAsync(token, PrivilegeAction.Read, idSystem);
         if (authFailure is not null)
         {
             return authFailure;
@@ -96,7 +101,7 @@ public class PrivilegesController : ControllerBase
             return BadRequest(new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del privilegio debe ser mayor a 0."));
         }
 
-        var result = await _privilegeAdminProvider.GetPrivilegeAsync(token, id, HttpContext.RequestAborted);
+        var result = await _privilegeAdminProvider.GetPrivilegeAsync(token, id, HttpContext.RequestAborted, targetSystemId);
 
         if (!result.Success || result.Data is null)
         {
@@ -109,11 +114,13 @@ public class PrivilegesController : ControllerBase
     }
 
     /// <summary>
-    /// Crea un nuevo privilegio en el sistema configurado del BFF.
+    /// Crea un nuevo privilegio en el sistema objetivo autorizado por el BFF.
     /// </summary>
     [HttpPost]
     [EnableRateLimiting("AdminMutation")]
-    public async Task<IActionResult> Create([FromBody] CreatePrivilegeRequestDto? request)
+    public async Task<IActionResult> Create(
+        [FromBody] CreatePrivilegeRequestDto? request,
+        [FromQuery] int? idSystem = null)
     {
         var token = ExtractSessionToken();
         if (string.IsNullOrWhiteSpace(token))
@@ -122,7 +129,10 @@ public class PrivilegesController : ControllerBase
             return Unauthorized(new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
         }
 
-        var authFailure = await AuthorizeModuleActionAsync(token, PrivilegeAction.Create);
+        var (targetSystemId, authFailure) = await AuthorizeModuleActionAsync(
+            token,
+            PrivilegeAction.Create,
+            request?.IdSystem ?? idSystem);
         if (authFailure is not null)
         {
             return authFailure;
@@ -143,7 +153,7 @@ public class PrivilegesController : ControllerBase
                 validationError ?? "Los datos del privilegio son obligatorios."));
         }
 
-        var result = await _privilegeAdminProvider.CreatePrivilegeAsync(token, request, HttpContext.RequestAborted);
+        var result = await _privilegeAdminProvider.CreatePrivilegeAsync(token, request, HttpContext.RequestAborted, targetSystemId);
 
         if (!result.Success || result.Data is null)
         {
@@ -160,7 +170,10 @@ public class PrivilegesController : ControllerBase
     /// </summary>
     [HttpPut("{id:int}")]
     [EnableRateLimiting("AdminMutation")]
-    public async Task<IActionResult> Update(int id, [FromBody] UpdatePrivilegeRequestDto? request)
+    public async Task<IActionResult> Update(
+        int id,
+        [FromBody] UpdatePrivilegeRequestDto? request,
+        [FromQuery] int? idSystem = null)
     {
         var token = ExtractSessionToken();
         if (string.IsNullOrWhiteSpace(token))
@@ -169,7 +182,7 @@ public class PrivilegesController : ControllerBase
             return Unauthorized(new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
         }
 
-        var authFailure = await AuthorizeModuleActionAsync(token, PrivilegeAction.Modify);
+        var (targetSystemId, authFailure) = await AuthorizeModuleActionAsync(token, PrivilegeAction.Modify, idSystem);
         if (authFailure is not null)
         {
             return authFailure;
@@ -202,7 +215,7 @@ public class PrivilegesController : ControllerBase
                 "Un privilegio no puede ser su propio padre jerárquico."));
         }
 
-        var result = await _privilegeAdminProvider.UpdatePrivilegeAsync(token, id, request, HttpContext.RequestAborted);
+        var result = await _privilegeAdminProvider.UpdatePrivilegeAsync(token, id, request, HttpContext.RequestAborted, targetSystemId);
 
         if (!result.Success || result.Data is null)
         {
@@ -221,7 +234,8 @@ public class PrivilegesController : ControllerBase
     [EnableRateLimiting("AdminMutation")]
     public async Task<IActionResult> Deactivate(
         int id,
-        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] DeactivatePrivilegeRequestDto? request = null)
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] DeactivatePrivilegeRequestDto? request = null,
+        [FromQuery] int? idSystem = null)
     {
         var token = ExtractSessionToken();
         if (string.IsNullOrWhiteSpace(token))
@@ -230,7 +244,7 @@ public class PrivilegesController : ControllerBase
             return Unauthorized(new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
         }
 
-        var authFailure = await AuthorizeModuleActionAsync(token, PrivilegeAction.Delete);
+        var (targetSystemId, authFailure) = await AuthorizeModuleActionAsync(token, PrivilegeAction.Delete, idSystem);
         if (authFailure is not null)
         {
             return authFailure;
@@ -248,7 +262,7 @@ public class PrivilegesController : ControllerBase
                 $"El motivo de inactivación no puede exceder los {MaxDelDescriptionLength} caracteres."));
         }
 
-        var result = await _privilegeAdminProvider.DeactivatePrivilegeAsync(token, id, request, HttpContext.RequestAborted);
+        var result = await _privilegeAdminProvider.DeactivatePrivilegeAsync(token, id, request, HttpContext.RequestAborted, targetSystemId);
 
         if (!result.Success || result.Data is null)
         {
@@ -265,7 +279,7 @@ public class PrivilegesController : ControllerBase
     /// </summary>
     [HttpPost("{id:int}/reactivate")]
     [EnableRateLimiting("AdminMutation")]
-    public async Task<IActionResult> Reactivate(int id)
+    public async Task<IActionResult> Reactivate(int id, [FromQuery] int? idSystem = null)
     {
         var token = ExtractSessionToken();
         if (string.IsNullOrWhiteSpace(token))
@@ -274,7 +288,7 @@ public class PrivilegesController : ControllerBase
             return Unauthorized(new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
         }
 
-        var authFailure = await AuthorizeModuleActionAsync(token, PrivilegeAction.Create);
+        var (targetSystemId, authFailure) = await AuthorizeModuleActionAsync(token, PrivilegeAction.Create, idSystem);
         if (authFailure is not null)
         {
             return authFailure;
@@ -285,7 +299,7 @@ public class PrivilegesController : ControllerBase
             return BadRequest(new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del privilegio debe ser mayor a 0."));
         }
 
-        var result = await _privilegeAdminProvider.ReactivatePrivilegeAsync(token, id, HttpContext.RequestAborted);
+        var result = await _privilegeAdminProvider.ReactivatePrivilegeAsync(token, id, HttpContext.RequestAborted, targetSystemId);
 
         if (!result.Success || result.Data is null)
         {
@@ -297,8 +311,25 @@ public class PrivilegesController : ControllerBase
         return Ok(result.Data);
     }
 
-    private async Task<IActionResult?> AuthorizeModuleActionAsync(string token, PrivilegeAction requiredAction)
+    private async Task<(int? TargetSystemId, IActionResult? Failure)> AuthorizeModuleActionAsync(
+        string token,
+        PrivilegeAction requiredAction,
+        int? requestedSystemId = null)
     {
+        var targetResolution = await _systemAdminAuthorization.AuthorizeAndResolveTargetSystemAsync(
+            token,
+            requestedSystemId,
+            HttpContext.RequestAborted);
+
+        if (!targetResolution.IsAuthorized)
+        {
+            return (null, StatusCode(
+                targetResolution.StatusCode,
+                targetResolution.Error ?? new BackendErrorDto(
+                    targetResolution.StatusCode,
+                    "Acceso restringido exclusivamente a administradores del sistema.")));
+        }
+
         var authResult = await _privilegeAuthorization.AuthorizeByActionAsync(
             token,
             ModuleAction,
@@ -307,14 +338,14 @@ public class PrivilegesController : ControllerBase
 
         if (!authResult.IsAuthorized)
         {
-            return StatusCode(
+            return (null, StatusCode(
                 authResult.StatusCode,
                 authResult.Error ?? new BackendErrorDto(
                     authResult.StatusCode,
-                    "No cuenta con permisos suficientes para realizar esta operación."));
+                    "No cuenta con permisos suficientes para realizar esta operación.")));
         }
 
-        return null;
+        return (targetResolution.TargetSystemId, null);
     }
 
     private static string? ValidatePrivilegePayload(
@@ -332,47 +363,47 @@ public class PrivilegesController : ControllerBase
 
         if (string.IsNullOrWhiteSpace(codename))
         {
-            return "El campo codename es obligatorio.";
+            return "El código es obligatorio.";
         }
 
         if (codename.Trim().Length > MaxCodenameLength)
         {
-            return $"El campo codename no puede exceder los {MaxCodenameLength} caracteres.";
+            return $"El código no puede exceder los {MaxCodenameLength} caracteres.";
         }
 
         if (string.IsNullOrWhiteSpace(groupName))
         {
-            return "El campo group_name es obligatorio.";
+            return "El grupo es obligatorio.";
         }
 
         if (groupName.Trim().Length > MaxGroupNameLength)
         {
-            return $"El campo group_name no puede exceder los {MaxGroupNameLength} caracteres.";
+            return $"El grupo no puede exceder los {MaxGroupNameLength} caracteres.";
         }
 
         if (string.IsNullOrWhiteSpace(title))
         {
-            return "El campo title es obligatorio.";
+            return "El título es obligatorio.";
         }
 
         if (title.Trim().Length > MaxTitleLength)
         {
-            return $"El campo title no puede exceder los {MaxTitleLength} caracteres.";
+            return $"El título no puede exceder los {MaxTitleLength} caracteres.";
         }
 
         if (string.IsNullOrWhiteSpace(action))
         {
-            return "El campo action es obligatorio.";
+            return "La ruta de acción es obligatoria.";
         }
 
         if (action.Trim().Length > MaxActionLength)
         {
-            return $"El campo action no puede exceder los {MaxActionLength} caracteres.";
+            return $"La ruta de acción no puede exceder los {MaxActionLength} caracteres.";
         }
 
         if (!string.IsNullOrWhiteSpace(icon) && icon.Trim().Length > MaxIconLength)
         {
-            return $"El campo icon no puede exceder los {MaxIconLength} caracteres.";
+            return $"El ícono no puede exceder los {MaxIconLength} caracteres.";
         }
 
         return null;

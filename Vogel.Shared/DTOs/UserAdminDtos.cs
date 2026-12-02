@@ -9,7 +9,7 @@ namespace Vogel.Shared.DTOs;
 public static class UserAvatarValidator
 {
     public const string InvalidAvatarMessage =
-        "El campo avatar solo admite una ruta relativa segura o una URL absoluta http(s) válida.";
+        "El avatar solo admite una ruta relativa segura o una dirección web http(s) válida.";
 
     public static bool IsValid(string? avatar)
     {
@@ -117,37 +117,40 @@ public sealed class CreateUserRequestDto : IValidatableObject
         "EMAIL"
     };
 
-    [Required(ErrorMessage = "El campo username es obligatorio.")]
-    [MaxLength(100, ErrorMessage = "El campo username no puede exceder los 100 caracteres.")]
+    [Range(1, int.MaxValue, ErrorMessage = "El sistema seleccionado no es válido.")]
+    public int? IdSystem { get; set; }
+
+    [Required(ErrorMessage = "El nombre de usuario es obligatorio.")]
+    [MaxLength(100, ErrorMessage = "El nombre de usuario no puede exceder los 100 caracteres.")]
     public string Username { get; set; } = string.Empty;
 
-    [MaxLength(128, ErrorMessage = "El campo password no puede exceder los 128 caracteres.")]
+    [MaxLength(128, ErrorMessage = "La contraseña no puede exceder los 128 caracteres.")]
     public string? Password { get; set; }
 
-    [Required(ErrorMessage = "El campo sysauth es obligatorio.")]
-    [MaxLength(20, ErrorMessage = "El campo sysauth no puede exceder los 20 caracteres.")]
+    [Required(ErrorMessage = "El método de autenticación es obligatorio.")]
+    [MaxLength(20, ErrorMessage = "El método de autenticación no puede exceder los 20 caracteres.")]
     public string Sysauth { get; set; } = "self";
 
-    [Required(ErrorMessage = "El campo mfa es obligatorio.")]
-    [MaxLength(10, ErrorMessage = "El campo mfa no puede exceder los 10 caracteres.")]
+    [Required(ErrorMessage = "La verificación en dos pasos es obligatoria.")]
+    [MaxLength(10, ErrorMessage = "La verificación en dos pasos no puede exceder los 10 caracteres.")]
     public string Mfa { get; set; } = "NO";
 
-    [MaxLength(50, ErrorMessage = "El campo alias no puede exceder los 50 caracteres.")]
+    [MaxLength(50, ErrorMessage = "El alias no puede exceder los 50 caracteres.")]
     public string? Alias { get; set; }
 
-    [Required(ErrorMessage = "El campo first_name es obligatorio.")]
-    [MaxLength(100, ErrorMessage = "El campo first_name no puede exceder los 100 caracteres.")]
+    [Required(ErrorMessage = "El nombre es obligatorio.")]
+    [MaxLength(100, ErrorMessage = "El nombre no puede exceder los 100 caracteres.")]
     public string FirstName { get; set; } = string.Empty;
 
-    [MaxLength(100, ErrorMessage = "El campo last_name no puede exceder los 100 caracteres.")]
+    [MaxLength(100, ErrorMessage = "El apellido no puede exceder los 100 caracteres.")]
     public string? LastName { get; set; }
 
-    [Required(ErrorMessage = "El campo email es obligatorio.")]
-    [MaxLength(150, ErrorMessage = "El campo email no puede exceder los 150 caracteres.")]
-    [EmailAddress(ErrorMessage = "El campo email debe tener un formato de correo electrónico válido.")]
+    [Required(ErrorMessage = "El correo electrónico es obligatorio.")]
+    [MaxLength(150, ErrorMessage = "El correo electrónico no puede exceder los 150 caracteres.")]
+    [EmailAddress(ErrorMessage = "El correo electrónico debe tener un formato de correo electrónico válido.")]
     public string Email { get; set; } = string.Empty;
 
-    [MaxLength(500, ErrorMessage = "El campo avatar no puede exceder los 500 caracteres.")]
+    [MaxLength(500, ErrorMessage = "El avatar no puede exceder los 500 caracteres.")]
     public string? Avatar { get; set; }
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
@@ -156,14 +159,14 @@ public sealed class CreateUserRequestDto : IValidatableObject
         if (!AllowedSysauthMethods.Contains(normalizedSysauth))
         {
             yield return new ValidationResult(
-                "El campo sysauth solo admite 'self', 'LDAP' u 'OIDC'.",
+                "Seleccione un método de autenticación válido (Interna, Directorio Activo o Proveedor Externo).",
                 new[] { nameof(Sysauth) });
         }
         else if (string.Equals(normalizedSysauth, "self", StringComparison.OrdinalIgnoreCase) &&
                  string.IsNullOrWhiteSpace(Password))
         {
             yield return new ValidationResult(
-                "El campo password es obligatorio cuando el método de autenticación es 'self'.",
+                "La contraseña es obligatoria para la autenticación interna.",
                 new[] { nameof(Password) });
         }
 
@@ -171,7 +174,7 @@ public sealed class CreateUserRequestDto : IValidatableObject
         if (!AllowedMfaModes.Contains(normalizedMfa))
         {
             yield return new ValidationResult(
-                "El campo mfa solo admite 'NO', 'TOTP' o 'EMAIL'.",
+                "Seleccione una opción válida de verificación en dos pasos.",
                 new[] { nameof(Mfa) });
         }
 
@@ -225,30 +228,30 @@ public sealed class UpdateUserRequestDto : IValidatableObject
         "EMAIL"
     };
 
-    [Required(ErrorMessage = "El campo sysauth es obligatorio.")]
-    [MaxLength(20, ErrorMessage = "El campo sysauth no puede exceder los 20 caracteres.")]
+    [Required(ErrorMessage = "El método de autenticación es obligatorio.")]
+    [MaxLength(20, ErrorMessage = "El método de autenticación no puede exceder los 20 caracteres.")]
     public string Sysauth { get; set; } = "self";
 
-    [Required(ErrorMessage = "El campo mfa es obligatorio.")]
-    [MaxLength(10, ErrorMessage = "El campo mfa no puede exceder los 10 caracteres.")]
+    [Required(ErrorMessage = "La verificación en dos pasos es obligatoria.")]
+    [MaxLength(10, ErrorMessage = "La verificación en dos pasos no puede exceder los 10 caracteres.")]
     public string Mfa { get; set; } = "NO";
 
-    [MaxLength(50, ErrorMessage = "El campo alias no puede exceder los 50 caracteres.")]
+    [MaxLength(50, ErrorMessage = "El alias no puede exceder los 50 caracteres.")]
     public string? Alias { get; set; }
 
-    [Required(ErrorMessage = "El campo first_name es obligatorio.")]
-    [MaxLength(100, ErrorMessage = "El campo first_name no puede exceder los 100 caracteres.")]
+    [Required(ErrorMessage = "El nombre es obligatorio.")]
+    [MaxLength(100, ErrorMessage = "El nombre no puede exceder los 100 caracteres.")]
     public string FirstName { get; set; } = string.Empty;
 
-    [MaxLength(100, ErrorMessage = "El campo last_name no puede exceder los 100 caracteres.")]
+    [MaxLength(100, ErrorMessage = "El apellido no puede exceder los 100 caracteres.")]
     public string? LastName { get; set; }
 
-    [Required(ErrorMessage = "El campo email es obligatorio.")]
-    [MaxLength(150, ErrorMessage = "El campo email no puede exceder los 150 caracteres.")]
-    [EmailAddress(ErrorMessage = "El campo email debe tener un formato de correo electrónico válido.")]
+    [Required(ErrorMessage = "El correo electrónico es obligatorio.")]
+    [MaxLength(150, ErrorMessage = "El correo electrónico no puede exceder los 150 caracteres.")]
+    [EmailAddress(ErrorMessage = "El correo electrónico debe tener un formato de correo electrónico válido.")]
     public string Email { get; set; } = string.Empty;
 
-    [MaxLength(500, ErrorMessage = "El campo avatar no puede exceder los 500 caracteres.")]
+    [MaxLength(500, ErrorMessage = "El avatar no puede exceder los 500 caracteres.")]
     public string? Avatar { get; set; }
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
@@ -257,7 +260,7 @@ public sealed class UpdateUserRequestDto : IValidatableObject
         if (!AllowedSysauthMethods.Contains(normalizedSysauth))
         {
             yield return new ValidationResult(
-                "El campo sysauth solo admite 'self', 'LDAP' u 'OIDC'.",
+                "Seleccione un método de autenticación válido (Interna, Directorio Activo o Proveedor Externo).",
                 new[] { nameof(Sysauth) });
         }
 
@@ -265,7 +268,7 @@ public sealed class UpdateUserRequestDto : IValidatableObject
         if (!AllowedMfaModes.Contains(normalizedMfa))
         {
             yield return new ValidationResult(
-                "El campo mfa solo admite 'NO', 'TOTP' o 'EMAIL'.",
+                "Seleccione una opción válida de verificación en dos pasos.",
                 new[] { nameof(Mfa) });
         }
 

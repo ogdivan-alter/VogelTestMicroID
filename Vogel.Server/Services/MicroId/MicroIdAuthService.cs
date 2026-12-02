@@ -16,6 +16,12 @@ namespace Vogel.Server.Services.MicroId;
 public sealed class MicroIdAuthService : IAuthProviderService
 {
     private const string SystemAdminModuleAction = "admsec/system";
+    private static readonly string[] AdminOnlySecurityModuleActions =
+    [
+        "admsec/priv",
+        "admsec/role",
+        "admsec/user"
+    ];
 
     private readonly IMicroIdApiClient _apiClient;
     private readonly ISystemAdminAuthorizationService _systemAdminAuthorization;
@@ -61,6 +67,29 @@ public sealed class MicroIdAuthService : IAuthProviderService
                 false,
                 StatusCodes.Status403Forbidden,
                 new BackendErrorDto(StatusCodes.Status403Forbidden, "Acceso restringido exclusivamente a administradores del sistema MicroID.")));
+
+        public Task<bool> IsConfiguredSystemAdminAsync(
+            string token,
+            string? username = null,
+            CancellationToken cancellationToken = default) => Task.FromResult(false);
+
+        public Task<SystemAdminAuthorizationResult> AuthorizeConfiguredSystemAdminAsync(
+            string token,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new SystemAdminAuthorizationResult(
+                false,
+                StatusCodes.Status403Forbidden,
+                new BackendErrorDto(StatusCodes.Status403Forbidden, "Acceso restringido exclusivamente a administradores del sistema.")));
+
+        public Task<TargetSystemResolutionResult> AuthorizeAndResolveTargetSystemAsync(
+            string token,
+            int? requestedSystemId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new TargetSystemResolutionResult(
+                false,
+                StatusCodes.Status403Forbidden,
+                null,
+                new BackendErrorDto(StatusCodes.Status403Forbidden, "Acceso restringido exclusivamente a administradores del sistema.")));
     }
 
     public async Task<AuthLoginResult> LoginAsync(
@@ -109,16 +138,21 @@ public sealed class MicroIdAuthService : IAuthProviderService
                 null);
         }
 
-        var isSystemAdmin = await _systemAdminAuthorization.IsMicroIdSystemAdminAsync(
+        var isMicroIdSystemAdmin = await _systemAdminAuthorization.IsMicroIdSystemAdminAsync(
             token,
             trimmedUsername,
             cancellationToken);
 
-        var visiblePrivilegeNodes = isSystemAdmin
-            ? loginResult.Data.Privileges
-            : loginResult.Data.Privileges
-                .Where(node => !IsSystemAdminModuleAction(node.Action))
-                .ToList();
+        var isSystemAdmin = isMicroIdSystemAdmin ||
+            await _systemAdminAuthorization.IsConfiguredSystemAdminAsync(
+                token,
+                trimmedUsername,
+                cancellationToken);
+
+        var visiblePrivilegeNodes = FilterPrivilegesByAdminStatus(
+            loginResult.Data.Privileges,
+            isMicroIdSystemAdmin,
+            isSystemAdmin).ToList();
 
         if (visiblePrivilegeNodes.Count == 0)
         {
@@ -150,14 +184,16 @@ public sealed class MicroIdAuthService : IAuthProviderService
             TypeAuthentication = typeAuth,
             AllowPasswordChange = allowPasswordChange,
             BaseRole = "Único",
-            IsMicroIdSystemAdmin = isSystemAdmin,
+            IsMicroIdSystemAdmin = isMicroIdSystemAdmin,
+            IsSystemAdmin = isSystemAdmin,
             Privileges = privileges
         };
 
         _logger.LogInformation(
-            "Autenticación MicroID exitosa para usuario '{Username}' ({PrivilegeCount} privilegios, IsMicroIdSystemAdmin: {IsSystemAdmin}).",
+            "Autenticación MicroID exitosa para usuario '{Username}' ({PrivilegeCount} privilegios, IsMicroIdSystemAdmin: {IsMicroIdAdmin}, IsSystemAdmin: {IsSystemAdmin}).",
             safeUsername,
             privileges.Count,
+            isMicroIdSystemAdmin,
             isSystemAdmin);
 
         return new AuthLoginResult(true, StatusCodes.Status200OK, string.Empty, user, token);
@@ -217,15 +253,22 @@ public sealed class MicroIdAuthService : IAuthProviderService
                 new BackendErrorDto(statusCode, errorMessage));
         }
 
-        var isSystemAdmin = await _systemAdminAuthorization.IsMicroIdSystemAdminAsync(
+        var isMicroIdSystemAdmin = await _systemAdminAuthorization.IsMicroIdSystemAdminAsync(
             bearerToken,
             effectiveUsername,
             cancellationToken);
 
+        var isSystemAdmin = isMicroIdSystemAdmin ||
+            await _systemAdminAuthorization.IsConfiguredSystemAdminAsync(
+                bearerToken,
+                effectiveUsername,
+                cancellationToken);
+
         var sourcePrivileges = authResult.Data.Privileges ?? Array.Empty<PrivilegeNodeDto>();
-        var filteredPrivileges = isSystemAdmin
-            ? sourcePrivileges
-            : sourcePrivileges.Where(node => !IsSystemAdminModuleAction(node.Action));
+        var filteredPrivileges = FilterPrivilegesByAdminStatus(
+            sourcePrivileges,
+            isMicroIdSystemAdmin,
+            isSystemAdmin);
 
         var items = filteredPrivileges
             .Select(node => new BackendPrivilegeItemDto(
@@ -444,6 +487,14 @@ public sealed class MicroIdAuthService : IAuthProviderService
         }
     };
 
+    private static IEnumerable<PrivilegeNodeDto> FilterPrivilegesByAdminStatus(
+        IEnumerable<PrivilegeNodeDto> source,
+        bool isMicroIdSystemAdmin,
+        bool isSystemAdmin) =>
+        source.Where(node =>
+            (isMicroIdSystemAdmin || !IsSystemAdminModuleAction(node.Action)) &&
+            (isSystemAdmin || !IsAdminOnlySecurityModuleAction(node.Action)));
+
     private static bool IsSystemAdminModuleAction(string? action)
     {
         if (string.IsNullOrWhiteSpace(action))
@@ -454,6 +505,19 @@ public sealed class MicroIdAuthService : IAuthProviderService
         var normalized = action.Trim().Trim('/');
         return string.Equals(normalized, SystemAdminModuleAction, StringComparison.OrdinalIgnoreCase) ||
                normalized.StartsWith($"{SystemAdminModuleAction}/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsAdminOnlySecurityModuleAction(string? action)
+    {
+        if (string.IsNullOrWhiteSpace(action))
+        {
+            return false;
+        }
+
+        var normalized = action.Trim().Trim('/');
+        return AdminOnlySecurityModuleActions.Any(restricted =>
+            string.Equals(normalized, restricted, StringComparison.OrdinalIgnoreCase) ||
+            normalized.StartsWith($"{restricted}/", StringComparison.OrdinalIgnoreCase));
     }
 
     private static (int StatusCode, string Message) MapLoginError(

@@ -29,8 +29,9 @@ public partial class AdmRoleList : ComponentBase, IDisposable
         !string.IsNullOrWhiteSpace(BlockWork?.Codename) ? BlockWork.Codename : AdmRoleState.ModuleCodename;
 
     private bool HasModuleAccess(PrivilegeAction action) =>
-        SessionState.HasPrivilegeAccessByAction(ModuleRouteAction, action) ||
-        SessionState.HasPrivilegeAccess(EffectiveCodename, action);
+        SessionState.IsSystemAdmin &&
+        (SessionState.HasPrivilegeAccessByAction(ModuleRouteAction, action) ||
+         SessionState.HasPrivilegeAccess(EffectiveCodename, action));
 
     protected bool CanRead => HasModuleAccess(PrivilegeAction.Read);
 

@@ -27,4 +27,10 @@ public class SessionValidationDto
     /// Un valor de 0 indica tolerancia cero (validar en cada ingreso a una opción).
     /// </summary>
     public int TtlSeconds { get; set; }
+
+    /// <summary>
+    /// Tiempo máximo de inactividad (en minutos) configurado en el servidor (Vogel.Server/appsettings.json)
+    /// antes de cerrar automáticamente la sesión en el cliente.
+    /// </summary>
+    public int? InactivityTimeoutMinutes { get; set; }
 }

@@ -24,6 +24,7 @@ public sealed class AdmPrivStateService : IAdmPrivStateService
     private List<PrivilegeAdminItemDto> _allItems = new();
     private List<PrivilegeAdminItemDto> _filteredItems = new();
     private List<PrivilegeAdminItemDto> _pagedItems = new();
+    private List<SystemAdminItemDto> _availableSystems = new();
 
     public AdmPrivStateService(
         HttpClient httpClient,
@@ -69,7 +70,114 @@ public sealed class AdmPrivStateService : IAdmPrivStateService
 
     public int? SelectedEditPrivilegeId { get; private set; }
 
+    public IReadOnlyList<SystemAdminItemDto> AvailableSystems => _availableSystems;
+
+    public int? SelectedSystemId { get; private set; }
+
+    public bool IsLoadingSystems { get; private set; }
+
     public event Action? OnStateChanged;
+
+    public async Task LoadAvailableSystemsAsync(CancellationToken cancellationToken = default)
+    {
+        if (!_sessionState.IsMicroIdSystemAdmin)
+        {
+            _availableSystems = new List<SystemAdminItemDto>();
+            SelectedSystemId = null;
+            IsLoadingSystems = false;
+            NotifyStateChanged();
+            return;
+        }
+
+        IsLoadingSystems = true;
+        NotifyStateChanged();
+
+        try
+        {
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, "api/systems?status=A");
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                _availableSystems = new List<SystemAdminItemDto>();
+                await _logger.LogWarningAsync(
+                    $"Consulta a api/systems?status=A rechazada con código {(int)response.StatusCode}.",
+                    nameof(AdmPrivStateService));
+                return;
+            }
+
+            var payload = await response.Content.ReadFromJsonAsync<SystemAdminListResponseDto>(cancellationToken: cancellationToken);
+            _availableSystems = (payload?.Items ?? new List<SystemAdminItemDto>())
+                .Where(s => string.Equals(s.Status, "A", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(s => s.IdSystem)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            _availableSystems = new List<SystemAdminItemDto>();
+            await _logger.LogErrorAsync(
+                "Error inesperado al consultar api/systems?status=A.",
+                ex,
+                nameof(AdmPrivStateService));
+        }
+        finally
+        {
+            IsLoadingSystems = false;
+            NotifyStateChanged();
+        }
+    }
+
+    public async Task SetSelectedSystemAsync(int? idSystem, CancellationToken cancellationToken = default)
+    {
+        if (!_sessionState.IsMicroIdSystemAdmin)
+        {
+            return;
+        }
+
+        var normalized = idSystem is > 0 ? idSystem : null;
+        if (SelectedSystemId == normalized)
+        {
+            return;
+        }
+
+        SelectedSystemId = normalized;
+        NotifyStateChanged();
+        await LoadAsync();
+    }
+
+    public async Task<IReadOnlyList<PrivilegeAdminItemDto>> GetActivePrivilegesForSystemAsync(
+        int? targetSystemId,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var uri = AppendSystemQuery("api/privileges", targetSystemId);
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, uri);
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                await _logger.LogWarningAsync(
+                    $"Consulta a {uri} para privilegios padre rechazada con código {(int)response.StatusCode}.",
+                    nameof(AdmPrivStateService));
+                return Array.Empty<PrivilegeAdminItemDto>();
+            }
+
+            var payload = await response.Content.ReadFromJsonAsync<PrivilegeAdminListResponseDto>(cancellationToken: cancellationToken);
+            return (payload?.Items ?? new List<PrivilegeAdminItemDto>())
+                .Where(p => string.Equals(p.Status, "A", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(p => p.IdPrivilege)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            await _logger.LogErrorAsync(
+                "Error inesperado al consultar privilegios activos del sistema destino.",
+                ex,
+                nameof(AdmPrivStateService));
+            return Array.Empty<PrivilegeAdminItemDto>();
+        }
+    }
 
     public async Task LoadAsync()
     {
@@ -80,8 +188,9 @@ public sealed class AdmPrivStateService : IAdmPrivStateService
         try
         {
             var token = await _sessionStorage.GetItemDecryptedAsync(AuthenticationService.BackendTokenKey);
+            var uri = AppendSystemQuery("api/privileges");
 
-            using var request = new HttpRequestMessage(HttpMethod.Get, "api/privileges");
+            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
             if (!string.IsNullOrWhiteSpace(token))
             {
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -160,7 +269,7 @@ public sealed class AdmPrivStateService : IAdmPrivStateService
         NotifyStateChanged();
     }
 
-    public async Task<PrivilegeOperationResult<PrivilegeAdminItemDto>> GetByIdAsync(int id)
+    public async Task<PrivilegeOperationResult<PrivilegeAdminItemDto>> GetByIdAsync(int id, int? targetSystemId = null)
     {
         if (id <= 0)
         {
@@ -173,7 +282,7 @@ public sealed class AdmPrivStateService : IAdmPrivStateService
 
         try
         {
-            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, $"api/privileges/{id}");
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, AppendSystemQuery($"api/privileges/{id}", targetSystemId));
             using var response = await _httpClient.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
@@ -237,7 +346,7 @@ public sealed class AdmPrivStateService : IAdmPrivStateService
 
         try
         {
-            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Post, "api/privileges", requestDto);
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Post, AppendSystemQuery("api/privileges", requestDto.IdSystem), requestDto);
             using var response = await _httpClient.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
@@ -293,7 +402,7 @@ public sealed class AdmPrivStateService : IAdmPrivStateService
         }
     }
 
-    public async Task<PrivilegeOperationResult<UpdatePrivilegeResponseDto>> UpdateAsync(int id, UpdatePrivilegeRequestDto requestDto)
+    public async Task<PrivilegeOperationResult<UpdatePrivilegeResponseDto>> UpdateAsync(int id, UpdatePrivilegeRequestDto requestDto, int? targetSystemId = null)
     {
         if (id <= 0)
         {
@@ -315,7 +424,7 @@ public sealed class AdmPrivStateService : IAdmPrivStateService
 
         try
         {
-            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Put, $"api/privileges/{id}", requestDto);
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Put, AppendSystemQuery($"api/privileges/{id}", targetSystemId), requestDto);
             using var response = await _httpClient.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
@@ -371,7 +480,7 @@ public sealed class AdmPrivStateService : IAdmPrivStateService
         }
     }
 
-    public async Task<PrivilegeOperationResult<DeactivatePrivilegeResponseDto>> DeactivateAsync(int id, DeactivatePrivilegeRequestDto? requestDto = null)
+    public async Task<PrivilegeOperationResult<DeactivatePrivilegeResponseDto>> DeactivateAsync(int id, DeactivatePrivilegeRequestDto? requestDto = null, int? targetSystemId = null)
     {
         if (id <= 0)
         {
@@ -384,7 +493,7 @@ public sealed class AdmPrivStateService : IAdmPrivStateService
 
         try
         {
-            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Delete, $"api/privileges/{id}", requestDto);
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Delete, AppendSystemQuery($"api/privileges/{id}", targetSystemId), requestDto);
             using var response = await _httpClient.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
@@ -440,7 +549,7 @@ public sealed class AdmPrivStateService : IAdmPrivStateService
         }
     }
 
-    public async Task<PrivilegeOperationResult<ReactivatePrivilegeResponseDto>> ReactivateAsync(int id)
+    public async Task<PrivilegeOperationResult<ReactivatePrivilegeResponseDto>> ReactivateAsync(int id, int? targetSystemId = null)
     {
         SuccessMessage = null;
 
@@ -457,7 +566,7 @@ public sealed class AdmPrivStateService : IAdmPrivStateService
 
         try
         {
-            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Post, $"api/privileges/{id}/reactivate");
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Post, AppendSystemQuery($"api/privileges/{id}/reactivate", targetSystemId));
             using var response = await _httpClient.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
@@ -572,8 +681,11 @@ public sealed class AdmPrivStateService : IAdmPrivStateService
         _allItems = new List<PrivilegeAdminItemDto>();
         _filteredItems = new List<PrivilegeAdminItemDto>();
         _pagedItems = new List<PrivilegeAdminItemDto>();
+        _availableSystems = new List<SystemAdminItemDto>();
+        SelectedSystemId = null;
         CurrentPage = 1;
         IsLoading = false;
+        IsLoadingSystems = false;
         NotifyStateChanged();
     }
 
@@ -690,6 +802,17 @@ public sealed class AdmPrivStateService : IAdmPrivStateService
             .Skip((CurrentPage - 1) * PageSize)
             .Take(PageSize)
             .ToList();
+    }
+
+    private string AppendSystemQuery(string baseUri, int? targetSystemId = null)
+    {
+        var effectiveId = _sessionState.IsMicroIdSystemAdmin
+            ? (targetSystemId is > 0 ? targetSystemId : SelectedSystemId)
+            : null;
+
+        return effectiveId is > 0
+            ? $"{baseUri}?idSystem={effectiveId.Value}"
+            : baseUri;
     }
 
     private async Task<HttpRequestMessage> CreateAuthenticatedRequestAsync(

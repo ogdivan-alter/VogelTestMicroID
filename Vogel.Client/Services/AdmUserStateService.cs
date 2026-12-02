@@ -33,6 +33,7 @@ public sealed class AdmUserStateService : IAdmUserStateService
     private List<UserAdminItemDto> _allItems = new();
     private List<UserAdminItemDto> _filteredItems = new();
     private List<UserAdminItemDto> _pagedItems = new();
+    private List<SystemAdminItemDto> _availableSystems = new();
 
     public AdmUserStateService(
         HttpClient httpClient,
@@ -84,7 +85,80 @@ public sealed class AdmUserStateService : IAdmUserStateService
 
     public int? SelectedEditId { get; private set; }
 
+    public IReadOnlyList<SystemAdminItemDto> AvailableSystems => _availableSystems;
+
+    public int? SelectedSystemId { get; private set; }
+
+    public bool IsLoadingSystems { get; private set; }
+
     public event Action? OnStateChanged;
+
+    public async Task LoadAvailableSystemsAsync(CancellationToken cancellationToken = default)
+    {
+        if (!_sessionState.IsMicroIdSystemAdmin)
+        {
+            _availableSystems = new List<SystemAdminItemDto>();
+            SelectedSystemId = null;
+            IsLoadingSystems = false;
+            NotifyStateChanged();
+            return;
+        }
+
+        IsLoadingSystems = true;
+        NotifyStateChanged();
+
+        try
+        {
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, "api/systems?status=A");
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                _availableSystems = new List<SystemAdminItemDto>();
+                await _logger.LogWarningAsync(
+                    $"Consulta a api/systems?status=A rechazada con código {(int)response.StatusCode}.",
+                    nameof(AdmUserStateService));
+                return;
+            }
+
+            var payload = await response.Content.ReadFromJsonAsync<SystemAdminListResponseDto>(cancellationToken: cancellationToken);
+            _availableSystems = (payload?.Items ?? new List<SystemAdminItemDto>())
+                .Where(s => string.Equals(s.Status, "A", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(s => s.IdSystem)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            _availableSystems = new List<SystemAdminItemDto>();
+            await _logger.LogErrorAsync(
+                "Error inesperado al consultar api/systems?status=A.",
+                ex,
+                nameof(AdmUserStateService));
+        }
+        finally
+        {
+            IsLoadingSystems = false;
+            NotifyStateChanged();
+        }
+    }
+
+    public async Task SetSelectedSystemAsync(int? idSystem, CancellationToken cancellationToken = default)
+    {
+        if (!_sessionState.IsMicroIdSystemAdmin)
+        {
+            return;
+        }
+
+        var normalized = idSystem is > 0 ? idSystem : null;
+        if (SelectedSystemId == normalized)
+        {
+            return;
+        }
+
+        SelectedSystemId = normalized;
+        NotifyStateChanged();
+        await LoadAsync();
+    }
 
     public async Task LoadAsync()
     {
@@ -94,7 +168,7 @@ public sealed class AdmUserStateService : IAdmUserStateService
 
         try
         {
-            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, "api/users");
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, AppendSystemQuery("api/users"));
             using var response = await _httpClient.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
@@ -167,7 +241,7 @@ public sealed class AdmUserStateService : IAdmUserStateService
         NotifyStateChanged();
     }
 
-    public async Task<UserOperationResult<UserAdminItemDto>> GetByIdAsync(int id)
+    public async Task<UserOperationResult<UserAdminItemDto>> GetByIdAsync(int id, int? targetSystemId = null)
     {
         if (id <= 0)
         {
@@ -180,7 +254,7 @@ public sealed class AdmUserStateService : IAdmUserStateService
 
         try
         {
-            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, $"api/users/{id}");
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, AppendSystemQuery($"api/users/{id}", targetSystemId));
             using var response = await _httpClient.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
@@ -240,7 +314,7 @@ public sealed class AdmUserStateService : IAdmUserStateService
 
         try
         {
-            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Post, "api/users", requestDto);
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Post, AppendSystemQuery("api/users", requestDto.IdSystem), requestDto);
             using var response = await _httpClient.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
@@ -292,7 +366,7 @@ public sealed class AdmUserStateService : IAdmUserStateService
         }
     }
 
-    public async Task<UserOperationResult<UpdateUserResponseDto>> UpdateAsync(int id, UpdateUserRequestDto requestDto)
+    public async Task<UserOperationResult<UpdateUserResponseDto>> UpdateAsync(int id, UpdateUserRequestDto requestDto, int? targetSystemId = null)
     {
         if (id <= 0)
         {
@@ -314,7 +388,7 @@ public sealed class AdmUserStateService : IAdmUserStateService
 
         try
         {
-            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Put, $"api/users/{id}", requestDto);
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Put, AppendSystemQuery($"api/users/{id}", targetSystemId), requestDto);
             using var response = await _httpClient.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
@@ -366,7 +440,7 @@ public sealed class AdmUserStateService : IAdmUserStateService
         }
     }
 
-    public async Task<UserOperationResult<DeactivateUserResponseDto>> DeactivateAsync(int id, DeactivateUserRequestDto? requestDto = null)
+    public async Task<UserOperationResult<DeactivateUserResponseDto>> DeactivateAsync(int id, DeactivateUserRequestDto? requestDto = null, int? targetSystemId = null)
     {
         if (id <= 0)
         {
@@ -379,7 +453,7 @@ public sealed class AdmUserStateService : IAdmUserStateService
 
         try
         {
-            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Delete, $"api/users/{id}", requestDto);
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Delete, AppendSystemQuery($"api/users/{id}", targetSystemId), requestDto);
             using var response = await _httpClient.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
@@ -431,7 +505,7 @@ public sealed class AdmUserStateService : IAdmUserStateService
         }
     }
 
-    public async Task<UserOperationResult<ReactivateUserResponseDto>> ReactivateAsync(int id)
+    public async Task<UserOperationResult<ReactivateUserResponseDto>> ReactivateAsync(int id, int? targetSystemId = null)
     {
         SuccessMessage = null;
 
@@ -448,7 +522,7 @@ public sealed class AdmUserStateService : IAdmUserStateService
 
         try
         {
-            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Post, $"api/users/{id}/reactivate");
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Post, AppendSystemQuery($"api/users/{id}/reactivate", targetSystemId));
             using var response = await _httpClient.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
@@ -559,8 +633,11 @@ public sealed class AdmUserStateService : IAdmUserStateService
         _allItems = new List<UserAdminItemDto>();
         _filteredItems = new List<UserAdminItemDto>();
         _pagedItems = new List<UserAdminItemDto>();
+        _availableSystems = new List<SystemAdminItemDto>();
+        SelectedSystemId = null;
         CurrentPage = 1;
         IsLoading = false;
+        IsLoadingSystems = false;
         NotifyStateChanged();
     }
 
@@ -707,6 +784,17 @@ public sealed class AdmUserStateService : IAdmUserStateService
             .Skip((CurrentPage - 1) * PageSize)
             .Take(PageSize)
             .ToList();
+    }
+
+    private string AppendSystemQuery(string baseUri, int? targetSystemId = null)
+    {
+        var effectiveId = _sessionState.IsMicroIdSystemAdmin
+            ? (targetSystemId is > 0 ? targetSystemId : SelectedSystemId)
+            : null;
+
+        return effectiveId is > 0
+            ? $"{baseUri}?idSystem={effectiveId.Value}"
+            : baseUri;
     }
 
     private async Task<HttpRequestMessage> CreateAuthenticatedRequestAsync(

@@ -40,4 +40,8 @@ public interface IAuthProviderService
         string? token,
         ChangePasswordRequestDto request,
         CancellationToken cancellationToken = default);
+
+    Task LogoutAsync(
+        string? token,
+        CancellationToken cancellationToken = default) => Task.CompletedTask;
 }

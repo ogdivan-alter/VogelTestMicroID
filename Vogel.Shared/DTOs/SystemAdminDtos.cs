@@ -50,17 +50,17 @@ public sealed class CreateSystemRequestDto : IValidatableObject
         "OIDC"
     };
 
-    [Required(ErrorMessage = "El campo alias es obligatorio.")]
-    [MaxLength(50, ErrorMessage = "El campo alias no puede exceder los 50 caracteres.")]
-    [RegularExpression(@"^[a-zA-Z0-9_-]+$", ErrorMessage = "El campo alias solo puede contener caracteres alfanuméricos, guiones y guiones bajos.")]
+    [Required(ErrorMessage = "El alias es obligatorio.")]
+    [MaxLength(50, ErrorMessage = "El alias no puede exceder los 50 caracteres.")]
+    [RegularExpression(@"^[a-zA-Z0-9_-]+$", ErrorMessage = "El alias solo puede contener caracteres alfanuméricos, guiones y guiones bajos.")]
     public string Alias { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "El campo name es obligatorio.")]
-    [MaxLength(150, ErrorMessage = "El campo name no puede exceder los 150 caracteres.")]
+    [Required(ErrorMessage = "El nombre es obligatorio.")]
+    [MaxLength(150, ErrorMessage = "El nombre no puede exceder los 150 caracteres.")]
     public string Name { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Debe seleccionar al menos una opción de autenticación.")]
-    [MinLength(1, ErrorMessage = "Debe seleccionar al menos una opción de autenticación ('self', 'LDAP', 'OIDC').")]
+    [MinLength(1, ErrorMessage = "Debe seleccionar al menos una opción de autenticación.")]
     public List<string> AuthOptions { get; set; } = new();
 
     public bool AllowSelfRegistration { get; set; }
@@ -70,7 +70,7 @@ public sealed class CreateSystemRequestDto : IValidatableObject
         if (AuthOptions is null || AuthOptions.Count == 0)
         {
             yield return new ValidationResult(
-                "Debe seleccionar al menos una opción de autenticación ('self', 'LDAP', 'OIDC').",
+                "Debe seleccionar al menos una opción de autenticación.",
                 new[] { nameof(AuthOptions) });
             yield break;
         }
@@ -81,7 +81,7 @@ public sealed class CreateSystemRequestDto : IValidatableObject
             if (!AllowedAuthMethods.Contains(trimmed))
             {
                 yield return new ValidationResult(
-                    "Las opciones de autenticación permitidas son únicamente 'self', 'LDAP' y 'OIDC'.",
+                    "Las opciones de autenticación permitidas son Interna, Directorio Activo y Proveedor Externo.",
                     new[] { nameof(AuthOptions) });
                 yield break;
             }
@@ -115,12 +115,12 @@ public sealed class UpdateSystemRequestDto : IValidatableObject
         "OIDC"
     };
 
-    [Required(ErrorMessage = "El campo name es obligatorio.")]
-    [MaxLength(150, ErrorMessage = "El campo name no puede exceder los 150 caracteres.")]
+    [Required(ErrorMessage = "El nombre es obligatorio.")]
+    [MaxLength(150, ErrorMessage = "El nombre no puede exceder los 150 caracteres.")]
     public string Name { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Debe seleccionar al menos una opción de autenticación.")]
-    [MinLength(1, ErrorMessage = "Debe seleccionar al menos una opción de autenticación ('self', 'LDAP', 'OIDC').")]
+    [MinLength(1, ErrorMessage = "Debe seleccionar al menos una opción de autenticación.")]
     public List<string> AuthOptions { get; set; } = new();
 
     public bool AllowSelfRegistration { get; set; }
@@ -130,7 +130,7 @@ public sealed class UpdateSystemRequestDto : IValidatableObject
         if (AuthOptions is null || AuthOptions.Count == 0)
         {
             yield return new ValidationResult(
-                "Debe seleccionar al menos una opción de autenticación ('self', 'LDAP', 'OIDC').",
+                "Debe seleccionar al menos una opción de autenticación.",
                 new[] { nameof(AuthOptions) });
             yield break;
         }
@@ -141,7 +141,7 @@ public sealed class UpdateSystemRequestDto : IValidatableObject
             if (!AllowedAuthMethods.Contains(trimmed))
             {
                 yield return new ValidationResult(
-                    "Las opciones de autenticación permitidas son únicamente 'self', 'LDAP' y 'OIDC'.",
+                    "Las opciones de autenticación permitidas son Interna, Directorio Activo y Proveedor Externo.",
                     new[] { nameof(AuthOptions) });
                 yield break;
             }

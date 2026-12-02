@@ -58,6 +58,15 @@ public partial class AdmSystemList : ComponentBase, IDisposable
 
     protected bool IsReactivating(int idSystem) => ReactivatingSystemId == idSystem;
 
+    protected static string FormatAuthOption(string? option) =>
+        option?.Trim().ToUpperInvariant() switch
+        {
+            "SELF" => "Interna",
+            "LDAP" => "Directorio Activo",
+            "OIDC" => "Proveedor Externo",
+            _ => option ?? string.Empty
+        };
+
     protected Task HandlePageChangedAsync(int page)
     {
         AdmSystemState.SetPage(page);

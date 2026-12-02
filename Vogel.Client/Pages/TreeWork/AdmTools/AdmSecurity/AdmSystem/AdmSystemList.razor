@@ -59,7 +59,7 @@ else
                 <div class="adm-system-list__badges">
                     @foreach (var authOpt in item.AuthOptions)
                     {
-                        <span class="vogel-badge vogel-badge--info">@authOpt</span>
+                        <span class="vogel-badge vogel-badge--info">@FormatAuthOption(authOpt)</span>
                     }
                 </div>
             </td>

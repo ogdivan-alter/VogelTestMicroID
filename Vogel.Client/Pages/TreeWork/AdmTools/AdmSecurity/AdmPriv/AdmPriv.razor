@@ -1,7 +1,10 @@
 @page "/admsec/priv"
 @namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmPriv
 
-<WorkViewFrame BlockWork="@ModuleBlockWork" ShowActionToolbar="false" />
+@if (SessionState.IsAuthenticated && SessionState.IsSystemAdmin)
+{
+    <WorkViewFrame BlockWork="@ModuleBlockWork" ShowActionToolbar="false" />
+}
 
 @code {
     private BlockWork CreateBlockWork() => new()

@@ -39,7 +39,8 @@ public sealed class MockPrivilegeAdminService : IPrivilegeAdminProviderService
     public async Task<PrivilegeAdminListResult> ListPrivilegesAsync(
         string token,
         string? status = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -52,6 +53,7 @@ public sealed class MockPrivilegeAdminService : IPrivilegeAdminProviderService
 
         await EnsureInitializedAsync(cancellationToken);
 
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
         var normalizedStatus = string.IsNullOrWhiteSpace(status)
             ? null
             : status.Trim().ToUpperInvariant();
@@ -61,8 +63,9 @@ public sealed class MockPrivilegeAdminService : IPrivilegeAdminProviderService
         try
         {
             snapshot = _items
-                .Where(item => normalizedStatus is null or "ALL" ||
-                               string.Equals(item.Status, normalizedStatus, StringComparison.OrdinalIgnoreCase))
+                .Where(item => item.IdSystem == effectiveSystemId &&
+                               (normalizedStatus is null or "ALL" ||
+                                string.Equals(item.Status, normalizedStatus, StringComparison.OrdinalIgnoreCase)))
                 .Select(CloneItem)
                 .ToList();
         }
@@ -73,8 +76,8 @@ public sealed class MockPrivilegeAdminService : IPrivilegeAdminProviderService
 
         var response = new PrivilegeAdminListResponseDto
         {
-            SystemCode = MockSystemCode,
-            IdSystem = MockSystemId,
+            SystemCode = effectiveSystemId == MockSystemId ? MockSystemCode : $"Sistema #{effectiveSystemId}",
+            IdSystem = effectiveSystemId,
             Items = snapshot,
             Total = snapshot.Count
         };
@@ -89,7 +92,8 @@ public sealed class MockPrivilegeAdminService : IPrivilegeAdminProviderService
     public async Task<PrivilegeAdminDetailResult> GetPrivilegeAsync(
         string token,
         int idPrivilege,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -110,11 +114,12 @@ public sealed class MockPrivilegeAdminService : IPrivilegeAdminProviderService
         }
 
         await EnsureInitializedAsync(cancellationToken);
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
 
         await _syncLock.WaitAsync(cancellationToken);
         try
         {
-            var item = _items.FirstOrDefault(p => p.IdPrivilege == idPrivilege);
+            var item = _items.FirstOrDefault(p => p.IdPrivilege == idPrivilege && p.IdSystem == effectiveSystemId);
             if (item is null || !string.Equals(item.Status, "A", StringComparison.OrdinalIgnoreCase))
             {
                 return new PrivilegeAdminDetailResult(
@@ -135,7 +140,8 @@ public sealed class MockPrivilegeAdminService : IPrivilegeAdminProviderService
     public async Task<CreatePrivilegeResult> CreatePrivilegeAsync(
         string token,
         CreatePrivilegeRequestDto request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -183,13 +189,14 @@ public sealed class MockPrivilegeAdminService : IPrivilegeAdminProviderService
                 }
             }
 
+            var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
             var newId = _nextId++;
             var now = DateTimeOffset.UtcNow;
 
             var newItem = new PrivilegeAdminItemDto
             {
                 IdPrivilege = newId,
-                IdSystem = MockSystemId,
+                IdSystem = effectiveSystemId,
                 IdParent = parentId,
                 Codename = request.Codename.Trim(),
                 GroupName = request.GroupName.Trim(),
@@ -204,7 +211,7 @@ public sealed class MockPrivilegeAdminService : IPrivilegeAdminProviderService
             var response = new CreatePrivilegeResponseDto
             {
                 IdPrivilege = newId,
-                IdSystem = MockSystemId,
+                IdSystem = effectiveSystemId,
                 Status = "A",
                 DateCreation = now
             };
@@ -225,7 +232,8 @@ public sealed class MockPrivilegeAdminService : IPrivilegeAdminProviderService
         string token,
         int idPrivilege,
         UpdatePrivilegeRequestDto request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -276,7 +284,8 @@ public sealed class MockPrivilegeAdminService : IPrivilegeAdminProviderService
         await _syncLock.WaitAsync(cancellationToken);
         try
         {
-            var item = _items.FirstOrDefault(p => p.IdPrivilege == idPrivilege);
+            var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
+            var item = _items.FirstOrDefault(p => p.IdPrivilege == idPrivilege && p.IdSystem == effectiveSystemId);
             if (item is null || !string.Equals(item.Status, "A", StringComparison.OrdinalIgnoreCase))
             {
                 return new UpdatePrivilegeResult(
@@ -346,7 +355,8 @@ public sealed class MockPrivilegeAdminService : IPrivilegeAdminProviderService
         string token,
         int idPrivilege,
         DeactivatePrivilegeRequestDto? request = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -380,7 +390,8 @@ public sealed class MockPrivilegeAdminService : IPrivilegeAdminProviderService
         await _syncLock.WaitAsync(cancellationToken);
         try
         {
-            var item = _items.FirstOrDefault(p => p.IdPrivilege == idPrivilege);
+            var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
+            var item = _items.FirstOrDefault(p => p.IdPrivilege == idPrivilege && p.IdSystem == effectiveSystemId);
             if (item is null || !string.Equals(item.Status, "A", StringComparison.OrdinalIgnoreCase))
             {
                 return new DeactivatePrivilegeResult(
@@ -414,7 +425,8 @@ public sealed class MockPrivilegeAdminService : IPrivilegeAdminProviderService
     public async Task<ReactivatePrivilegeResult> ReactivatePrivilegeAsync(
         string token,
         int idPrivilege,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -439,7 +451,8 @@ public sealed class MockPrivilegeAdminService : IPrivilegeAdminProviderService
         await _syncLock.WaitAsync(cancellationToken);
         try
         {
-            var item = _items.FirstOrDefault(p => p.IdPrivilege == idPrivilege);
+            var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
+            var item = _items.FirstOrDefault(p => p.IdPrivilege == idPrivilege && p.IdSystem == effectiveSystemId);
             if (item is null)
             {
                 return new ReactivatePrivilegeResult(
@@ -491,6 +504,9 @@ public sealed class MockPrivilegeAdminService : IPrivilegeAdminProviderService
             _syncLock.Release();
         }
     }
+
+    private static int ResolveEffectiveSystemId(int? targetSystemId) =>
+        targetSystemId is > 0 ? targetSystemId.Value : MockSystemId;
 
     private async Task EnsureInitializedAsync(CancellationToken cancellationToken)
     {
@@ -623,47 +639,47 @@ public sealed class MockPrivilegeAdminService : IPrivilegeAdminProviderService
 
         if (string.IsNullOrWhiteSpace(codename))
         {
-            return "El campo codename es obligatorio.";
+            return "El código es obligatorio.";
         }
 
         if (codename.Trim().Length > MaxCodenameLength)
         {
-            return $"El campo codename no puede exceder los {MaxCodenameLength} caracteres.";
+            return $"El código no puede exceder los {MaxCodenameLength} caracteres.";
         }
 
         if (string.IsNullOrWhiteSpace(groupName))
         {
-            return "El campo group_name es obligatorio.";
+            return "El grupo es obligatorio.";
         }
 
         if (groupName.Trim().Length > MaxGroupNameLength)
         {
-            return $"El campo group_name no puede exceder los {MaxGroupNameLength} caracteres.";
+            return $"El grupo no puede exceder los {MaxGroupNameLength} caracteres.";
         }
 
         if (string.IsNullOrWhiteSpace(title))
         {
-            return "El campo title es obligatorio.";
+            return "El título es obligatorio.";
         }
 
         if (title.Trim().Length > MaxTitleLength)
         {
-            return $"El campo title no puede exceder los {MaxTitleLength} caracteres.";
+            return $"El título no puede exceder los {MaxTitleLength} caracteres.";
         }
 
         if (string.IsNullOrWhiteSpace(action))
         {
-            return "El campo action es obligatorio.";
+            return "La ruta de acción es obligatoria.";
         }
 
         if (action.Trim().Length > MaxActionLength)
         {
-            return $"El campo action no puede exceder los {MaxActionLength} caracteres.";
+            return $"La ruta de acción no puede exceder los {MaxActionLength} caracteres.";
         }
 
         if (!string.IsNullOrWhiteSpace(icon) && icon.Trim().Length > MaxIconLength)
         {
-            return $"El campo icon no puede exceder los {MaxIconLength} caracteres.";
+            return $"El ícono no puede exceder los {MaxIconLength} caracteres.";
         }
 
         return null;

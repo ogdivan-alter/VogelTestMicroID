@@ -1,6 +1,29 @@
 @namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmPriv
 
 <div class="vogel-filter-panel adm-priv-filter" role="search" aria-label="Filtros de privilegios">
+    @if (CanSelectSystem)
+    {
+        <div class="adm-priv-filter__row">
+            <label for="adm-priv-filter-system"
+                   class="vogel-master-field__label adm-priv-filter__label">SISTEMA</label>
+            <div class="adm-priv-filter__control vogel-select-container">
+                <select id="adm-priv-filter-system"
+                        class="vogel-form-select"
+                        value="@SelectedSystemValue"
+                        @onchange="HandleSystemChangedAsync"
+                        disabled="@AdmPrivState.IsLoading">
+                    @foreach (var sys in AdmPrivState.AvailableSystems)
+                    {
+                        <option value="@sys.IdSystem">@($"{sys.Alias} — {sys.Name}")</option>
+                    }
+                </select>
+                <span class="vogel-select-chevron" aria-hidden="true">
+                    <img src="icons/chevron-down.svg" alt="" aria-hidden="true" />
+                </span>
+            </div>
+        </div>
+    }
+
     <div class="adm-priv-filter__row">
         <span id="adm-priv-filter-status-label"
               class="vogel-master-field__label adm-priv-filter__label">ESTADO</span>
@@ -42,7 +65,7 @@
             <input id="adm-priv-filter-title"
                    type="text"
                    class="vogel-input vogel-filter-input"
-                   placeholder="Filtrar por título (title)..."
+                   placeholder="Filtrar por título..."
                    value="@AdmPrivState.TitleFilter"
                    @oninput="HandleTitleInput" />
             @if (HasTitleFilter)
@@ -58,20 +81,20 @@
 
     <div class="adm-priv-filter__row">
         <label for="adm-priv-filter-parent"
-               class="vogel-master-field__label adm-priv-filter__label">ID_PARENT</label>
+               class="vogel-master-field__label adm-priv-filter__label">PRIVILEGIO PADRE</label>
         <div class="adm-priv-filter__control adm-priv-filter__parent">
             <input id="adm-priv-filter-parent"
                    type="number"
                    class="vogel-input vogel-filter-input adm-priv-filter__parent-input"
-                   placeholder="Filtrar por id_parent..."
+                   placeholder="Filtrar por ID de privilegio padre..."
                    value="@AdmPrivState.IdParentFilter"
                    @oninput="HandleIdParentInput" />
             @if (HasIdParentFilter)
             {
                 <button type="button"
                         class="vogel-btn-clear"
-                        title="Limpiar filtro de id_parent"
-                        aria-label="Limpiar filtro de id_parent"
+                        title="Limpiar filtro de privilegio padre"
+                        aria-label="Limpiar filtro de privilegio padre"
                         @onclick="ClearIdParentFilter">&times;</button>
             }
         </div>

@@ -66,7 +66,8 @@ public sealed class MockUserAdminService : IUserAdminProviderService
         string? status = null,
         string? sysauth = null,
         string? search = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -89,6 +90,7 @@ public sealed class MockUserAdminService : IUserAdminProviderService
 
         await EnsureInitializedAsync(cancellationToken);
 
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
         var normalizedStatus = string.IsNullOrWhiteSpace(status)
             ? null
             : status.Trim().ToUpperInvariant();
@@ -103,7 +105,7 @@ public sealed class MockUserAdminService : IUserAdminProviderService
         try
         {
             IEnumerable<UserAdminItemDto> query = _users
-                .Where(u => _userSystemLinks.Contains((u.IdUser, MockSystemId)));
+                .Where(u => _userSystemLinks.Contains((u.IdUser, effectiveSystemId)));
 
             if (normalizedStatus is "A" or "I")
             {
@@ -137,8 +139,8 @@ public sealed class MockUserAdminService : IUserAdminProviderService
 
         var response = new UserAdminListResponseDto
         {
-            SystemCode = MockSystemCode,
-            IdSystem = MockSystemId,
+            SystemCode = effectiveSystemId == MockSystemId ? MockSystemCode : $"Sistema #{effectiveSystemId}",
+            IdSystem = effectiveSystemId,
             Items = snapshot,
             Total = snapshot.Count
         };
@@ -153,7 +155,8 @@ public sealed class MockUserAdminService : IUserAdminProviderService
     public async Task<UserAdminDetailResult> GetUserAsync(
         string token,
         int idUser,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -174,17 +177,18 @@ public sealed class MockUserAdminService : IUserAdminProviderService
         }
 
         await EnsureInitializedAsync(cancellationToken);
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
 
         await _syncLock.WaitAsync(cancellationToken);
         try
         {
-            if (!_userSystemLinks.Contains((idUser, MockSystemId)))
+            if (!_userSystemLinks.Contains((idUser, effectiveSystemId)))
             {
                 return new UserAdminDetailResult(
                     false,
                     StatusCodes.Status404NotFound,
                     null,
-                    new BackendErrorDto(StatusCodes.Status404NotFound, "El usuario solicitado no existe o no se encuentra vinculado al sistema configurado."));
+                    new BackendErrorDto(StatusCodes.Status404NotFound, "El usuario solicitado no existe o no se encuentra vinculado al sistema seleccionado."));
             }
 
             var item = _users.FirstOrDefault(u => u.IdUser == idUser);
@@ -208,7 +212,8 @@ public sealed class MockUserAdminService : IUserAdminProviderService
     public async Task<CreateUserResult> CreateUserAsync(
         string token,
         CreateUserRequestDto request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -271,15 +276,16 @@ public sealed class MockUserAdminService : IUserAdminProviderService
                 UserCreation = executingUser
             };
 
+            var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
             _users.Add(newItem);
-            _userSystemLinks.Add((newId, MockSystemId));
+            _userSystemLinks.Add((newId, effectiveSystemId));
 
             var response = new CreateUserResponseDto
             {
                 IdUser = newId,
                 ExternalId = externalId,
                 Username = trimmedUsername,
-                IdSystem = MockSystemId,
+                IdSystem = effectiveSystemId,
                 IdUserSystem = newUserSystemId,
                 Status = "A",
                 DateCreation = now
@@ -302,7 +308,8 @@ public sealed class MockUserAdminService : IUserAdminProviderService
         string token,
         int idUser,
         UpdateUserRequestDto request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -338,13 +345,13 @@ public sealed class MockUserAdminService : IUserAdminProviderService
         await _syncLock.WaitAsync(cancellationToken);
         try
         {
-            if (!_userSystemLinks.Contains((idUser, MockSystemId)))
+            if (!_userSystemLinks.Contains((idUser, ResolveEffectiveSystemId(targetSystemId))))
             {
                 return new UpdateUserResult(
                     false,
                     StatusCodes.Status404NotFound,
                     null,
-                    new BackendErrorDto(StatusCodes.Status404NotFound, "El usuario solicitado no existe o no se encuentra vinculado al sistema configurado."));
+                    new BackendErrorDto(StatusCodes.Status404NotFound, "El usuario solicitado no existe o no se encuentra vinculado al sistema seleccionado."));
             }
 
             var item = _users.FirstOrDefault(u => u.IdUser == idUser);
@@ -397,7 +404,8 @@ public sealed class MockUserAdminService : IUserAdminProviderService
         string token,
         int idUser,
         DeactivateUserRequestDto? request = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -446,13 +454,13 @@ public sealed class MockUserAdminService : IUserAdminProviderService
         await _syncLock.WaitAsync(cancellationToken);
         try
         {
-            if (!_userSystemLinks.Contains((idUser, MockSystemId)))
+            if (!_userSystemLinks.Contains((idUser, ResolveEffectiveSystemId(targetSystemId))))
             {
                 return new DeactivateUserResult(
                     false,
                     StatusCodes.Status404NotFound,
                     null,
-                    new BackendErrorDto(StatusCodes.Status404NotFound, "El usuario solicitado no existe o no se encuentra vinculado al sistema configurado."));
+                    new BackendErrorDto(StatusCodes.Status404NotFound, "El usuario solicitado no existe o no se encuentra vinculado al sistema seleccionado."));
             }
 
             var item = _users.FirstOrDefault(u => u.IdUser == idUser);
@@ -502,7 +510,8 @@ public sealed class MockUserAdminService : IUserAdminProviderService
     public async Task<ReactivateUserResult> ReactivateUserAsync(
         string token,
         int idUser,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -524,17 +533,18 @@ public sealed class MockUserAdminService : IUserAdminProviderService
 
         await EnsureInitializedAsync(cancellationToken);
         var executingUser = ResolveExecutingUser(token);
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
 
         await _syncLock.WaitAsync(cancellationToken);
         try
         {
-            if (!_userSystemLinks.Contains((idUser, MockSystemId)))
+            if (!_userSystemLinks.Contains((idUser, effectiveSystemId)))
             {
                 return new ReactivateUserResult(
                     false,
                     StatusCodes.Status422UnprocessableEntity,
                     null,
-                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "El usuario solicitado no existe en el sistema configurado."));
+                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "El usuario solicitado no existe en el sistema seleccionado."));
             }
 
             var item = _users.FirstOrDefault(u => u.IdUser == idUser);
@@ -560,7 +570,7 @@ public sealed class MockUserAdminService : IUserAdminProviderService
             item.Status = "A";
             item.DateModification = now;
             item.UserModification = executingUser;
-            _userSystemLinks.Add((item.IdUser, MockSystemId));
+            _userSystemLinks.Add((item.IdUser, effectiveSystemId));
 
             var response = new ReactivateUserResponseDto
             {
@@ -581,6 +591,9 @@ public sealed class MockUserAdminService : IUserAdminProviderService
             _syncLock.Release();
         }
     }
+
+    private static int ResolveEffectiveSystemId(int? targetSystemId) =>
+        targetSystemId is > 0 ? targetSystemId.Value : MockSystemId;
 
     private async Task EnsureInitializedAsync(CancellationToken cancellationToken)
     {
@@ -676,35 +689,35 @@ public sealed class MockUserAdminService : IUserAdminProviderService
 
         if (string.IsNullOrWhiteSpace(request.Username))
         {
-            return "El campo username es obligatorio.";
+            return "El nombre de usuario es obligatorio.";
         }
 
         if (request.Username.Trim().Length > MaxUsernameLength)
         {
-            return $"El campo username no puede exceder los {MaxUsernameLength} caracteres.";
+            return $"El nombre de usuario no puede exceder los {MaxUsernameLength} caracteres.";
         }
 
         var normalizedSysauth = request.Sysauth?.Trim() ?? string.Empty;
         if (!AllowedSysauthMethods.Contains(normalizedSysauth))
         {
-            return "El campo sysauth solo admite 'self', 'LDAP' u 'OIDC'.";
+            return "Seleccione un método de autenticación válido (Interna, Directorio Activo o Proveedor Externo).";
         }
 
         if (string.Equals(normalizedSysauth, "self", StringComparison.OrdinalIgnoreCase))
         {
             if (string.IsNullOrWhiteSpace(request.Password))
             {
-                return "El campo password es obligatorio cuando el método de autenticación es 'self'.";
+                return "La contraseña es obligatoria para la autenticación interna.";
             }
 
             if (request.Password.Length > MaxPasswordLength)
             {
-                return $"El campo password no puede exceder los {MaxPasswordLength} caracteres.";
+                return $"La contraseña no puede exceder los {MaxPasswordLength} caracteres.";
             }
         }
         else if (!string.IsNullOrEmpty(request.Password) && request.Password.Length > MaxPasswordLength)
         {
-            return $"El campo password no puede exceder los {MaxPasswordLength} caracteres.";
+            return $"La contraseña no puede exceder los {MaxPasswordLength} caracteres.";
         }
 
         return ValidateCommonFields(
@@ -726,7 +739,7 @@ public sealed class MockUserAdminService : IUserAdminProviderService
         var normalizedSysauth = request.Sysauth?.Trim() ?? string.Empty;
         if (!AllowedSysauthMethods.Contains(normalizedSysauth))
         {
-            return "El campo sysauth solo admite 'self', 'LDAP' u 'OIDC'.";
+            return "Seleccione un método de autenticación válido (Interna, Directorio Activo o Proveedor Externo).";
         }
 
         return ValidateCommonFields(
@@ -749,50 +762,50 @@ public sealed class MockUserAdminService : IUserAdminProviderService
         var normalizedMfa = mfa?.Trim() ?? string.Empty;
         if (!AllowedMfaModes.Contains(normalizedMfa))
         {
-            return "El campo mfa solo admite 'NO', 'TOTP' o 'EMAIL'.";
+            return "Seleccione una opción válida de verificación en dos pasos.";
         }
 
         if (!string.IsNullOrWhiteSpace(alias) && alias.Trim().Length > MaxAliasLength)
         {
-            return $"El campo alias no puede exceder los {MaxAliasLength} caracteres.";
+            return $"El alias no puede exceder los {MaxAliasLength} caracteres.";
         }
 
         if (string.IsNullOrWhiteSpace(firstName))
         {
-            return "El campo first_name es obligatorio.";
+            return "El nombre es obligatorio.";
         }
 
         if (firstName.Trim().Length > MaxFirstNameLength)
         {
-            return $"El campo first_name no puede exceder los {MaxFirstNameLength} caracteres.";
+            return $"El nombre no puede exceder los {MaxFirstNameLength} caracteres.";
         }
 
         if (!string.IsNullOrWhiteSpace(lastName) && lastName.Trim().Length > MaxLastNameLength)
         {
-            return $"El campo last_name no puede exceder los {MaxLastNameLength} caracteres.";
+            return $"El apellido no puede exceder los {MaxLastNameLength} caracteres.";
         }
 
         if (string.IsNullOrWhiteSpace(email))
         {
-            return "El campo email es obligatorio.";
+            return "El correo electrónico es obligatorio.";
         }
 
         var trimmedEmail = email.Trim();
         if (trimmedEmail.Length > MaxEmailLength)
         {
-            return $"El campo email no puede exceder los {MaxEmailLength} caracteres.";
+            return $"El correo electrónico no puede exceder los {MaxEmailLength} caracteres.";
         }
 
         if (!EmailValidator.IsValid(trimmedEmail))
         {
-            return "El campo email debe tener un formato de correo electrónico válido.";
+            return "El correo electrónico debe tener un formato de correo electrónico válido.";
         }
 
         if (!string.IsNullOrWhiteSpace(avatar))
         {
             if (avatar.Trim().Length > MaxAvatarLength)
             {
-                return $"El campo avatar no puede exceder los {MaxAvatarLength} caracteres.";
+                return $"El avatar no puede exceder los {MaxAvatarLength} caracteres.";
             }
 
             if (!UserAvatarValidator.IsValid(avatar))

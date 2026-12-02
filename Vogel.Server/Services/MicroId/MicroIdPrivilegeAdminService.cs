@@ -35,7 +35,8 @@ public sealed class MicroIdPrivilegeAdminService : IPrivilegeAdminProviderServic
     public async Task<PrivilegeAdminListResult> ListPrivilegesAsync(
         string token,
         string? status = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -46,10 +47,11 @@ public sealed class MicroIdPrivilegeAdminService : IPrivilegeAdminProviderServic
                 new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
         }
 
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
         var normalizedStatus = NormalizeStatusFilter(status);
 
         var request = new MicroIdListPrivilegeRequest(
-            IdSystem: _options.SystemNumericId,
+            IdSystem: effectiveSystemId,
             Filter: new MicroIdListPrivilegeFilter(
                 Status: normalizedStatus,
                 GroupName: null,
@@ -82,8 +84,8 @@ public sealed class MicroIdPrivilegeAdminService : IPrivilegeAdminProviderServic
 
         var response = new PrivilegeAdminListResponseDto
         {
-            SystemCode = _options.SystemId,
-            IdSystem = result.Data.IdSystem > 0 ? result.Data.IdSystem : _options.SystemNumericId,
+            SystemCode = effectiveSystemId == _options.SystemNumericId ? _options.SystemId : $"Sistema #{effectiveSystemId}",
+            IdSystem = result.Data.IdSystem > 0 ? result.Data.IdSystem : effectiveSystemId,
             Items = items,
             Total = result.Data.Total >= items.Count ? result.Data.Total : items.Count
         };
@@ -99,7 +101,8 @@ public sealed class MicroIdPrivilegeAdminService : IPrivilegeAdminProviderServic
     public async Task<PrivilegeAdminDetailResult> GetPrivilegeAsync(
         string token,
         int idPrivilege,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -118,6 +121,8 @@ public sealed class MicroIdPrivilegeAdminService : IPrivilegeAdminProviderServic
                 null,
                 new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del privilegio debe ser mayor a 0."));
         }
+
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
 
         var result = await _apiClient.PostAsync<MicroIdGetPrivilegeRequest, MicroIdPrivilegeDetailResponse>(
             "priv/get",
@@ -145,19 +150,19 @@ public sealed class MicroIdPrivilegeAdminService : IPrivilegeAdminProviderServic
                 new BackendErrorDto(statusCode, errorMessage));
         }
 
-        if (result.Data.IdSystem != _options.SystemNumericId)
+        if (result.Data.IdSystem != effectiveSystemId)
         {
             _logger.LogWarning(
-                "Acceso bloqueado en /priv/get: el privilegio {PrivilegeId} pertenece al sistema {ReturnedSystemId} y no al sistema configurado {ConfiguredSystemId}.",
+                "Acceso bloqueado en /priv/get: el privilegio {PrivilegeId} pertenece al sistema {ReturnedSystemId} y no al sistema objetivo {TargetSystemId}.",
                 idPrivilege,
                 result.Data.IdSystem,
-                _options.SystemNumericId);
+                effectiveSystemId);
 
             return new PrivilegeAdminDetailResult(
                 false,
                 StatusCodes.Status403Forbidden,
                 null,
-                new BackendErrorDto(StatusCodes.Status403Forbidden, "El privilegio solicitado no pertenece al sistema configurado."));
+                new BackendErrorDto(StatusCodes.Status403Forbidden, "El privilegio solicitado no pertenece al sistema seleccionado."));
         }
 
         return new PrivilegeAdminDetailResult(
@@ -170,7 +175,8 @@ public sealed class MicroIdPrivilegeAdminService : IPrivilegeAdminProviderServic
     public async Task<CreatePrivilegeResult> CreatePrivilegeAsync(
         string token,
         CreatePrivilegeRequestDto request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -198,8 +204,10 @@ public sealed class MicroIdPrivilegeAdminService : IPrivilegeAdminProviderServic
                 new BackendErrorDto(StatusCodes.Status400BadRequest, validationError ?? "Solicitud de creación de privilegio inválida."));
         }
 
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
+
         var payload = new MicroIdCreatePrivilegeRequest(
-            IdSystem: _options.SystemNumericId,
+            IdSystem: effectiveSystemId,
             IdParent: request.IdParent.HasValue && request.IdParent.Value > 0 ? request.IdParent.Value : 0,
             Codename: request.Codename.Trim(),
             GroupName: request.GroupName.Trim(),
@@ -252,7 +260,8 @@ public sealed class MicroIdPrivilegeAdminService : IPrivilegeAdminProviderServic
         string token,
         int idPrivilege,
         UpdatePrivilegeRequestDto request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -298,7 +307,7 @@ public sealed class MicroIdPrivilegeAdminService : IPrivilegeAdminProviderServic
                 new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "Un privilegio no puede ser su propio padre jerárquico."));
         }
 
-        var ownershipCheck = await GetPrivilegeAsync(token, idPrivilege, cancellationToken);
+        var ownershipCheck = await GetPrivilegeAsync(token, idPrivilege, cancellationToken, targetSystemId);
         if (!ownershipCheck.Success)
         {
             var ownershipStatus = ownershipCheck.StatusCode == StatusCodes.Status404NotFound
@@ -368,7 +377,8 @@ public sealed class MicroIdPrivilegeAdminService : IPrivilegeAdminProviderServic
         string token,
         int idPrivilege,
         DeactivatePrivilegeRequestDto? request = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -401,7 +411,7 @@ public sealed class MicroIdPrivilegeAdminService : IPrivilegeAdminProviderServic
                 new BackendErrorDto(StatusCodes.Status400BadRequest, $"El motivo de inactivación no puede exceder los {MaxDelDescriptionLength} caracteres."));
         }
 
-        var ownershipCheck = await GetPrivilegeAsync(token, idPrivilege, cancellationToken);
+        var ownershipCheck = await GetPrivilegeAsync(token, idPrivilege, cancellationToken, targetSystemId);
         if (!ownershipCheck.Success)
         {
             var ownershipStatus = ownershipCheck.StatusCode == StatusCodes.Status404NotFound
@@ -466,7 +476,8 @@ public sealed class MicroIdPrivilegeAdminService : IPrivilegeAdminProviderServic
     public async Task<ReactivatePrivilegeResult> ReactivatePrivilegeAsync(
         string token,
         int idPrivilege,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -486,7 +497,9 @@ public sealed class MicroIdPrivilegeAdminService : IPrivilegeAdminProviderServic
                 new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del privilegio debe ser mayor a 0."));
         }
 
-        var ownershipList = await ListPrivilegesAsync(token, status: "I", cancellationToken);
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
+
+        var ownershipList = await ListPrivilegesAsync(token, status: "I", cancellationToken, effectiveSystemId);
         if (!ownershipList.Success || ownershipList.Data is null)
         {
             return new ReactivatePrivilegeResult(
@@ -498,17 +511,17 @@ public sealed class MicroIdPrivilegeAdminService : IPrivilegeAdminProviderServic
                     "No fue posible validar la pertenencia del privilegio."));
         }
 
-        var belongsToConfiguredSystem = ownershipList.Data.Items.Any(item =>
+        var belongsToTargetSystem = ownershipList.Data.Items.Any(item =>
             item.IdPrivilege == idPrivilege &&
-            item.IdSystem == _options.SystemNumericId &&
+            item.IdSystem == effectiveSystemId &&
             string.Equals(item.Status, "I", StringComparison.OrdinalIgnoreCase));
 
-        if (!belongsToConfiguredSystem)
+        if (!belongsToTargetSystem)
         {
             _logger.LogWarning(
-                "Reactivación bloqueada en /priv/reactivate: el privilegio {PrivilegeId} no existe como inactivo en el sistema configurado {ConfiguredSystemId}.",
+                "Reactivación bloqueada en /priv/reactivate: el privilegio {PrivilegeId} no existe como inactivo en el sistema {TargetSystemId}.",
                 idPrivilege,
-                _options.SystemNumericId);
+                effectiveSystemId);
 
             return new ReactivatePrivilegeResult(
                 false,
@@ -516,7 +529,7 @@ public sealed class MicroIdPrivilegeAdminService : IPrivilegeAdminProviderServic
                 null,
                 new BackendErrorDto(
                     StatusCodes.Status422UnprocessableEntity,
-                    "El privilegio solicitado no existe como inactivo en el sistema configurado."));
+                    "El privilegio solicitado no existe como inactivo en el sistema seleccionado."));
         }
 
         var payload = new MicroIdReactivatePrivilegeRequest(IdPrivilege: idPrivilege);
@@ -561,6 +574,9 @@ public sealed class MicroIdPrivilegeAdminService : IPrivilegeAdminProviderServic
         return new ReactivatePrivilegeResult(true, StatusCodes.Status200OK, response, null);
     }
 
+    private int ResolveEffectiveSystemId(int? targetSystemId) =>
+        targetSystemId is > 0 ? targetSystemId.Value : _options.SystemNumericId;
+
     private static PrivilegeAdminItemDto MapToAdminItemDto(MicroIdPrivilegeDetailResponse item)
     {
         return new PrivilegeAdminItemDto
@@ -592,47 +608,47 @@ public sealed class MicroIdPrivilegeAdminService : IPrivilegeAdminProviderServic
 
         if (string.IsNullOrWhiteSpace(codename))
         {
-            return "El campo codename es obligatorio.";
+            return "El código es obligatorio.";
         }
 
         if (codename.Trim().Length > MaxCodenameLength)
         {
-            return $"El campo codename no puede exceder los {MaxCodenameLength} caracteres.";
+            return $"El código no puede exceder los {MaxCodenameLength} caracteres.";
         }
 
         if (string.IsNullOrWhiteSpace(groupName))
         {
-            return "El campo group_name es obligatorio.";
+            return "El grupo es obligatorio.";
         }
 
         if (groupName.Trim().Length > MaxGroupNameLength)
         {
-            return $"El campo group_name no puede exceder los {MaxGroupNameLength} caracteres.";
+            return $"El grupo no puede exceder los {MaxGroupNameLength} caracteres.";
         }
 
         if (string.IsNullOrWhiteSpace(title))
         {
-            return "El campo title es obligatorio.";
+            return "El título es obligatorio.";
         }
 
         if (title.Trim().Length > MaxTitleLength)
         {
-            return $"El campo title no puede exceder los {MaxTitleLength} caracteres.";
+            return $"El título no puede exceder los {MaxTitleLength} caracteres.";
         }
 
         if (string.IsNullOrWhiteSpace(action))
         {
-            return "El campo action es obligatorio.";
+            return "La ruta de acción es obligatoria.";
         }
 
         if (action.Trim().Length > MaxActionLength)
         {
-            return $"El campo action no puede exceder los {MaxActionLength} caracteres.";
+            return $"La ruta de acción no puede exceder los {MaxActionLength} caracteres.";
         }
 
         if (!string.IsNullOrWhiteSpace(icon) && icon.Trim().Length > MaxIconLength)
         {
-            return $"El campo icon no puede exceder los {MaxIconLength} caracteres.";
+            return $"El ícono no puede exceder los {MaxIconLength} caracteres.";
         }
 
         return null;

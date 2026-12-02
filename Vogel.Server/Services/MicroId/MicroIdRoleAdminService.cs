@@ -36,7 +36,8 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
         string token,
         string? status = null,
         string? search = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -57,10 +58,11 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
                 new BackendErrorDto(StatusCodes.Status400BadRequest, $"El filtro de búsqueda no puede exceder los {MaxSearchLength} caracteres."));
         }
 
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
         var normalizedStatus = NormalizeStatusFilter(status);
 
         var request = new MicroIdListRoleRequest(
-            IdSystem: _options.SystemNumericId,
+            IdSystem: effectiveSystemId,
             Filter: new MicroIdListRoleFilter(
                 Status: normalizedStatus,
                 Search: trimmedSearch));
@@ -87,14 +89,14 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
         }
 
         var items = result.Data.Items
-            .Where(r => r.IdSystem == _options.SystemNumericId)
+            .Where(r => r.IdSystem == effectiveSystemId)
             .Select(MapToAdminItemDto)
             .ToList();
 
         var response = new RoleAdminListResponseDto
         {
-            SystemCode = _options.SystemId,
-            IdSystem = result.Data.IdSystem > 0 ? result.Data.IdSystem : _options.SystemNumericId,
+            SystemCode = effectiveSystemId == _options.SystemNumericId ? _options.SystemId : $"Sistema #{effectiveSystemId}",
+            IdSystem = result.Data.IdSystem > 0 ? result.Data.IdSystem : effectiveSystemId,
             Items = items,
             Total = items.Count
         };
@@ -110,7 +112,8 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
     public async Task<RoleAdminDetailResult> GetRoleAsync(
         string token,
         int idRole,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -129,6 +132,8 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
                 null,
                 new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del rol debe ser mayor a 0."));
         }
+
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
 
         var result = await _apiClient.PostAsync<MicroIdGetRoleRequest, MicroIdRoleDetailResponse>(
             "role/get",
@@ -157,13 +162,13 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
                 new BackendErrorDto(statusCode, errorMessage));
         }
 
-        if (result.Data.IdSystem != _options.SystemNumericId)
+        if (result.Data.IdSystem != effectiveSystemId)
         {
             _logger.LogWarning(
-                "Anti-BOLA/IDOR en /role/get: el rol {RoleId} pertenece al sistema {ReturnedSystemId} y no al sistema configurado {ConfiguredSystemId}.",
+                "Anti-BOLA/IDOR en /role/get: el rol {RoleId} pertenece al sistema {ReturnedSystemId} y no al sistema objetivo {TargetSystemId}.",
                 idRole,
                 result.Data.IdSystem,
-                _options.SystemNumericId);
+                effectiveSystemId);
 
             return new RoleAdminDetailResult(
                 false,
@@ -182,7 +187,8 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
     public async Task<CreateRoleResult> CreateRoleAsync(
         string token,
         CreateRoleRequestDto request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -207,8 +213,10 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
                 new BackendErrorDto(StatusCodes.Status400BadRequest, validationError ?? "Solicitud de creación de rol inválida."));
         }
 
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
+
         var payload = new MicroIdCreateRoleRequest(
-            IdSystem: _options.SystemNumericId,
+            IdSystem: effectiveSystemId,
             Codename: request.Codename.Trim(),
             Name: request.Name.Trim(),
             Description: string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
@@ -260,7 +268,8 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
         string token,
         int idRole,
         UpdateRoleRequestDto request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -294,7 +303,7 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
                 new BackendErrorDto(StatusCodes.Status400BadRequest, validationError ?? "Solicitud de actualización de rol inválida."));
         }
 
-        var ownershipError = await VerifyActiveRoleOwnershipAsync(token, idRole, cancellationToken);
+        var ownershipError = await VerifyActiveRoleOwnershipAsync(token, idRole, ResolveEffectiveSystemId(targetSystemId), cancellationToken);
         if (ownershipError is not null)
         {
             return new UpdateRoleResult(
@@ -356,7 +365,8 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
         string token,
         int idRole,
         DeactivateRoleRequestDto? request = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -389,7 +399,7 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
                 new BackendErrorDto(StatusCodes.Status400BadRequest, $"El motivo de inactivación no puede exceder los {MaxDelDescriptionLength} caracteres."));
         }
 
-        var ownershipError = await VerifyActiveRoleOwnershipAsync(token, idRole, cancellationToken);
+        var ownershipError = await VerifyActiveRoleOwnershipAsync(token, idRole, ResolveEffectiveSystemId(targetSystemId), cancellationToken);
         if (ownershipError is not null)
         {
             return new DeactivateRoleResult(
@@ -450,7 +460,8 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
     public async Task<ReactivateRoleResult> ReactivateRoleAsync(
         string token,
         int idRole,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -470,7 +481,9 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
                 new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del rol debe ser mayor a 0."));
         }
 
-        var ownershipList = await ListRolesAsync(token, status: "I", search: null, cancellationToken);
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
+
+        var ownershipList = await ListRolesAsync(token, status: "I", search: null, cancellationToken, effectiveSystemId);
         if (!ownershipList.Success || ownershipList.Data is null)
         {
             return new ReactivateRoleResult(
@@ -482,17 +495,17 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
                     "No fue posible validar la pertenencia del rol."));
         }
 
-        var belongsToConfiguredSystem = ownershipList.Data.Items.Any(item =>
+        var belongsToTargetSystem = ownershipList.Data.Items.Any(item =>
             item.IdRole == idRole &&
-            item.IdSystem == _options.SystemNumericId &&
+            item.IdSystem == effectiveSystemId &&
             string.Equals(item.Status, "I", StringComparison.OrdinalIgnoreCase));
 
-        if (!belongsToConfiguredSystem)
+        if (!belongsToTargetSystem)
         {
             _logger.LogWarning(
-                "Reactivación bloqueada en /role/reactivate: el rol {RoleId} no existe como inactivo en el sistema configurado {ConfiguredSystemId}.",
+                "Reactivación bloqueada en /role/reactivate: el rol {RoleId} no existe como inactivo en el sistema {TargetSystemId}.",
                 idRole,
-                _options.SystemNumericId);
+                effectiveSystemId);
 
             return new ReactivateRoleResult(
                 false,
@@ -500,7 +513,7 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
                 null,
                 new BackendErrorDto(
                     StatusCodes.Status422UnprocessableEntity,
-                    "El rol solicitado no existe como inactivo en el sistema configurado."));
+                    "El rol solicitado no existe como inactivo en el sistema seleccionado."));
         }
 
         var payload = new MicroIdReactivateRoleRequest(IdRole: idRole);
@@ -549,6 +562,7 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
     private async Task<(int StatusCode, BackendErrorDto Error)?> VerifyActiveRoleOwnershipAsync(
         string token,
         int idRole,
+        int effectiveSystemId,
         CancellationToken cancellationToken)
     {
         var getResult = await _apiClient.PostAsync<MicroIdGetRoleRequest, MicroIdRoleDetailResponse>(
@@ -568,21 +582,24 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
             return (statusCode, new BackendErrorDto(statusCode, errorMessage));
         }
 
-        if (getResult.Data.IdSystem != _options.SystemNumericId)
+        if (getResult.Data.IdSystem != effectiveSystemId)
         {
             _logger.LogWarning(
-                "Anti-BOLA/IDOR bloqueado sobre rol {RoleId}: pertenece al sistema {ReturnedSystemId} y no al sistema configurado {ConfiguredSystemId}.",
+                "Anti-BOLA/IDOR bloqueado sobre rol {RoleId}: pertenece al sistema {ReturnedSystemId} y no al sistema objetivo {TargetSystemId}.",
                 idRole,
                 getResult.Data.IdSystem,
-                _options.SystemNumericId);
+                effectiveSystemId);
 
             return (
                 StatusCodes.Status404NotFound,
-                new BackendErrorDto(StatusCodes.Status404NotFound, "El rol solicitado no existe o no pertenece al sistema configurado."));
+                new BackendErrorDto(StatusCodes.Status404NotFound, "El rol solicitado no existe o no pertenece al sistema seleccionado."));
         }
 
         return null;
     }
+
+    private int ResolveEffectiveSystemId(int? targetSystemId) =>
+        targetSystemId is > 0 ? targetSystemId.Value : _options.SystemNumericId;
 
     private static RoleAdminItemDto MapToAdminItemDto(MicroIdRoleDetailResponse item)
     {
@@ -609,27 +626,27 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
     {
         if (string.IsNullOrWhiteSpace(codename))
         {
-            return "El campo codename es obligatorio.";
+            return "El código es obligatorio.";
         }
 
         if (codename.Trim().Length > MaxCodenameLength)
         {
-            return $"El campo codename no puede exceder los {MaxCodenameLength} caracteres.";
+            return $"El código no puede exceder los {MaxCodenameLength} caracteres.";
         }
 
         if (string.IsNullOrWhiteSpace(name))
         {
-            return "El campo name es obligatorio.";
+            return "El nombre es obligatorio.";
         }
 
         if (name.Trim().Length > MaxNameLength)
         {
-            return $"El campo name no puede exceder los {MaxNameLength} caracteres.";
+            return $"El nombre no puede exceder los {MaxNameLength} caracteres.";
         }
 
         if (!string.IsNullOrWhiteSpace(description) && description.Trim().Length > MaxDescriptionLength)
         {
-            return $"El campo description no puede exceder los {MaxDescriptionLength} caracteres.";
+            return $"La descripción no puede exceder los {MaxDescriptionLength} caracteres.";
         }
 
         return null;
@@ -674,7 +691,7 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
 
         if (isDuplicateCodename)
         {
-            return (StatusCodes.Status422UnprocessableEntity, "Ya existe un rol activo con el codename especificado en el sistema.");
+            return (StatusCodes.Status422UnprocessableEntity, "Ya existe un rol activo con el código especificado en el sistema.");
         }
 
         return code switch

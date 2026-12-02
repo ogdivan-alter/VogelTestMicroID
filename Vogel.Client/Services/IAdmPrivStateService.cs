@@ -106,6 +106,21 @@ public interface IAdmPrivStateService
     int? SelectedEditPrivilegeId { get; }
 
     /// <summary>
+    /// Catálogo de sistemas activos disponibles para selección multi-sistema (solo administradores de MicroID).
+    /// </summary>
+    IReadOnlyList<SystemAdminItemDto> AvailableSystems { get; }
+
+    /// <summary>
+    /// Identificador del sistema actualmente seleccionado en el filtro multi-sistema (null = sistema configurado).
+    /// </summary>
+    int? SelectedSystemId { get; }
+
+    /// <summary>
+    /// Indica si se encuentra cargando el catálogo de sistemas disponibles.
+    /// </summary>
+    bool IsLoadingSystems { get; }
+
+    /// <summary>
     /// Evento disparado cada vez que cambia el estado, los datos o los filtros.
     /// </summary>
     event Action? OnStateChanged;
@@ -114,6 +129,21 @@ public interface IAdmPrivStateService
     /// Consulta el catálogo administrativo de privilegios al BFF (GET api/privileges).
     /// </summary>
     Task LoadAsync();
+
+    /// <summary>
+    /// Carga los sistemas activos disponibles (GET api/systems?status=A) únicamente para administradores de MicroID.
+    /// </summary>
+    Task LoadAvailableSystemsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Actualiza el sistema seleccionado en el filtro multi-sistema y recarga el catálogo de privilegios.
+    /// </summary>
+    Task SetSelectedSystemAsync(int? idSystem, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Obtiene los privilegios activos del sistema especificado para poblar el selector de privilegio padre en el formulario.
+    /// </summary>
+    Task<IReadOnlyList<PrivilegeAdminItemDto>> GetActivePrivilegesForSystemAsync(int? targetSystemId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Almacena en memoria el identificador del privilegio que se editará en /admsec/priv/edit.
@@ -128,7 +158,7 @@ public interface IAdmPrivStateService
     /// <summary>
     /// Obtiene el detalle fresco de un privilegio activo desde el BFF (GET api/privileges/{id}).
     /// </summary>
-    Task<PrivilegeOperationResult<PrivilegeAdminItemDto>> GetByIdAsync(int id);
+    Task<PrivilegeOperationResult<PrivilegeAdminItemDto>> GetByIdAsync(int id, int? targetSystemId = null);
 
     /// <summary>
     /// Crea un nuevo privilegio en el BFF (POST api/privileges) y refresca el catálogo local si tiene éxito.
@@ -138,17 +168,17 @@ public interface IAdmPrivStateService
     /// <summary>
     /// Actualiza un privilegio activo en el BFF (PUT api/privileges/{id}) y refresca el catálogo local si tiene éxito.
     /// </summary>
-    Task<PrivilegeOperationResult<UpdatePrivilegeResponseDto>> UpdateAsync(int id, UpdatePrivilegeRequestDto request);
+    Task<PrivilegeOperationResult<UpdatePrivilegeResponseDto>> UpdateAsync(int id, UpdatePrivilegeRequestDto request, int? targetSystemId = null);
 
     /// <summary>
     /// Inactiva lógicamente un privilegio activo en el BFF (DELETE api/privileges/{id}) y refresca el catálogo local si tiene éxito.
     /// </summary>
-    Task<PrivilegeOperationResult<DeactivatePrivilegeResponseDto>> DeactivateAsync(int id, DeactivatePrivilegeRequestDto? request = null);
+    Task<PrivilegeOperationResult<DeactivatePrivilegeResponseDto>> DeactivateAsync(int id, DeactivatePrivilegeRequestDto? request = null, int? targetSystemId = null);
 
     /// <summary>
     /// Reactiva lógicamente un privilegio inactivo en el BFF (POST api/privileges/{id}/reactivate) y refresca el catálogo local si tiene éxito.
     /// </summary>
-    Task<PrivilegeOperationResult<ReactivatePrivilegeResponseDto>> ReactivateAsync(int id);
+    Task<PrivilegeOperationResult<ReactivatePrivilegeResponseDto>> ReactivateAsync(int id, int? targetSystemId = null);
 
     /// <summary>
     /// Limpia los mensajes de éxito y error publicados en el estado compartido.

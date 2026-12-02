@@ -44,8 +44,14 @@ public class User
 
     /// <summary>
     /// Indica si el usuario autenticado es administrador del sistema base MICROID
-    /// (posee un rol activo con is_admin = true en MICROID).
+    /// (posee un rol activo de administrador en el sistema base).
     /// Calculado exclusivamente en el servidor (BFF); por defecto false (fail-closed).
     /// </summary>
     public bool IsMicroIdSystemAdmin { get; set; }
+
+    /// <summary>
+    /// Indica si el usuario autenticado posee un rol activo de administrador en el sistema
+    /// en el cual inició sesión. Calculado exclusivamente en el servidor (BFF); por defecto false (fail-closed).
+    /// </summary>
+    public bool IsSystemAdmin { get; set; }
 }

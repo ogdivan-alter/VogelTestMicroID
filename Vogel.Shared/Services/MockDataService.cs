@@ -798,19 +798,33 @@ public class MockDataService : IMockDataService
 
     public Task<bool> HasActiveMicroIdAdminRoleAsync(string username)
     {
-        if (string.IsNullOrWhiteSpace(username))
-        {
-            return Task.FromResult(false);
-        }
-
-        var normalizedUsername = username.Trim();
-
         var microIdSystem = _mockSystems.FirstOrDefault(s =>
             s.IdSystem == MicroIdBaseSystemId &&
             string.Equals(s.Alias, MicroIdBaseSystemAlias, StringComparison.OrdinalIgnoreCase) &&
             string.Equals(s.Status, "A", StringComparison.OrdinalIgnoreCase));
 
         if (microIdSystem is null)
+        {
+            return Task.FromResult(false);
+        }
+
+        return HasActiveSystemAdminRoleAsync(username, microIdSystem.IdSystem);
+    }
+
+    public Task<bool> HasActiveSystemAdminRoleAsync(string username, int idSystem)
+    {
+        if (string.IsNullOrWhiteSpace(username) || idSystem <= 0)
+        {
+            return Task.FromResult(false);
+        }
+
+        var normalizedUsername = username.Trim();
+
+        var targetSystem = _mockSystems.FirstOrDefault(s =>
+            s.IdSystem == idSystem &&
+            string.Equals(s.Status, "A", StringComparison.OrdinalIgnoreCase));
+
+        if (targetSystem is null)
         {
             return Task.FromResult(false);
         }
@@ -824,11 +838,11 @@ public class MockDataService : IMockDataService
             return Task.FromResult(false);
         }
 
-        var isLinkedToMicroId = _mockUserSystemLinks.Any(link =>
+        var isLinkedToSystem = _mockUserSystemLinks.Any(link =>
             link.IdUser == adminUser.IdUser &&
-            link.IdSystem == microIdSystem.IdSystem);
+            link.IdSystem == targetSystem.IdSystem);
 
-        if (!isLinkedToMicroId)
+        if (!isLinkedToSystem)
         {
             return Task.FromResult(false);
         }
@@ -838,13 +852,13 @@ public class MockDataService : IMockDataService
             .Select(ur => ur.IdRole)
             .ToHashSet();
 
-        var hasActiveAdminRoleInMicroId = _mockRoles.Any(r =>
+        var hasActiveAdminRoleInSystem = _mockRoles.Any(r =>
             assignedRoleIds.Contains(r.IdRole) &&
-            r.IdSystem == microIdSystem.IdSystem &&
+            r.IdSystem == targetSystem.IdSystem &&
             r.IsAdmin &&
             string.Equals(r.Status, "A", StringComparison.OrdinalIgnoreCase));
 
-        return Task.FromResult(hasActiveAdminRoleInMicroId);
+        return Task.FromResult(hasActiveAdminRoleInSystem);
     }
 
     private List<Privilege> BuildSecurityUserPrivileges(bool read, bool create, bool modify, bool delete)

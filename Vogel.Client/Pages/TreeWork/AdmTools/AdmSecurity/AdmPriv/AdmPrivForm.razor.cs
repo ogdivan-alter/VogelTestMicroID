@@ -45,6 +45,8 @@ public partial class AdmPrivForm : ComponentBase, IDisposable
 
     protected int IdPrivilege { get; private set; }
     protected int EffectiveIdSystem { get; private set; }
+    protected int? SelectedTargetSystemId { get; private set; }
+    protected bool IsLoadingParents { get; private set; }
     protected string Status { get; private set; } = "A";
 
     protected string Codename { get; set; } = string.Empty;
@@ -56,6 +58,7 @@ public partial class AdmPrivForm : ComponentBase, IDisposable
     protected string DelDescription { get; set; } = string.Empty;
 
     private readonly Dictionary<string, string> _fieldErrors = new(StringComparer.Ordinal);
+    private List<PrivilegeAdminItemDto> _targetSystemParentPrivileges = new();
     private string? _lastInitializedRouteKey;
 
     private const string ModuleRouteAction = "/admsec/priv";
@@ -69,8 +72,30 @@ public partial class AdmPrivForm : ComponentBase, IDisposable
     protected bool CanDelete => HasModuleAccess(PrivilegeAction.Delete);
 
     private bool HasModuleAccess(PrivilegeAction action) =>
-        SessionState.HasPrivilegeAccessByAction(ModuleRouteAction, action) ||
-        SessionState.HasPrivilegeAccess(AdmPrivState.ModuleCodename, action);
+        SessionState.IsSystemAdmin &&
+        (SessionState.HasPrivilegeAccessByAction(ModuleRouteAction, action) ||
+         SessionState.HasPrivilegeAccess(AdmPrivState.ModuleCodename, action));
+
+    protected bool IsRouteAuthorized =>
+        SessionState.IsAuthenticated &&
+        SessionState.IsSystemAdmin &&
+        (string.Equals(GetNormalizedRelativePath(), "admsec/priv/edit", StringComparison.OrdinalIgnoreCase)
+            ? CanRead
+            : CanCreate);
+
+    protected IReadOnlyList<SystemAdminItemDto> AvailableSystems => AdmPrivState.AvailableSystems;
+
+    protected bool CanSelectSystem =>
+        SessionState.IsMicroIdSystemAdmin && !IsEditMode && AvailableSystems.Count > 0;
+
+    protected string SelectedSystemValue
+    {
+        get
+        {
+            var effectiveId = SelectedTargetSystemId ?? EffectiveIdSystem;
+            return effectiveId > 0 ? effectiveId.ToString() : string.Empty;
+        }
+    }
 
     protected bool IsReadOnlyView => IsEditMode && !CanModify;
 
@@ -106,7 +131,7 @@ public partial class AdmPrivForm : ComponentBase, IDisposable
     }
 
     protected IEnumerable<PrivilegeAdminItemDto> AvailableParentPrivileges =>
-        AdmPrivState.AllItems
+        (!IsEditMode && CanSelectSystem ? _targetSystemParentPrivileges : AdmPrivState.AllItems)
             .Where(p => string.Equals(p.Status, "A", StringComparison.OrdinalIgnoreCase)
                         && (!IsEditMode || p.IdPrivilege != IdPrivilege))
             .OrderBy(p => p.IdPrivilege);
@@ -117,6 +142,14 @@ public partial class AdmPrivForm : ComponentBase, IDisposable
         {
             AdmPrivState.ClearSelectedEditPrivilegeId();
             NavigationManager.NavigateTo("/login", replace: true);
+            return;
+        }
+
+        if (!SessionState.IsSystemAdmin)
+        {
+            AdmPrivState.ClearSelectedEditPrivilegeId();
+            AdmPrivState.ClearCatalog();
+            NavigationManager.NavigateTo("/", replace: true);
             return;
         }
 
@@ -181,19 +214,71 @@ public partial class AdmPrivForm : ComponentBase, IDisposable
         IsLoadingInitial = true;
         try
         {
+            if (SessionState.IsMicroIdSystemAdmin && AdmPrivState.AvailableSystems.Count == 0)
+            {
+                await AdmPrivState.LoadAvailableSystemsAsync();
+            }
+
             if (CanRead && AdmPrivState.AllItems.Count == 0)
             {
                 await AdmPrivState.LoadAsync();
             }
 
             IdPrivilege = 0;
-            EffectiveIdSystem = AdmPrivState.IdSystem;
+            SelectedTargetSystemId = SessionState.IsMicroIdSystemAdmin
+                ? (AdmPrivState.SelectedSystemId
+                   ?? (AdmPrivState.IdSystem > 0 ? AdmPrivState.IdSystem : AdmPrivState.AvailableSystems.FirstOrDefault()?.IdSystem))
+                : null;
+            EffectiveIdSystem = SelectedTargetSystemId ?? AdmPrivState.IdSystem;
             Status = "A";
             ResetCreateFormFields();
+
+            if (CanSelectSystem)
+            {
+                if (SelectedTargetSystemId.HasValue && SelectedTargetSystemId.Value == AdmPrivState.IdSystem && AdmPrivState.AllItems.Count > 0)
+                {
+                    _targetSystemParentPrivileges = AdmPrivState.AllItems
+                        .Where(p => string.Equals(p.Status, "A", StringComparison.OrdinalIgnoreCase))
+                        .OrderBy(p => p.IdPrivilege)
+                        .ToList();
+                }
+                else
+                {
+                    _targetSystemParentPrivileges = (await AdmPrivState.GetActivePrivilegesForSystemAsync(SelectedTargetSystemId)).ToList();
+                }
+            }
         }
         finally
         {
             IsLoadingInitial = false;
+        }
+    }
+
+    protected async Task HandleTargetSystemChangedAsync(ChangeEventArgs e)
+    {
+        if (!CanSelectSystem)
+        {
+            return;
+        }
+
+        if (!int.TryParse(e.Value?.ToString(), out var parsedId) || parsedId <= 0 || SelectedTargetSystemId == parsedId)
+        {
+            return;
+        }
+
+        SelectedTargetSystemId = parsedId;
+        EffectiveIdSystem = parsedId;
+        IdParent = 0;
+        _fieldErrors.Remove("IdParent");
+
+        IsLoadingParents = true;
+        try
+        {
+            _targetSystemParentPrivileges = (await AdmPrivState.GetActivePrivilegesForSystemAsync(parsedId)).ToList();
+        }
+        finally
+        {
+            IsLoadingParents = false;
         }
     }
 
@@ -289,6 +374,7 @@ public partial class AdmPrivForm : ComponentBase, IDisposable
             {
                 var createRequest = new CreatePrivilegeRequestDto
                 {
+                    IdSystem = CanSelectSystem ? SelectedTargetSystemId : null,
                     IdParent = IdParent,
                     Codename = trimmedCodename,
                     GroupName = trimmedGroupName,
@@ -313,6 +399,11 @@ public partial class AdmPrivForm : ComponentBase, IDisposable
                 EffectiveIdSystem = result.Data.IdSystem > 0 ? result.Data.IdSystem : AdmPrivState.IdSystem;
                 SuccessMessage = $"Privilegio creado exitosamente (ID: {result.Data.IdPrivilege}).";
                 ResetCreateFormFields();
+
+                if (CanSelectSystem && CanRead)
+                {
+                    _targetSystemParentPrivileges = (await AdmPrivState.GetActivePrivilegesForSystemAsync(SelectedTargetSystemId)).ToList();
+                }
             }
             else
             {
@@ -488,38 +579,38 @@ public partial class AdmPrivForm : ComponentBase, IDisposable
 
         if (string.IsNullOrWhiteSpace(Codename))
         {
-            _fieldErrors["Codename"] = "El campo codename es obligatorio.";
+            _fieldErrors["Codename"] = "El código es obligatorio.";
         }
         else if (Codename.Trim().Length > MaxCodenameLength)
         {
-            _fieldErrors["Codename"] = $"El campo codename no puede exceder los {MaxCodenameLength} caracteres.";
+            _fieldErrors["Codename"] = $"El código no puede exceder los {MaxCodenameLength} caracteres.";
         }
 
         if (string.IsNullOrWhiteSpace(Title))
         {
-            _fieldErrors["Title"] = "El campo title es obligatorio.";
+            _fieldErrors["Title"] = "El título es obligatorio.";
         }
         else if (Title.Trim().Length > MaxTitleLength)
         {
-            _fieldErrors["Title"] = $"El campo title no puede exceder los {MaxTitleLength} caracteres.";
+            _fieldErrors["Title"] = $"El título no puede exceder los {MaxTitleLength} caracteres.";
         }
 
         if (string.IsNullOrWhiteSpace(GroupName))
         {
-            _fieldErrors["GroupName"] = "El campo group_name es obligatorio.";
+            _fieldErrors["GroupName"] = "El grupo es obligatorio.";
         }
         else if (GroupName.Trim().Length > MaxGroupNameLength)
         {
-            _fieldErrors["GroupName"] = $"El campo group_name no puede exceder los {MaxGroupNameLength} caracteres.";
+            _fieldErrors["GroupName"] = $"El grupo no puede exceder los {MaxGroupNameLength} caracteres.";
         }
 
         if (string.IsNullOrWhiteSpace(ActionPath))
         {
-            _fieldErrors["Action"] = "El campo action es obligatorio.";
+            _fieldErrors["Action"] = "La ruta de acción es obligatoria.";
         }
         else if (ActionPath.Trim().Length > MaxActionLength)
         {
-            _fieldErrors["Action"] = $"El campo action no puede exceder los {MaxActionLength} caracteres.";
+            _fieldErrors["Action"] = $"La ruta de acción no puede exceder los {MaxActionLength} caracteres.";
         }
 
         if (IdParent < 0)
@@ -533,7 +624,7 @@ public partial class AdmPrivForm : ComponentBase, IDisposable
 
         if (!string.IsNullOrWhiteSpace(Icon) && Icon.Trim().Length > MaxIconLength)
         {
-            _fieldErrors["Icon"] = $"El campo icon no puede exceder los {MaxIconLength} caracteres.";
+            _fieldErrors["Icon"] = $"El ícono no puede exceder los {MaxIconLength} caracteres.";
         }
 
         return _fieldErrors.Count == 0;

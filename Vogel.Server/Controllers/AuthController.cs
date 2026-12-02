@@ -140,17 +140,28 @@ public class AuthController : ControllerBase
     }
 
     /// <summary>
-    /// Cierra la sesión activa en el BFF.
+    /// Cierra la sesión activa en el BFF y revoca el token en el proveedor de identidad si aplica.
     /// </summary>
     [HttpPost("logout")]
-    public IActionResult Logout()
+    public async Task<IActionResult> Logout(CancellationToken cancellationToken = default)
     {
+        var token = ExtractSessionToken();
+        if (!string.IsNullOrWhiteSpace(token))
+        {
+            await _authProvider.LogoutAsync(token, cancellationToken);
+        }
+
         _logger.LogInformation("Cierre de sesión registrado en el BFF.");
         return Ok(new { success = true, message = "Sesión cerrada exitosamente en el BFF." });
     }
 
     private string? ExtractSessionToken()
     {
+        if (Request?.Headers is null)
+        {
+            return null;
+        }
+
         if (Request.Headers.TryGetValue("Authorization", out var authHeaders))
         {
             var authHeader = authHeaders.FirstOrDefault();

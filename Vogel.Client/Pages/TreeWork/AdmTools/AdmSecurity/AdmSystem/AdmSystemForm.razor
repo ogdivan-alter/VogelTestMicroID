@@ -127,7 +127,7 @@
                                 </div>
 
                                 <div class="vogel-form-group">
-                                    <label class="vogel-form-label" for="txtSysName">Nombre (Name) *</label>
+                                    <label class="vogel-form-label" for="txtSysName">Nombre *</label>
                                     <input id="txtSysName"
                                            type="text"
                                            class="vogel-form-input @(HasFieldError("Name") ? "vogel-form-input--error" : string.Empty)"
@@ -155,21 +155,21 @@
                                                    checked="@AuthSelf"
                                                    disabled="@IsFormDisabled"
                                                    @onchange="@(e => AuthSelf = e.Value is true)" />
-                                            <span>self (Interna)</span>
+                                            <span>Interna</span>
                                         </label>
                                         <label style="display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer;">
                                             <input type="checkbox"
                                                    checked="@AuthLdap"
                                                    disabled="@IsFormDisabled"
                                                    @onchange="@(e => AuthLdap = e.Value is true)" />
-                                            <span>LDAP</span>
+                                            <span>Directorio Activo</span>
                                         </label>
                                         <label style="display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer;">
                                             <input type="checkbox"
                                                    checked="@AuthOidc"
                                                    disabled="@IsFormDisabled"
                                                    @onchange="@(e => AuthOidc = e.Value is true)" />
-                                            <span>OIDC</span>
+                                            <span>Proveedor Externo</span>
                                         </label>
                                     </div>
                                     @if (HasFieldError("AuthOptions"))
@@ -201,7 +201,7 @@
                                 </p>
 
                                 <div class="vogel-form-group">
-                                    <label class="vogel-form-label" for="txtSysDelDescription">Motivo de inactivación (del_description)</label>
+                                    <label class="vogel-form-label" for="txtSysDelDescription">Motivo de inactivación</label>
                                     <textarea id="txtSysDelDescription"
                                               class="vogel-form-textarea @(HasFieldError("DelDescription") ? "vogel-form-textarea--error" : string.Empty)"
                                               rows="3"

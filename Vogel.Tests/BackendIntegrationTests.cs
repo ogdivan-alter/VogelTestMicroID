@@ -78,6 +78,7 @@ public class BackendIntegrationTests
         public Task<bool> EnsureValidAsync() => Task.FromResult(ValidateSuccess);
         public Task<bool> EstablishSessionAsync() => Task.FromResult(EstablishSuccess);
         public Task<bool> ValidateServerInstanceAsync() => Task.FromResult(ValidateSuccess);
+        public Task InvalidateSessionAsync() => Task.CompletedTask;
     }
 
     private class MockClientLogger : IClientLogger

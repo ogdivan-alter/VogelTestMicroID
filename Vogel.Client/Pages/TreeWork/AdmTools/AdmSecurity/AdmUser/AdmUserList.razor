@@ -46,7 +46,7 @@ else
             <th scope="col">nombre completo</th>
             <th scope="col">correo</th>
             <th scope="col" class="text-center">autenticación</th>
-            <th scope="col" class="text-center">MFA</th>
+            <th scope="col" class="text-center">verificación 2FA</th>
             <th scope="col" class="text-center">estado</th>
             <th scope="col" class="text-center"></th>
         </HeaderContent>
@@ -58,10 +58,10 @@ else
             <td>@FormatFullName(item)</td>
             <td>@item.Email</td>
             <td class="text-center">
-                <span class="vogel-badge vogel-badge--info">@item.Sysauth</span>
+                <span class="vogel-badge vogel-badge--info">@FormatSysauth(item.Sysauth)</span>
             </td>
             <td class="text-center">
-                <span class="vogel-badge vogel-badge--muted">@item.Mfa</span>
+                <span class="vogel-badge vogel-badge--muted">@FormatMfa(item.Mfa)</span>
             </td>
             <td class="text-center">
                 <input type="checkbox" checked="@IsActive(item)" disabled aria-label="Estado activo" />

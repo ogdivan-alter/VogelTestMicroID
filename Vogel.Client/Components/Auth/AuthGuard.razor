@@ -1,7 +1,7 @@
 @namespace Vogel.Client.Components
 @inherits Vogel.Client.Components.AuthGuardBase
 
-@if (!_ready)
+@if (!_ready || (!_isPublicPage && !SessionState.IsAuthenticated))
 {
     <div class="vogel-loading-container">
         <span class="vogel-spinner"></span>

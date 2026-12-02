@@ -1,7 +1,7 @@
 @page "/admsec/user"
 @namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmUser
 
-@if (SessionState.IsAuthenticated)
+@if (SessionState.IsAuthenticated && SessionState.IsSystemAdmin)
 {
     <WorkViewFrame BlockWork="@ModuleBlockWork" ShowActionToolbar="false" />
 }

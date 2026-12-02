@@ -11,7 +11,7 @@ namespace Vogel.Client.Services;
 /// Consulta exclusivamente el endpoint del BFF (api/session/validate), eliminando
 /// cualquier llamada directa desde el navegador hacia APIs o microservicios externos.
 /// </summary>
-public class SessionValidationService : ISessionValidationService
+public class SessionValidationService : ISessionValidationService, IDisposable
 {
     private const string ServerMarkerKey = "vogel_server_session_marker";
     private const string SessionUserKey = "vogel_user_session";
@@ -29,6 +29,8 @@ public class SessionValidationService : ISessionValidationService
 
     private TimeSpan _cacheTtl;
 
+    public int? ServerInactivityTimeoutMinutes { get; private set; }
+
     public SessionValidationService(
         HttpClient httpClient,
         ISecureSessionStorageService sessionStorage,
@@ -41,6 +43,7 @@ public class SessionValidationService : ISessionValidationService
         _logger = logger;
         _configuration = configuration;
         _sessionState = sessionState;
+        _sessionState.OnChange += HandleSessionStateChanged;
 
         var ttlSeconds = configuration.GetValue<int>("SessionValidation:TtlSeconds", 10);
         _cacheTtl = TimeSpan.FromSeconds(ttlSeconds < 0 ? 0 : ttlSeconds);
@@ -118,6 +121,10 @@ public class SessionValidationService : ISessionValidationService
             }
 
             _cacheTtl = TimeSpan.FromSeconds(validationResponse.TtlSeconds < 0 ? 0 : validationResponse.TtlSeconds);
+            if (validationResponse.InactivityTimeoutMinutes is > 0)
+            {
+                ServerInactivityTimeoutMinutes = validationResponse.InactivityTimeoutMinutes;
+            }
 
             var newMarker = $"{validationResponse.ServerStartUtc.Ticks}:{validationResponse.InstanceId}";
             await _sessionStorage.SetItemEncryptedAsync(ServerMarkerKey, newMarker);
@@ -141,11 +148,22 @@ public class SessionValidationService : ISessionValidationService
         {
             var markerTask = _sessionStorage.GetItemDecryptedAsync(ServerMarkerKey).AsTask();
             var tokenTask = _sessionStorage.GetItemDecryptedAsync(BackendTokenKey).AsTask();
+            var userSessionTask = _sessionStorage.GetItemDecryptedAsync(SessionUserKey).AsTask();
 
-            await Task.WhenAll(markerTask, tokenTask);
+            await Task.WhenAll(markerTask, tokenTask, userSessionTask);
 
             var currentMarker = await markerTask;
             var currentToken = await tokenTask;
+            var currentUserSession = await userSessionTask;
+
+            // Fail-closed: si existe sesión activa en cliente o almacenamiento pero no hay token, invalidar de inmediato.
+            if ((_sessionState.IsAuthenticated || !string.IsNullOrWhiteSpace(currentUserSession)) &&
+                string.IsNullOrWhiteSpace(currentToken))
+            {
+                _ = _logger.LogWarningAsync("Sesión activa sin token de autenticación en almacenamiento. Invalidando sesión.", nameof(SessionValidationService));
+                await InvalidateSessionAsync();
+                return false;
+            }
 
             using var request = new HttpRequestMessage(HttpMethod.Get, "api/session/validate");
             if (!string.IsNullOrWhiteSpace(currentToken))
@@ -156,8 +174,7 @@ public class SessionValidationService : ISessionValidationService
             var response = await _httpClient.SendAsync(request);
             if (!response.IsSuccessStatusCode)
             {
-                _lastResult = false;
-                _lastCheckedUtc = DateTime.MinValue;
+                await InvalidateSessionAsync();
                 return false;
             }
 
@@ -175,6 +192,10 @@ public class SessionValidationService : ISessionValidationService
 
             // El servidor define la política de caché vigente.
             _cacheTtl = TimeSpan.FromSeconds(validationResponse.TtlSeconds < 0 ? 0 : validationResponse.TtlSeconds);
+            if (validationResponse.InactivityTimeoutMinutes is > 0)
+            {
+                ServerInactivityTimeoutMinutes = validationResponse.InactivityTimeoutMinutes;
+            }
 
             var newMarker = $"{validationResponse.ServerStartUtc.Ticks}:{validationResponse.InstanceId}";
 
@@ -226,6 +247,28 @@ public class SessionValidationService : ISessionValidationService
             _lastCheckedUtc = DateTime.MinValue;
             return false;
         }
+    }
+
+    public async Task InvalidateSessionAsync()
+    {
+        _lastResult = false;
+        _lastCheckedUtc = DateTime.MinValue;
+        await ClearSessionAsync();
+    }
+
+    private void HandleSessionStateChanged()
+    {
+        if (!_sessionState.IsAuthenticated)
+        {
+            _lastResult = false;
+            _lastCheckedUtc = DateTime.MinValue;
+        }
+    }
+
+    public void Dispose()
+    {
+        _sessionState.OnChange -= HandleSessionStateChanged;
+        GC.SuppressFinalize(this);
     }
 
     /// <summary>

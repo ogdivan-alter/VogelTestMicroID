@@ -45,6 +45,7 @@ public partial class AdmRoleForm : ComponentBase, IDisposable
 
     protected int IdRole { get; private set; }
     protected int EffectiveIdSystem { get; private set; }
+    protected int? SelectedTargetSystemId { get; private set; }
     protected string Status { get; private set; } = "A";
     protected string Codename { get; set; } = string.Empty;
     protected string Name { get; set; } = string.Empty;
@@ -56,8 +57,9 @@ public partial class AdmRoleForm : ComponentBase, IDisposable
     private string? _lastInitializedRouteKey;
 
     private bool HasModuleAccess(PrivilegeAction action) =>
-        SessionState.HasPrivilegeAccessByAction(ModuleRouteAction, action) ||
-        SessionState.HasPrivilegeAccess(AdmRoleState.ModuleCodename, action);
+        SessionState.IsSystemAdmin &&
+        (SessionState.HasPrivilegeAccessByAction(ModuleRouteAction, action) ||
+         SessionState.HasPrivilegeAccess(AdmRoleState.ModuleCodename, action));
 
     protected bool CanRead => HasModuleAccess(PrivilegeAction.Read);
     protected bool CanCreate => HasModuleAccess(PrivilegeAction.Create);
@@ -86,9 +88,24 @@ public partial class AdmRoleForm : ComponentBase, IDisposable
 
     protected bool IsRouteAuthorized =>
         SessionState.IsAuthenticated &&
+        SessionState.IsSystemAdmin &&
         (string.Equals(GetNormalizedRelativePath(), "admsec/role/edit", StringComparison.OrdinalIgnoreCase)
             ? CanRead
             : CanCreate);
+
+    protected IReadOnlyList<SystemAdminItemDto> AvailableSystems => AdmRoleState.AvailableSystems;
+
+    protected bool CanSelectSystem =>
+        SessionState.IsMicroIdSystemAdmin && !IsEditMode && AvailableSystems.Count > 0;
+
+    protected string SelectedSystemValue
+    {
+        get
+        {
+            var effectiveId = SelectedTargetSystemId ?? EffectiveIdSystem;
+            return effectiveId > 0 ? effectiveId.ToString() : string.Empty;
+        }
+    }
 
     protected string StatusDisplayText =>
         string.Equals(Status, "A", StringComparison.OrdinalIgnoreCase) ? "Activo" : "Inactivo";
@@ -109,6 +126,14 @@ public partial class AdmRoleForm : ComponentBase, IDisposable
         {
             AdmRoleState.ClearSelectedEditId();
             NavigationManager.NavigateTo("/login", replace: true);
+            return;
+        }
+
+        if (!SessionState.IsSystemAdmin)
+        {
+            AdmRoleState.ClearSelectedEditId();
+            AdmRoleState.ClearCatalog();
+            NavigationManager.NavigateTo("/", replace: true);
             return;
         }
 
@@ -173,19 +198,42 @@ public partial class AdmRoleForm : ComponentBase, IDisposable
         IsLoadingInitial = true;
         try
         {
+            if (SessionState.IsMicroIdSystemAdmin && AdmRoleState.AvailableSystems.Count == 0)
+            {
+                await AdmRoleState.LoadAvailableSystemsAsync();
+            }
+
             if (CanRead && AdmRoleState.AllItems.Count == 0)
             {
                 await AdmRoleState.LoadAsync();
             }
 
             IdRole = 0;
-            EffectiveIdSystem = AdmRoleState.IdSystem;
+            SelectedTargetSystemId = SessionState.IsMicroIdSystemAdmin
+                ? (AdmRoleState.SelectedSystemId
+                   ?? (AdmRoleState.IdSystem > 0 ? AdmRoleState.IdSystem : AdmRoleState.AvailableSystems.FirstOrDefault()?.IdSystem))
+                : null;
+            EffectiveIdSystem = SelectedTargetSystemId ?? AdmRoleState.IdSystem;
             Status = "A";
             ResetCreateFormFields();
         }
         finally
         {
             IsLoadingInitial = false;
+        }
+    }
+
+    protected void HandleTargetSystemChanged(ChangeEventArgs e)
+    {
+        if (!CanSelectSystem)
+        {
+            return;
+        }
+
+        if (int.TryParse(e.Value?.ToString(), out var parsedId) && parsedId > 0)
+        {
+            SelectedTargetSystemId = parsedId;
+            EffectiveIdSystem = parsedId;
         }
     }
 
@@ -270,6 +318,7 @@ public partial class AdmRoleForm : ComponentBase, IDisposable
             {
                 var createRequest = new CreateRoleRequestDto
                 {
+                    IdSystem = CanSelectSystem ? SelectedTargetSystemId : null,
                     Codename = trimmedCodename,
                     Name = trimmedName,
                     Description = trimmedDescription,
@@ -458,25 +507,25 @@ public partial class AdmRoleForm : ComponentBase, IDisposable
 
         if (string.IsNullOrWhiteSpace(Codename))
         {
-            _fieldErrors["Codename"] = "El campo codename es obligatorio.";
+            _fieldErrors["Codename"] = "El código es obligatorio.";
         }
         else if (Codename.Trim().Length > MaxCodenameLength)
         {
-            _fieldErrors["Codename"] = $"El campo codename no puede exceder los {MaxCodenameLength} caracteres.";
+            _fieldErrors["Codename"] = $"El código no puede exceder los {MaxCodenameLength} caracteres.";
         }
 
         if (string.IsNullOrWhiteSpace(Name))
         {
-            _fieldErrors["Name"] = "El campo name es obligatorio.";
+            _fieldErrors["Name"] = "El nombre es obligatorio.";
         }
         else if (Name.Trim().Length > MaxNameLength)
         {
-            _fieldErrors["Name"] = $"El campo name no puede exceder los {MaxNameLength} caracteres.";
+            _fieldErrors["Name"] = $"El nombre no puede exceder los {MaxNameLength} caracteres.";
         }
 
         if (!string.IsNullOrWhiteSpace(Description) && Description.Trim().Length > MaxDescriptionLength)
         {
-            _fieldErrors["Description"] = $"El campo description no puede exceder los {MaxDescriptionLength} caracteres.";
+            _fieldErrors["Description"] = $"La descripción no puede exceder los {MaxDescriptionLength} caracteres.";
         }
 
         return _fieldErrors.Count == 0;
