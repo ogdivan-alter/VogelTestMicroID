@@ -1,29 +1,6 @@
 @namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmUser
 
 <div class="vogel-filter-panel adm-user-filter" role="search" aria-label="Filtros de usuarios">
-    @if (CanSelectSystem)
-    {
-        <div class="adm-user-filter__row">
-            <label for="adm-user-filter-system"
-                   class="vogel-master-field__label adm-user-filter__label">SISTEMA</label>
-            <div class="adm-user-filter__control vogel-select-container">
-                <select id="adm-user-filter-system"
-                        class="vogel-form-select"
-                        value="@SelectedSystemValue"
-                        @onchange="HandleSystemChangedAsync"
-                        disabled="@AdmUserState.IsLoading">
-                    @foreach (var sys in AdmUserState.AvailableSystems)
-                    {
-                        <option value="@sys.IdSystem">@($"{sys.Alias} — {sys.Name}")</option>
-                    }
-                </select>
-                <span class="vogel-select-chevron" aria-hidden="true">
-                    <img src="icons/chevron-down.svg" alt="" aria-hidden="true" />
-                </span>
-            </div>
-        </div>
-    }
-
     <div class="adm-user-filter__row">
         <span id="adm-user-filter-status-label"
               class="vogel-master-field__label adm-user-filter__label">ESTADO</span>

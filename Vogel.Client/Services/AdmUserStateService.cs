@@ -33,7 +33,6 @@ public sealed class AdmUserStateService : IAdmUserStateService
     private List<UserAdminItemDto> _allItems = new();
     private List<UserAdminItemDto> _filteredItems = new();
     private List<UserAdminItemDto> _pagedItems = new();
-    private List<SystemAdminItemDto> _availableSystems = new();
 
     public AdmUserStateService(
         HttpClient httpClient,
@@ -85,80 +84,7 @@ public sealed class AdmUserStateService : IAdmUserStateService
 
     public int? SelectedEditId { get; private set; }
 
-    public IReadOnlyList<SystemAdminItemDto> AvailableSystems => _availableSystems;
-
-    public int? SelectedSystemId { get; private set; }
-
-    public bool IsLoadingSystems { get; private set; }
-
     public event Action? OnStateChanged;
-
-    public async Task LoadAvailableSystemsAsync(CancellationToken cancellationToken = default)
-    {
-        if (!_sessionState.IsMicroIdSystemAdmin)
-        {
-            _availableSystems = new List<SystemAdminItemDto>();
-            SelectedSystemId = null;
-            IsLoadingSystems = false;
-            NotifyStateChanged();
-            return;
-        }
-
-        IsLoadingSystems = true;
-        NotifyStateChanged();
-
-        try
-        {
-            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, "api/systems?status=A");
-            using var response = await _httpClient.SendAsync(request, cancellationToken);
-
-            if (!response.IsSuccessStatusCode)
-            {
-                _availableSystems = new List<SystemAdminItemDto>();
-                await _logger.LogWarningAsync(
-                    $"Consulta a api/systems?status=A rechazada con código {(int)response.StatusCode}.",
-                    nameof(AdmUserStateService));
-                return;
-            }
-
-            var payload = await response.Content.ReadFromJsonAsync<SystemAdminListResponseDto>(cancellationToken: cancellationToken);
-            _availableSystems = (payload?.Items ?? new List<SystemAdminItemDto>())
-                .Where(s => string.Equals(s.Status, "A", StringComparison.OrdinalIgnoreCase))
-                .OrderBy(s => s.IdSystem)
-                .ToList();
-        }
-        catch (Exception ex)
-        {
-            _availableSystems = new List<SystemAdminItemDto>();
-            await _logger.LogErrorAsync(
-                "Error inesperado al consultar api/systems?status=A.",
-                ex,
-                nameof(AdmUserStateService));
-        }
-        finally
-        {
-            IsLoadingSystems = false;
-            NotifyStateChanged();
-        }
-    }
-
-    public async Task SetSelectedSystemAsync(int? idSystem, CancellationToken cancellationToken = default)
-    {
-        if (!_sessionState.IsMicroIdSystemAdmin)
-        {
-            return;
-        }
-
-        var normalized = idSystem is > 0 ? idSystem : null;
-        if (SelectedSystemId == normalized)
-        {
-            return;
-        }
-
-        SelectedSystemId = normalized;
-        NotifyStateChanged();
-        await LoadAsync();
-    }
 
     public async Task LoadAsync()
     {
@@ -168,7 +94,7 @@ public sealed class AdmUserStateService : IAdmUserStateService
 
         try
         {
-            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, AppendSystemQuery("api/users"));
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, "api/users");
             using var response = await _httpClient.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
@@ -241,7 +167,7 @@ public sealed class AdmUserStateService : IAdmUserStateService
         NotifyStateChanged();
     }
 
-    public async Task<UserOperationResult<UserAdminItemDto>> GetByIdAsync(int id, int? targetSystemId = null)
+    public async Task<UserOperationResult<UserAdminItemDto>> GetByIdAsync(int id)
     {
         if (id <= 0)
         {
@@ -254,7 +180,7 @@ public sealed class AdmUserStateService : IAdmUserStateService
 
         try
         {
-            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, AppendSystemQuery($"api/users/{id}", targetSystemId));
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, $"api/users/{id}");
             using var response = await _httpClient.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
@@ -314,7 +240,7 @@ public sealed class AdmUserStateService : IAdmUserStateService
 
         try
         {
-            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Post, AppendSystemQuery("api/users", requestDto.IdSystem), requestDto);
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Post, "api/users", requestDto);
             using var response = await _httpClient.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
@@ -366,7 +292,7 @@ public sealed class AdmUserStateService : IAdmUserStateService
         }
     }
 
-    public async Task<UserOperationResult<UpdateUserResponseDto>> UpdateAsync(int id, UpdateUserRequestDto requestDto, int? targetSystemId = null)
+    public async Task<UserOperationResult<UpdateUserResponseDto>> UpdateAsync(int id, UpdateUserRequestDto requestDto)
     {
         if (id <= 0)
         {
@@ -388,7 +314,7 @@ public sealed class AdmUserStateService : IAdmUserStateService
 
         try
         {
-            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Put, AppendSystemQuery($"api/users/{id}", targetSystemId), requestDto);
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Put, $"api/users/{id}", requestDto);
             using var response = await _httpClient.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
@@ -440,7 +366,7 @@ public sealed class AdmUserStateService : IAdmUserStateService
         }
     }
 
-    public async Task<UserOperationResult<DeactivateUserResponseDto>> DeactivateAsync(int id, DeactivateUserRequestDto? requestDto = null, int? targetSystemId = null)
+    public async Task<UserOperationResult<DeactivateUserResponseDto>> DeactivateAsync(int id, DeactivateUserRequestDto? requestDto = null)
     {
         if (id <= 0)
         {
@@ -453,7 +379,7 @@ public sealed class AdmUserStateService : IAdmUserStateService
 
         try
         {
-            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Delete, AppendSystemQuery($"api/users/{id}", targetSystemId), requestDto);
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Delete, $"api/users/{id}", requestDto);
             using var response = await _httpClient.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
@@ -505,7 +431,7 @@ public sealed class AdmUserStateService : IAdmUserStateService
         }
     }
 
-    public async Task<UserOperationResult<ReactivateUserResponseDto>> ReactivateAsync(int id, int? targetSystemId = null)
+    public async Task<UserOperationResult<ReactivateUserResponseDto>> ReactivateAsync(int id)
     {
         SuccessMessage = null;
 
@@ -522,7 +448,7 @@ public sealed class AdmUserStateService : IAdmUserStateService
 
         try
         {
-            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Post, AppendSystemQuery($"api/users/{id}/reactivate", targetSystemId));
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Post, $"api/users/{id}/reactivate");
             using var response = await _httpClient.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
@@ -592,6 +518,297 @@ public sealed class AdmUserStateService : IAdmUserStateService
         }
     }
 
+    public async Task<UserOperationResult<UserSearchResponseDto>> SearchGlobalUsersAsync(
+        string term,
+        CancellationToken cancellationToken = default)
+    {
+        var trimmed = term?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return new UserOperationResult<UserSearchResponseDto>(
+                true,
+                new UserSearchResponseDto { Items = new List<UserSearchItemDto>(), Total = 0 },
+                (int)HttpStatusCode.OK,
+                null);
+        }
+
+        try
+        {
+            var relativeUri = $"api/users/search?term={Uri.EscapeDataString(trimmed)}";
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, relativeUri);
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorMessage = await ExtractErrorMessageAsync(
+                    response,
+                    "No fue posible buscar usuarios existentes.");
+
+                await _logger.LogWarningAsync(
+                    $"Consulta a api/users/search rechazada con código {(int)response.StatusCode}.",
+                    nameof(AdmUserStateService));
+
+                return new UserOperationResult<UserSearchResponseDto>(
+                    false,
+                    null,
+                    (int)response.StatusCode,
+                    errorMessage);
+            }
+
+            var data = await response.Content.ReadFromJsonAsync<UserSearchResponseDto>(cancellationToken: cancellationToken);
+            return new UserOperationResult<UserSearchResponseDto>(
+                true,
+                data ?? new UserSearchResponseDto { Items = new List<UserSearchItemDto>(), Total = 0 },
+                (int)response.StatusCode,
+                null);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            await _logger.LogErrorAsync(
+                "Error inesperado al consultar api/users/search.",
+                ex,
+                nameof(AdmUserStateService));
+
+            return new UserOperationResult<UserSearchResponseDto>(
+                false,
+                null,
+                (int)HttpStatusCode.InternalServerError,
+                "Ocurrió un error al buscar usuarios existentes.");
+        }
+    }
+
+    public async Task<UserOperationResult<EnrollExistingUserResponseDto>> EnrollExistingUserAsync(
+        int idUser,
+        EnrollExistingUserRequestDto requestDto,
+        CancellationToken cancellationToken = default)
+    {
+        if (idUser <= 0)
+        {
+            return new UserOperationResult<EnrollExistingUserResponseDto>(
+                false,
+                null,
+                (int)HttpStatusCode.BadRequest,
+                "El identificador del usuario no es válido.");
+        }
+
+        if (requestDto is null)
+        {
+            return new UserOperationResult<EnrollExistingUserResponseDto>(
+                false,
+                null,
+                (int)HttpStatusCode.BadRequest,
+                "Los datos del usuario son obligatorios.");
+        }
+
+        try
+        {
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Post, $"api/users/{idUser}/enroll", requestDto);
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorMessage = await ExtractErrorMessageAsync(
+                    response,
+                    "No fue posible asociar el usuario al sistema actual.");
+
+                await _logger.LogWarningAsync(
+                    $"Solicitud POST api/users/{idUser}/enroll rechazada con código {(int)response.StatusCode}.",
+                    nameof(AdmUserStateService));
+
+                return new UserOperationResult<EnrollExistingUserResponseDto>(
+                    false,
+                    null,
+                    (int)response.StatusCode,
+                    errorMessage);
+            }
+
+            var data = await response.Content.ReadFromJsonAsync<EnrollExistingUserResponseDto>(cancellationToken: cancellationToken);
+            if (data is null)
+            {
+                return new UserOperationResult<EnrollExistingUserResponseDto>(
+                    false,
+                    null,
+                    (int)HttpStatusCode.InternalServerError,
+                    "Respuesta vacía del servidor al asociar el usuario.");
+            }
+
+            if (CanReloadCatalog())
+            {
+                await LoadAsync();
+            }
+
+            return new UserOperationResult<EnrollExistingUserResponseDto>(true, data, (int)response.StatusCode, null);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            await _logger.LogErrorAsync(
+                $"Error inesperado al asociar usuario en api/users/{idUser}/enroll.",
+                ex,
+                nameof(AdmUserStateService));
+
+            return new UserOperationResult<EnrollExistingUserResponseDto>(
+                false,
+                null,
+                (int)HttpStatusCode.InternalServerError,
+                "Ocurrió un error al asociar el usuario al sistema actual.");
+        }
+    }
+
+    public async Task<UserOperationResult<UserSystemsResponseDto>> GetUserSystemsAsync(
+        int idUser,
+        CancellationToken cancellationToken = default)
+    {
+        if (idUser <= 0)
+        {
+            return new UserOperationResult<UserSystemsResponseDto>(
+                false,
+                null,
+                (int)HttpStatusCode.BadRequest,
+                "El identificador del usuario no es válido.");
+        }
+
+        try
+        {
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, $"api/users/{idUser}/systems");
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorMessage = await ExtractErrorMessageAsync(
+                    response,
+                    "No fue posible consultar los sistemas del usuario.");
+
+                await _logger.LogWarningAsync(
+                    $"Consulta a api/users/{idUser}/systems rechazada con código {(int)response.StatusCode}.",
+                    nameof(AdmUserStateService));
+
+                return new UserOperationResult<UserSystemsResponseDto>(
+                    false,
+                    null,
+                    (int)response.StatusCode,
+                    errorMessage);
+            }
+
+            var data = await response.Content.ReadFromJsonAsync<UserSystemsResponseDto>(cancellationToken: cancellationToken);
+            if (data is null)
+            {
+                return new UserOperationResult<UserSystemsResponseDto>(
+                    false,
+                    null,
+                    (int)HttpStatusCode.InternalServerError,
+                    "Respuesta vacía del servidor al consultar los sistemas del usuario.");
+            }
+
+            return new UserOperationResult<UserSystemsResponseDto>(true, data, (int)response.StatusCode, null);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            await _logger.LogErrorAsync(
+                $"Error inesperado al consultar api/users/{idUser}/systems.",
+                ex,
+                nameof(AdmUserStateService));
+
+            return new UserOperationResult<UserSystemsResponseDto>(
+                false,
+                null,
+                (int)HttpStatusCode.InternalServerError,
+                "Ocurrió un error al consultar los sistemas del usuario.");
+        }
+    }
+
+    public async Task<UserOperationResult<SyncUserSystemsResponseDto>> SyncUserSystemsAsync(
+        int idUser,
+        SyncUserSystemsRequestDto requestDto,
+        CancellationToken cancellationToken = default)
+    {
+        if (idUser <= 0)
+        {
+            return new UserOperationResult<SyncUserSystemsResponseDto>(
+                false,
+                null,
+                (int)HttpStatusCode.BadRequest,
+                "El identificador del usuario no es válido.");
+        }
+
+        if (requestDto is null)
+        {
+            return new UserOperationResult<SyncUserSystemsResponseDto>(
+                false,
+                null,
+                (int)HttpStatusCode.BadRequest,
+                "Los cambios de sistemas son obligatorios.");
+        }
+
+        try
+        {
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Put, $"api/users/{idUser}/systems", requestDto);
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorMessage = await ExtractErrorMessageAsync(
+                    response,
+                    "No fue posible actualizar las asociaciones de sistemas del usuario.");
+
+                await _logger.LogWarningAsync(
+                    $"Solicitud PUT api/users/{idUser}/systems rechazada con código {(int)response.StatusCode}.",
+                    nameof(AdmUserStateService));
+
+                return new UserOperationResult<SyncUserSystemsResponseDto>(
+                    false,
+                    null,
+                    (int)response.StatusCode,
+                    errorMessage);
+            }
+
+            var data = await response.Content.ReadFromJsonAsync<SyncUserSystemsResponseDto>(cancellationToken: cancellationToken);
+            if (data is null)
+            {
+                return new UserOperationResult<SyncUserSystemsResponseDto>(
+                    false,
+                    null,
+                    (int)HttpStatusCode.InternalServerError,
+                    "Respuesta vacía del servidor al actualizar las asociaciones de sistemas.");
+            }
+
+            if (CanReloadCatalog())
+            {
+                await LoadAsync();
+            }
+
+            return new UserOperationResult<SyncUserSystemsResponseDto>(true, data, (int)response.StatusCode, null);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            await _logger.LogErrorAsync(
+                $"Error inesperado al actualizar sistemas en api/users/{idUser}/systems.",
+                ex,
+                nameof(AdmUserStateService));
+
+            return new UserOperationResult<SyncUserSystemsResponseDto>(
+                false,
+                null,
+                (int)HttpStatusCode.InternalServerError,
+                "Ocurrió un error al actualizar las asociaciones de sistemas del usuario.");
+        }
+    }
+
     public void SetModuleCodename(string? codename)
     {
         var normalized = codename?.Trim() ?? string.Empty;
@@ -633,11 +850,8 @@ public sealed class AdmUserStateService : IAdmUserStateService
         _allItems = new List<UserAdminItemDto>();
         _filteredItems = new List<UserAdminItemDto>();
         _pagedItems = new List<UserAdminItemDto>();
-        _availableSystems = new List<SystemAdminItemDto>();
-        SelectedSystemId = null;
         CurrentPage = 1;
         IsLoading = false;
-        IsLoadingSystems = false;
         NotifyStateChanged();
     }
 
@@ -784,17 +998,6 @@ public sealed class AdmUserStateService : IAdmUserStateService
             .Skip((CurrentPage - 1) * PageSize)
             .Take(PageSize)
             .ToList();
-    }
-
-    private string AppendSystemQuery(string baseUri, int? targetSystemId = null)
-    {
-        var effectiveId = _sessionState.IsMicroIdSystemAdmin
-            ? (targetSystemId is > 0 ? targetSystemId : SelectedSystemId)
-            : null;
-
-        return effectiveId is > 0
-            ? $"{baseUri}?idSystem={effectiveId.Value}"
-            : baseUri;
     }
 
     private async Task<HttpRequestMessage> CreateAuthenticatedRequestAsync(

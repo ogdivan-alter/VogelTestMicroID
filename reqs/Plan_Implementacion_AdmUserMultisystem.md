@@ -14,7 +14,7 @@
 | **Fase 1** | Contratos compartidos (`Vogel.Shared`) y modelos internos MicroID (`Vogel.Server`) | ✅ Completada | Desarrollo |
 | **Fase 2** | Proveedores BFF (`IUserAdminProviderService`, `MicroIdUserAdminService`, `MockUserAdminService`) | ✅ Completada | Desarrollo |
 | **Fase 3** | Controlador BFF (`UsersController`) con RBAC, rate-limiting y doble barrera `MICROID` | ✅ Completada | Desarrollo |
-| **Fase 4** | Estado Frontend (`IAdmUserStateService`, `AdmUserStateService`) e íconos SVG (`chevron-left`, `chevron-right`) | ⬜ Pendiente | Desarrollo |
+| **Fase 4** | Estado Frontend (`IAdmUserStateService`, `AdmUserStateService`) e íconos SVG (`chevron-left`, `chevron-right`) | ✅ Completada | Desarrollo |
 | **Fase 5** | Vistas Frontend (`AdmUserFilter`, `AdmUserForm` predictivo + desasociación, `AdmUserSystemsModal`) y estilos CSS | ⬜ Pendiente | Desarrollo |
 | **Fase 6** | Pruebas unitarias y de integración (`Vogel.Tests`) | ⬜ Pendiente | Desarrollo |
 | **Fase 7** | Auditoría de Seguridad de la Información (InfoSec) | ⬜ Pendiente | `@vogel-infosec-guardian` |
@@ -61,10 +61,10 @@
   - `PUT /api/users/{id:int}/systems` (RBAC `Modify` + doble barrera *fail-closed* `SystemId == "MICROID"` y `IsMicroIdSystemAdmin` + `[EnableRateLimiting("AdminMutation")]`).
 
 ### Fase 4: Estado Frontend e Íconos SVG (`Vogel.Client`)
-- [ ] **T4.1** Agregar íconos SVG estáticos en `Vogel.Client/wwwroot/icons/`:
+- [x] **T4.1** Agregar íconos SVG estáticos en `Vogel.Client/wwwroot/icons/`:
   - `chevron-left.svg` (para botón `"Asociar (<)"`)
   - `chevron-right.svg` (para botón `"Desasociar (>)"`)
-- [ ] **T4.2** Actualizar `IAdmUserStateService.cs` y `AdmUserStateService.cs`:
+- [x] **T4.2** Actualizar `IAdmUserStateService.cs` y `AdmUserStateService.cs`:
   - Retirar el estado y métodos de selección de sistema (`AvailableSystems`, `SelectedSystemId`, `SetSelectedSystemAsync`, `LoadAvailableSystemsAsync`) de `AdmUser`.
   - Agregar métodos tipados: `SearchGlobalUsersAsync(string term)`, `EnrollExistingUserAsync(int idUser, EnrollExistingUserRequestDto request)`, `GetUserSystemsAsync(int idUser)` y `SyncUserSystemsAsync(int idUser, SyncUserSystemsRequestDto request)`.
 
@@ -117,3 +117,4 @@
 | 2026-12-04 | Fase 0 | Rama `adm-user-multisystem-ux` creada desde `main` actualizada y documentos generados en `reqs/` para revisión del usuario. |
 | 2026-12-04 | Fase 2 | Completadas `T2.1`, `T2.2` y `T2.3`: extendido `IUserAdminProviderService` e implementados `SearchGlobalUsersAsync`, `EnrollExistingUserAsync`, `GetUserSystemsAsync`, `SyncUserSystemsAsync` y desasociación segura en `MicroIdUserAdminService` (`POST /sysusr/delete`) y `MockUserAdminService`. Build limpio (0 advertencias, 0 errores) y 252/252 pruebas en verde. |
 | 2026-12-04 | Fase 3 | Completadas `T3.1` y `T3.2`: agregado `AuthorizeMicroIdSystemManagementSessionAsync` en `ISystemAdminAuthorizationService` (`MicroId` y `Mock`), retirado `idSystem` arbitrario de `UsersController` y agregados `GET /search`, `POST /{id}/enroll`, `GET /{id}/systems` y `PUT /{id}/systems` con RBAC granular, rate limiting y doble barrera fail-closed `MICROID`. Build limpio (0 advertencias, 0 errores) y 252/252 pruebas en verde. |
+| 2026-12-04 | Fase 4 | Completadas `T4.1` y `T4.2`: creados `chevron-left.svg` y `chevron-right.svg` (y verificado `systems.svg` existente); retirado estado/selector de sistema (`AvailableSystems`, `SelectedSystemId`, `IsLoadingSystems`, `LoadAvailableSystemsAsync`, `SetSelectedSystemAsync`, `?idSystem=`) de `IAdmUserStateService`, `AdmUserStateService`, `AdmUser`, `AdmUserFilter` y `AdmUserForm`; agregados métodos tipados `SearchGlobalUsersAsync`, `EnrollExistingUserAsync`, `GetUserSystemsAsync` y `SyncUserSystemsAsync`. Build limpio (0 advertencias, 0 errores) y 252/252 pruebas en verde. |

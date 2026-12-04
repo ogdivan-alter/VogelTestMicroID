@@ -65,8 +65,6 @@ public partial class AdmUserForm : ComponentBase, IDisposable
     protected string? ErrorMessage { get; private set; }
 
     protected int IdUser { get; private set; }
-    protected int EffectiveIdSystem { get; private set; }
-    protected int? SelectedTargetSystemId { get; private set; }
     protected string Status { get; private set; } = "A";
 
     protected string Username { get; set; } = string.Empty;
@@ -123,32 +121,8 @@ public partial class AdmUserForm : ComponentBase, IDisposable
             ? CanRead
             : CanCreate);
 
-    protected IReadOnlyList<SystemAdminItemDto> AvailableSystems => AdmUserState.AvailableSystems;
-
-    protected bool CanSelectSystem =>
-        SessionState.IsMicroIdSystemAdmin && !IsEditMode && AvailableSystems.Count > 0;
-
-    protected string SelectedSystemValue
-    {
-        get
-        {
-            var effectiveId = SelectedTargetSystemId ?? EffectiveIdSystem;
-            return effectiveId > 0 ? effectiveId.ToString() : string.Empty;
-        }
-    }
-
     protected string StatusDisplayText =>
         string.Equals(Status, "A", StringComparison.OrdinalIgnoreCase) ? "Activo" : "Inactivo";
-
-    protected string SystemDisplayText
-    {
-        get
-        {
-            var code = string.IsNullOrWhiteSpace(AdmUserState.SystemCode) ? "MICROID" : AdmUserState.SystemCode;
-            var sysId = EffectiveIdSystem > 0 ? EffectiveIdSystem : AdmUserState.IdSystem;
-            return sysId > 0 ? $"{code} (ID: {sysId})" : code;
-        }
-    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -244,42 +218,18 @@ public partial class AdmUserForm : ComponentBase, IDisposable
         IsLoadingInitial = true;
         try
         {
-            if (SessionState.IsMicroIdSystemAdmin && AdmUserState.AvailableSystems.Count == 0)
-            {
-                await AdmUserState.LoadAvailableSystemsAsync();
-            }
-
             if (CanRead && AdmUserState.AllItems.Count == 0)
             {
                 await AdmUserState.LoadAsync();
             }
 
             IdUser = 0;
-            SelectedTargetSystemId = SessionState.IsMicroIdSystemAdmin
-                ? (AdmUserState.SelectedSystemId
-                   ?? (AdmUserState.IdSystem > 0 ? AdmUserState.IdSystem : AdmUserState.AvailableSystems.FirstOrDefault()?.IdSystem))
-                : null;
-            EffectiveIdSystem = SelectedTargetSystemId ?? AdmUserState.IdSystem;
             Status = "A";
             ResetCreateFormFields();
         }
         finally
         {
             IsLoadingInitial = false;
-        }
-    }
-
-    protected void HandleTargetSystemChanged(ChangeEventArgs e)
-    {
-        if (!CanSelectSystem)
-        {
-            return;
-        }
-
-        if (int.TryParse(e.Value?.ToString(), out var parsedId) && parsedId > 0)
-        {
-            SelectedTargetSystemId = parsedId;
-            EffectiveIdSystem = parsedId;
         }
     }
 
@@ -313,7 +263,6 @@ public partial class AdmUserForm : ComponentBase, IDisposable
     private void ApplyUserToForm(UserAdminItemDto item)
     {
         IdUser = item.IdUser;
-        EffectiveIdSystem = AdmUserState.IdSystem;
         Status = string.IsNullOrWhiteSpace(item.Status) ? "A" : item.Status;
         Username = item.Username ?? string.Empty;
         Password = string.Empty;
@@ -380,7 +329,6 @@ public partial class AdmUserForm : ComponentBase, IDisposable
             {
                 var createRequest = new CreateUserRequestDto
                 {
-                    IdSystem = CanSelectSystem ? SelectedTargetSystemId : null,
                     Username = Username.Trim(),
                     Password = passwordSnapshot,
                     Sysauth = Sysauth.Trim(),
@@ -407,7 +355,6 @@ public partial class AdmUserForm : ComponentBase, IDisposable
                     return;
                 }
 
-                EffectiveIdSystem = result.Data.IdSystem > 0 ? result.Data.IdSystem : AdmUserState.IdSystem;
                 SuccessMessage = $"Usuario '{result.Data.Username}' creado y vinculado exitosamente (ID: {result.Data.IdUser}).";
                 ResetCreateFormFields();
             }
