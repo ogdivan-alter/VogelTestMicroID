@@ -54,11 +54,6 @@ public partial class AdmUser : ComponentBase
 
         AdmUserState.SetModuleCodename(ModuleBlockWork.Codename);
 
-        if (SessionState.IsMicroIdSystemAdmin)
-        {
-            await AdmUserState.LoadAvailableSystemsAsync();
-        }
-
         if (!CanRead)
         {
             AdmUserState.ClearCatalog();

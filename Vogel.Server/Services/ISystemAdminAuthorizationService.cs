@@ -68,6 +68,16 @@ public interface ISystemAdminAuthorizationService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Autoriza en tiempo real con doble barrera fail-closed que la instancia esté configurada
+    /// en el sistema base MICROID y que el portador del <paramref name="token"/> posea rol activo
+    /// de administrador de MICROID (usado por funcionalidades exclusivas de MICROID como "Ver Sistemas").
+    /// </summary>
+    Task<SystemAdminAuthorizationResult> AuthorizeMicroIdSystemManagementSessionAsync(
+        string token,
+        CancellationToken cancellationToken = default) =>
+        AuthorizeMicroIdSystemAdminAsync(token, cancellationToken);
+
+    /// <summary>
     /// Valida que el usuario sea administrador activo del sistema configurado (403 si no lo es)
     /// y resuelve de forma segura el sistema destino solicitado. Solo un administrador de MicroID
     /// puede especificar un <paramref name="requestedSystemId"/> distinto al sistema configurado;

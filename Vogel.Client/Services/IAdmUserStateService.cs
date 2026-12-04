@@ -66,33 +66,33 @@ public interface IAdmUserStateService
 
     int? SelectedEditId { get; }
 
-    IReadOnlyList<SystemAdminItemDto> AvailableSystems { get; }
-
-    int? SelectedSystemId { get; }
-
-    bool IsLoadingSystems { get; }
-
     event Action? OnStateChanged;
 
     Task LoadAsync();
-
-    Task LoadAvailableSystemsAsync(CancellationToken cancellationToken = default);
-
-    Task SetSelectedSystemAsync(int? idSystem, CancellationToken cancellationToken = default);
 
     void SetSelectedEditId(int id);
 
     void ClearSelectedEditId();
 
-    Task<UserOperationResult<UserAdminItemDto>> GetByIdAsync(int id, int? targetSystemId = null);
+    Task<UserOperationResult<UserAdminItemDto>> GetByIdAsync(int id);
 
     Task<UserOperationResult<CreateUserResponseDto>> CreateAsync(CreateUserRequestDto request);
 
-    Task<UserOperationResult<UpdateUserResponseDto>> UpdateAsync(int id, UpdateUserRequestDto request, int? targetSystemId = null);
+    Task<UserOperationResult<UpdateUserResponseDto>> UpdateAsync(int id, UpdateUserRequestDto request);
 
-    Task<UserOperationResult<DeactivateUserResponseDto>> DeactivateAsync(int id, DeactivateUserRequestDto? request = null, int? targetSystemId = null);
+    Task<UserOperationResult<DeactivateUserResponseDto>> DeactivateAsync(int id, DeactivateUserRequestDto? request = null);
 
-    Task<UserOperationResult<ReactivateUserResponseDto>> ReactivateAsync(int id, int? targetSystemId = null);
+    Task<UserOperationResult<ReactivateUserResponseDto>> ReactivateAsync(int id);
+
+    Task<UserOperationResult<UserSearchResponseDto>> SearchGlobalUsersAsync(string term, CancellationToken cancellationToken = default);
+
+    Task<UserOperationResult<EnrollExistingUserResponseDto>> EnrollExistingUserAsync(int idUser, EnrollExistingUserRequestDto request, CancellationToken cancellationToken = default);
+
+    Task<UserOperationResult<UserSystemsResponseDto>> GetUserSystemsAsync(int idUser, CancellationToken cancellationToken = default);
+
+    Task<UserOperationResult<IReadOnlyList<UserSystemAssignmentItemDto>>> GetActiveSystemsForNewUserAsync(CancellationToken cancellationToken = default);
+
+    Task<UserOperationResult<SyncUserSystemsResponseDto>> SyncUserSystemsAsync(int idUser, SyncUserSystemsRequestDto request, CancellationToken cancellationToken = default);
 
     void ClearMessages();
 

@@ -690,5 +690,29 @@ public class AdminControllersTests
             TotalCalls++;
             return Task.FromResult(new ReactivateUserResult(true, 200, new ReactivateUserResponseDto { IdUser = idUser, Status = "A" }, null));
         }
+
+        public Task<UserAdminSearchResult> SearchGlobalUsersAsync(string token, string term, CancellationToken cancellationToken = default)
+        {
+            TotalCalls++;
+            return Task.FromResult(new UserAdminSearchResult(true, 200, new UserSearchResponseDto(), null));
+        }
+
+        public Task<UserAdminEnrollResult> EnrollExistingUserAsync(string token, int idUser, EnrollExistingUserRequestDto request, CancellationToken cancellationToken = default)
+        {
+            TotalCalls++;
+            return Task.FromResult(new UserAdminEnrollResult(true, 200, new EnrollExistingUserResponseDto { IdUser = idUser, IdSystem = 1, IdUserSystem = 1, Updated = true, Status = "A" }, null));
+        }
+
+        public Task<UserAdminSystemsResult> GetUserSystemsAsync(string token, int idUser, CancellationToken cancellationToken = default)
+        {
+            TotalCalls++;
+            return Task.FromResult(new UserAdminSystemsResult(true, 200, new UserSystemsResponseDto { IdUser = idUser }, null));
+        }
+
+        public Task<UserAdminSyncSystemsResult> SyncUserSystemsAsync(string token, int idUser, SyncUserSystemsRequestDto request, CancellationToken cancellationToken = default)
+        {
+            TotalCalls++;
+            return Task.FromResult(new UserAdminSyncSystemsResult(true, 200, new SyncUserSystemsResponseDto { IdUser = idUser }, null));
+        }
     }
 }

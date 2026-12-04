@@ -184,6 +184,30 @@ public sealed class MicroIdSystemAdminAuthorizationService : ISystemAdminAuthori
         CancellationToken cancellationToken = default) =>
         AuthorizeSystemAdminInternalAsync(token, requireBaseMicroIdSystem: true, cancellationToken);
 
+    public Task<SystemAdminAuthorizationResult> AuthorizeMicroIdSystemManagementSessionAsync(
+        string token,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return Task.FromResult(new SystemAdminAuthorizationResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado.")));
+        }
+
+        if (!string.Equals(_options.Value?.SystemId?.Trim(), MicroIdSystemAlias, StringComparison.OrdinalIgnoreCase))
+        {
+            _logger.LogWarning(
+                "Acceso denegado (403) a gestión multi-sistema: la instancia configurada '{SystemId}' no corresponde al sistema base MICROID.",
+                SanitizeForLog(_options.Value?.SystemId));
+
+            return Task.FromResult(Forbidden(ForbiddenMessage));
+        }
+
+        return AuthorizeMicroIdSystemAdminAsync(token, cancellationToken);
+    }
+
     public Task<SystemAdminAuthorizationResult> AuthorizeConfiguredSystemAdminAsync(
         string token,
         CancellationToken cancellationToken = default) =>

@@ -9,8 +9,8 @@ namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmUser;
 
 /// <summary>
 /// Code-behind del formulario de Administración de Usuarios
-/// para creación (/admsec/user/create) y detalle/edición/inactivación (/admsec/user/edit).
-/// El campo de contraseña solo se expone en creación con sysauth = 'self' y se limpia de memoria tras el envío.
+/// para creación/asociación predictiva (/admsec/user/create) y detalle/edición/desasociación (/admsec/user/edit).
+/// El campo de contraseña solo se expone al crear un usuario nuevo con sysauth = 'self' y se limpia de memoria tras el envío.
 /// </summary>
 public partial class AdmUserForm : ComponentBase, IDisposable
 {
@@ -22,7 +22,9 @@ public partial class AdmUserForm : ComponentBase, IDisposable
     protected const int MaxEmailLength = 150;
     protected const int MaxAvatarLength = 500;
     protected const int MaxDelDescriptionLength = 500;
+    protected const int MaxPredictiveItems = 5;
 
+    private const int PredictiveDebounceMs = 250;
     private const string ModuleRouteAction = "/admsec/user";
     private static readonly EmailAddressAttribute EmailValidator = new();
 
@@ -59,15 +61,21 @@ public partial class AdmUserForm : ComponentBase, IDisposable
     protected bool IsDeactivated { get; private set; }
     protected bool LoadFailed { get; private set; }
     protected bool ShowDeactivateConfirm { get; private set; }
+    protected bool ShowReactivateConfirm { get; private set; }
     protected bool ShowExitConfirm { get; private set; }
+    protected bool IsSystemsModalOpen { get; private set; }
 
     protected string? SuccessMessage { get; private set; }
     protected string? ErrorMessage { get; private set; }
 
     protected int IdUser { get; private set; }
-    protected int EffectiveIdSystem { get; private set; }
-    protected int? SelectedTargetSystemId { get; private set; }
+    protected int? SelectedExistingUserId { get; private set; }
+    protected string SelectedExistingStatus { get; private set; } = "A";
     protected string Status { get; private set; } = "A";
+
+    protected List<UserSearchItemDto> PredictiveResults { get; private set; } = new();
+    protected bool IsSearchingUsers { get; private set; }
+    protected bool ShowPredictiveDropdown { get; private set; }
 
     protected string Username { get; set; } = string.Empty;
     protected string Password { get; set; } = string.Empty;
@@ -81,6 +89,8 @@ public partial class AdmUserForm : ComponentBase, IDisposable
     protected string DelDescription { get; set; } = string.Empty;
 
     private readonly Dictionary<string, string> _fieldErrors = new(StringComparer.Ordinal);
+    private HashSet<int> _pendingCreateSystemIds = new();
+    private CancellationTokenSource? _searchCts;
     private string? _lastInitializedRouteKey;
 
     private bool HasModuleAccess(PrivilegeAction action) =>
@@ -93,19 +103,34 @@ public partial class AdmUserForm : ComponentBase, IDisposable
     protected bool CanModify => HasModuleAccess(PrivilegeAction.Modify);
     protected bool CanDelete => HasModuleAccess(PrivilegeAction.Delete);
 
+    protected bool IsExistingUserSelected => !IsEditMode && SelectedExistingUserId is > 0;
+
+    protected int EffectiveUserId => IsEditMode ? IdUser : (SelectedExistingUserId ?? 0);
+
+    protected bool IsUsernameLocked => IsEditMode || IsExistingUserSelected;
+
     protected bool IsReadOnlyView => IsEditMode && !CanModify;
 
     protected bool ShouldShowPasswordField =>
-        !IsEditMode && string.Equals(Sysauth, "self", StringComparison.OrdinalIgnoreCase);
+        !IsEditMode && !IsExistingUserSelected && string.Equals(Sysauth, "self", StringComparison.OrdinalIgnoreCase);
+
+    protected bool IsPredictiveDropdownVisible =>
+        !IsEditMode &&
+        !IsExistingUserSelected &&
+        ShowPredictiveDropdown &&
+        (IsSearchingUsers || PredictiveResults.Count > 0);
 
     protected string HeaderTitle =>
-        !IsEditMode
-            ? "Crear Usuario"
-            : (IsReadOnlyView ? "Detalle de Usuario" : "Editar Usuario");
+        IsEditMode
+            ? (IsReadOnlyView ? "Detalle de Usuario" : "Editar Usuario")
+            : (IsExistingUserSelected ? "Asociar Usuario Existente" : "Crear Usuario");
 
     protected string PageTitleText => $"{HeaderTitle} — Vogel";
 
-    protected string SubmitButtonText => IsEditMode ? "Guardar Cambios" : "Crear Usuario";
+    protected string SubmitButtonText =>
+        IsEditMode
+            ? "Guardar Cambios"
+            : (IsExistingUserSelected ? "Asociar y Guardar" : "Crear Usuario");
 
     protected bool RequiresExitConfirmation =>
         !IsReadOnlyView && !IsDeactivated && !LoadFailed && !IsLoadingInitial && CanSubmitForm;
@@ -116,6 +141,21 @@ public partial class AdmUserForm : ComponentBase, IDisposable
 
     protected bool CanShowDeactivateSection => IsEditMode && CanDelete && !IsDeactivated && !LoadFailed;
 
+    protected bool CanShowViewSystemsButton =>
+        SessionState.IsMicroIdSystemAdmin &&
+        string.Equals(AdmUserState.SystemCode, "MICROID", StringComparison.OrdinalIgnoreCase) &&
+        !LoadFailed &&
+        !IsDeactivated;
+
+    protected bool CanModifySystemsModal => EffectiveUserId > 0 ? CanModify : CanCreate;
+
+    protected IReadOnlyCollection<int> PendingCreateSystemIds => _pendingCreateSystemIds;
+
+    protected string ViewSystemsButtonText =>
+        !IsEditMode && !IsExistingUserSelected && _pendingCreateSystemIds.Count > 0
+            ? $"Ver Sistemas ({_pendingCreateSystemIds.Count})"
+            : "Ver Sistemas";
+
     protected bool IsRouteAuthorized =>
         SessionState.IsAuthenticated &&
         SessionState.IsSystemAdmin &&
@@ -123,32 +163,8 @@ public partial class AdmUserForm : ComponentBase, IDisposable
             ? CanRead
             : CanCreate);
 
-    protected IReadOnlyList<SystemAdminItemDto> AvailableSystems => AdmUserState.AvailableSystems;
-
-    protected bool CanSelectSystem =>
-        SessionState.IsMicroIdSystemAdmin && !IsEditMode && AvailableSystems.Count > 0;
-
-    protected string SelectedSystemValue
-    {
-        get
-        {
-            var effectiveId = SelectedTargetSystemId ?? EffectiveIdSystem;
-            return effectiveId > 0 ? effectiveId.ToString() : string.Empty;
-        }
-    }
-
     protected string StatusDisplayText =>
         string.Equals(Status, "A", StringComparison.OrdinalIgnoreCase) ? "Activo" : "Inactivo";
-
-    protected string SystemDisplayText
-    {
-        get
-        {
-            var code = string.IsNullOrWhiteSpace(AdmUserState.SystemCode) ? "MICROID" : AdmUserState.SystemCode;
-            var sysId = EffectiveIdSystem > 0 ? EffectiveIdSystem : AdmUserState.IdSystem;
-            return sysId > 0 ? $"{code} (ID: {sysId})" : code;
-        }
-    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -204,11 +220,16 @@ public partial class AdmUserForm : ComponentBase, IDisposable
         ErrorMessage = null;
         _fieldErrors.Clear();
         ShowDeactivateConfirm = false;
+        ShowReactivateConfirm = false;
         ShowExitConfirm = false;
+        IsSystemsModalOpen = false;
         DelDescription = string.Empty;
         Password = string.Empty;
         LoadFailed = false;
         IsDeactivated = false;
+        CancelPendingSearch();
+        PredictiveResults = new List<UserSearchItemDto>();
+        ShowPredictiveDropdown = false;
 
         if (IsEditMode)
         {
@@ -228,6 +249,143 @@ public partial class AdmUserForm : ComponentBase, IDisposable
         }
     }
 
+    protected async Task HandleUsernameInputAsync(ChangeEventArgs e)
+    {
+        if (IsUsernameLocked || IsFormDisabled)
+        {
+            return;
+        }
+
+        Username = e.Value?.ToString() ?? string.Empty;
+        _fieldErrors.Remove("Username");
+        ShowReactivateConfirm = false;
+
+        CancelPendingSearch();
+
+        var term = Username.Trim();
+        if (string.IsNullOrEmpty(term))
+        {
+            PredictiveResults = new List<UserSearchItemDto>();
+            ShowPredictiveDropdown = false;
+            IsSearchingUsers = false;
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _searchCts = cts;
+        IsSearchingUsers = true;
+        ShowPredictiveDropdown = true;
+
+        try
+        {
+            await Task.Delay(PredictiveDebounceMs, cts.Token);
+
+            var result = await AdmUserState.SearchGlobalUsersAsync(term, cts.Token);
+            if (cts.IsCancellationRequested)
+            {
+                return;
+            }
+
+            if (!result.Success)
+            {
+                if (result.StatusCode == (int)HttpStatusCode.Unauthorized)
+                {
+                    await HandleUnauthorizedAsync();
+                    return;
+                }
+
+                PredictiveResults = new List<UserSearchItemDto>();
+                ShowPredictiveDropdown = false;
+                return;
+            }
+
+            PredictiveResults = (result.Data?.Items ?? new List<UserSearchItemDto>())
+                .Take(MaxPredictiveItems)
+                .ToList();
+            ShowPredictiveDropdown = PredictiveResults.Count > 0;
+        }
+        catch (OperationCanceledException)
+        {
+            // Búsqueda cancelada por nueva digitación o cierre del componente.
+        }
+        finally
+        {
+            if (ReferenceEquals(_searchCts, cts))
+            {
+                IsSearchingUsers = false;
+            }
+        }
+    }
+
+    protected void HandleUsernameFocus()
+    {
+        if (!IsUsernameLocked && PredictiveResults.Count > 0)
+        {
+            ShowPredictiveDropdown = true;
+        }
+    }
+
+    protected static bool IsInactiveSearchItem(UserSearchItemDto item) =>
+        item is not null && !string.Equals(item.Status, "A", StringComparison.OrdinalIgnoreCase);
+
+    protected static string FormatSearchItemMeta(UserSearchItemDto item)
+    {
+        var fullName = $"{item.FirstName} {item.LastName}".Trim();
+        if (!string.IsNullOrWhiteSpace(fullName) && !string.IsNullOrWhiteSpace(item.Email))
+        {
+            return $"{fullName} · {item.Email}";
+        }
+
+        return !string.IsNullOrWhiteSpace(fullName) ? fullName : (item.Email ?? string.Empty);
+    }
+
+    protected void SelectExistingUser(UserSearchItemDto item)
+    {
+        if (item is null || item.IdUser <= 0 || IsEditMode)
+        {
+            return;
+        }
+
+        CancelPendingSearch();
+        ShowPredictiveDropdown = false;
+        PredictiveResults = new List<UserSearchItemDto>();
+        IsSearchingUsers = false;
+        ShowReactivateConfirm = false;
+        _pendingCreateSystemIds.Clear();
+        ErrorMessage = null;
+        SuccessMessage = null;
+        _fieldErrors.Clear();
+
+        SelectedExistingUserId = item.IdUser;
+        SelectedExistingStatus = string.IsNullOrWhiteSpace(item.Status) ? "A" : item.Status;
+        Status = SelectedExistingStatus;
+
+        Username = item.Username ?? string.Empty;
+        Password = string.Empty;
+        Sysauth = string.IsNullOrWhiteSpace(item.Sysauth) ? "self" : item.Sysauth;
+        Mfa = string.IsNullOrWhiteSpace(item.Mfa) ? "NO" : item.Mfa;
+        FirstName = item.FirstName ?? string.Empty;
+        LastName = item.LastName ?? string.Empty;
+        Email = item.Email ?? string.Empty;
+        Alias = item.Alias ?? string.Empty;
+        Avatar = item.Avatar ?? string.Empty;
+    }
+
+    protected void ClearSelectedExistingUser()
+    {
+        if (IsEditMode || IsFormDisabled)
+        {
+            return;
+        }
+
+        CancelPendingSearch();
+        IsSystemsModalOpen = false;
+        ShowReactivateConfirm = false;
+        ErrorMessage = null;
+        SuccessMessage = null;
+        ResetCreateFormFields();
+    }
+
     protected void HandleSysauthChanged(ChangeEventArgs e)
     {
         var newValue = e.Value?.ToString() ?? "self";
@@ -244,42 +402,17 @@ public partial class AdmUserForm : ComponentBase, IDisposable
         IsLoadingInitial = true;
         try
         {
-            if (SessionState.IsMicroIdSystemAdmin && AdmUserState.AvailableSystems.Count == 0)
-            {
-                await AdmUserState.LoadAvailableSystemsAsync();
-            }
-
-            if (CanRead && AdmUserState.AllItems.Count == 0)
+            if (CanRead && (AdmUserState.AllItems.Count == 0 || string.IsNullOrWhiteSpace(AdmUserState.SystemCode)))
             {
                 await AdmUserState.LoadAsync();
             }
 
             IdUser = 0;
-            SelectedTargetSystemId = SessionState.IsMicroIdSystemAdmin
-                ? (AdmUserState.SelectedSystemId
-                   ?? (AdmUserState.IdSystem > 0 ? AdmUserState.IdSystem : AdmUserState.AvailableSystems.FirstOrDefault()?.IdSystem))
-                : null;
-            EffectiveIdSystem = SelectedTargetSystemId ?? AdmUserState.IdSystem;
-            Status = "A";
             ResetCreateFormFields();
         }
         finally
         {
             IsLoadingInitial = false;
-        }
-    }
-
-    protected void HandleTargetSystemChanged(ChangeEventArgs e)
-    {
-        if (!CanSelectSystem)
-        {
-            return;
-        }
-
-        if (int.TryParse(e.Value?.ToString(), out var parsedId) && parsedId > 0)
-        {
-            SelectedTargetSystemId = parsedId;
-            EffectiveIdSystem = parsedId;
         }
     }
 
@@ -313,7 +446,8 @@ public partial class AdmUserForm : ComponentBase, IDisposable
     private void ApplyUserToForm(UserAdminItemDto item)
     {
         IdUser = item.IdUser;
-        EffectiveIdSystem = AdmUserState.IdSystem;
+        SelectedExistingUserId = null;
+        SelectedExistingStatus = "A";
         Status = string.IsNullOrWhiteSpace(item.Status) ? "A" : item.Status;
         Username = item.Username ?? string.Empty;
         Password = string.Empty;
@@ -329,6 +463,9 @@ public partial class AdmUserForm : ComponentBase, IDisposable
 
     private void ResetCreateFormFields()
     {
+        SelectedExistingUserId = null;
+        SelectedExistingStatus = "A";
+        Status = "A";
         Username = string.Empty;
         Password = string.Empty;
         Sysauth = "self";
@@ -339,6 +476,10 @@ public partial class AdmUserForm : ComponentBase, IDisposable
         Alias = string.Empty;
         Avatar = string.Empty;
         DelDescription = string.Empty;
+        PredictiveResults = new List<UserSearchItemDto>();
+        ShowPredictiveDropdown = false;
+        ShowReactivateConfirm = false;
+        _pendingCreateSystemIds.Clear();
         _fieldErrors.Clear();
     }
 
@@ -356,10 +497,24 @@ public partial class AdmUserForm : ComponentBase, IDisposable
 
         SuccessMessage = null;
         ErrorMessage = null;
+        ShowPredictiveDropdown = false;
 
         if (!ValidateForm())
         {
             ErrorMessage = "Por favor corrija los campos marcados antes de continuar.";
+            return;
+        }
+
+        // Usuario existente seleccionado desde el autocompletado predictivo
+        if (IsExistingUserSelected)
+        {
+            if (!string.Equals(SelectedExistingStatus, "A", StringComparison.OrdinalIgnoreCase))
+            {
+                ShowReactivateConfirm = true;
+                return;
+            }
+
+            await ExecuteEnrollExistingUserAsync(confirmReactivate: false);
             return;
         }
 
@@ -380,7 +535,6 @@ public partial class AdmUserForm : ComponentBase, IDisposable
             {
                 var createRequest = new CreateUserRequestDto
                 {
-                    IdSystem = CanSelectSystem ? SelectedTargetSystemId : null,
                     Username = Username.Trim(),
                     Password = passwordSnapshot,
                     Sysauth = Sysauth.Trim(),
@@ -389,7 +543,10 @@ public partial class AdmUserForm : ComponentBase, IDisposable
                     LastName = trimmedLastName,
                     Email = trimmedEmail,
                     Alias = trimmedAlias,
-                    Avatar = trimmedAvatar
+                    Avatar = trimmedAvatar,
+                    SystemIds = CanShowViewSystemsButton && _pendingCreateSystemIds.Count > 0
+                        ? _pendingCreateSystemIds.OrderBy(id => id).ToList()
+                        : null
                 };
 
                 var result = await AdmUserState.CreateAsync(createRequest);
@@ -407,7 +564,6 @@ public partial class AdmUserForm : ComponentBase, IDisposable
                     return;
                 }
 
-                EffectiveIdSystem = result.Data.IdSystem > 0 ? result.Data.IdSystem : AdmUserState.IdSystem;
                 SuccessMessage = $"Usuario '{result.Data.Username}' creado y vinculado exitosamente (ID: {result.Data.IdUser}).";
                 ResetCreateFormFields();
             }
@@ -453,6 +609,116 @@ public partial class AdmUserForm : ComponentBase, IDisposable
         }
     }
 
+    protected async Task HandleConfirmReactivateAndEnrollAsync()
+    {
+        if (!IsExistingUserSelected || IsSaving || !CanCreate)
+        {
+            return;
+        }
+
+        if (!ValidateForm())
+        {
+            ShowReactivateConfirm = false;
+            ErrorMessage = "Por favor corrija los campos marcados antes de continuar.";
+            return;
+        }
+
+        await ExecuteEnrollExistingUserAsync(confirmReactivate: true);
+    }
+
+    protected void CancelReactivateConfirmation()
+    {
+        ShowReactivateConfirm = false;
+    }
+
+    private async Task ExecuteEnrollExistingUserAsync(bool confirmReactivate)
+    {
+        var targetUserId = SelectedExistingUserId ?? 0;
+        if (targetUserId <= 0)
+        {
+            return;
+        }
+
+        var trimmedFirstName = FirstName.Trim();
+        var trimmedLastName = string.IsNullOrWhiteSpace(LastName) ? null : LastName.Trim();
+        var trimmedEmail = Email.Trim();
+        var trimmedAlias = string.IsNullOrWhiteSpace(Alias) ? null : Alias.Trim();
+        var trimmedAvatar = string.IsNullOrWhiteSpace(Avatar) ? null : Avatar.Trim();
+
+        IsSaving = true;
+        try
+        {
+            var enrollRequest = new EnrollExistingUserRequestDto
+            {
+                Sysauth = Sysauth.Trim(),
+                Mfa = Mfa.Trim(),
+                FirstName = trimmedFirstName,
+                LastName = trimmedLastName,
+                Email = trimmedEmail,
+                Alias = trimmedAlias,
+                Avatar = trimmedAvatar,
+                ConfirmReactivate = confirmReactivate
+            };
+
+            var result = await AdmUserState.EnrollExistingUserAsync(targetUserId, enrollRequest);
+            if (!result.Success || result.Data is null)
+            {
+                if (result.StatusCode == (int)HttpStatusCode.Unauthorized)
+                {
+                    await HandleUnauthorizedAsync();
+                    return;
+                }
+
+                ShowReactivateConfirm = false;
+                ErrorMessage = result.ErrorMessage ?? "No fue posible asociar el usuario al sistema actual.";
+                return;
+            }
+
+            var enrolledUsername = Username;
+            ShowReactivateConfirm = false;
+            SuccessMessage = result.Data.Reactivated
+                ? $"Usuario '{enrolledUsername}' reactivado, actualizado y asociado exitosamente al sistema actual (ID: {result.Data.IdUser})."
+                : $"Usuario '{enrolledUsername}' actualizado y asociado exitosamente al sistema actual (ID: {result.Data.IdUser}).";
+            ResetCreateFormFields();
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+
+    protected void OpenSystemsModal()
+    {
+        if (!CanShowViewSystemsButton || IsSaving || IsDeactivating)
+        {
+            return;
+        }
+
+        ErrorMessage = null;
+        IsSystemsModalOpen = true;
+    }
+
+    protected void CloseSystemsModal()
+    {
+        IsSystemsModalOpen = false;
+    }
+
+    protected void HandleSystemsSaved(string message)
+    {
+        if (!string.IsNullOrWhiteSpace(message))
+        {
+            SuccessMessage = message;
+            ErrorMessage = null;
+        }
+    }
+
+    protected void HandleDraftSystemsConfirmed(IReadOnlyCollection<int> selectedSystemIds)
+    {
+        _pendingCreateSystemIds = selectedSystemIds is null
+            ? new HashSet<int>()
+            : new HashSet<int>(selectedSystemIds.Where(id => id > 0));
+    }
+
     protected void RequestDeactivateConfirmation()
     {
         if (!CanDelete || !CanShowDeactivateSection || IsSaving || IsDeactivating)
@@ -465,7 +731,7 @@ public partial class AdmUserForm : ComponentBase, IDisposable
 
         if (!string.IsNullOrEmpty(DelDescription) && DelDescription.Trim().Length > MaxDelDescriptionLength)
         {
-            _fieldErrors["DelDescription"] = $"El motivo de inactivación no puede exceder los {MaxDelDescriptionLength} caracteres.";
+            _fieldErrors["DelDescription"] = $"El motivo de desasociación no puede exceder los {MaxDelDescriptionLength} caracteres.";
             ErrorMessage = _fieldErrors["DelDescription"];
             return;
         }
@@ -493,7 +759,7 @@ public partial class AdmUserForm : ComponentBase, IDisposable
         var trimmedReason = string.IsNullOrWhiteSpace(DelDescription) ? null : DelDescription.Trim();
         if (trimmedReason is { Length: > MaxDelDescriptionLength })
         {
-            _fieldErrors["DelDescription"] = $"El motivo de inactivación no puede exceder los {MaxDelDescriptionLength} caracteres.";
+            _fieldErrors["DelDescription"] = $"El motivo de desasociación no puede exceder los {MaxDelDescriptionLength} caracteres.";
             ErrorMessage = _fieldErrors["DelDescription"];
             ShowDeactivateConfirm = false;
             ShowExitConfirm = false;
@@ -518,16 +784,16 @@ public partial class AdmUserForm : ComponentBase, IDisposable
 
                 ShowDeactivateConfirm = false;
                 ShowExitConfirm = false;
-                ErrorMessage = result.ErrorMessage ?? "No fue posible inactivar el usuario.";
+                ErrorMessage = result.ErrorMessage ?? "No fue posible desasociar el usuario del sistema actual.";
                 return;
             }
 
-            Status = string.IsNullOrWhiteSpace(result.Data.Status) ? "I" : result.Data.Status;
             IsDeactivated = true;
+            IsSystemsModalOpen = false;
             ShowDeactivateConfirm = false;
             ShowExitConfirm = false;
 
-            SuccessMessage = $"Usuario inactivado exitosamente (ID: {result.Data.IdUser}).";
+            SuccessMessage = $"Usuario desasociado exitosamente del sistema actual (ID: {result.Data.IdUser}).";
         }
         finally
         {
@@ -538,6 +804,8 @@ public partial class AdmUserForm : ComponentBase, IDisposable
     private async Task HandleUnauthorizedAsync()
     {
         Password = string.Empty;
+        IsSystemsModalOpen = false;
+        CancelPendingSearch();
         AdmUserState.ClearSelectedEditId();
         await SecureStorage.ClearAsync();
         SessionState.ClearUser();
@@ -564,6 +832,8 @@ public partial class AdmUserForm : ComponentBase, IDisposable
     {
         Password = string.Empty;
         ShowExitConfirm = false;
+        IsSystemsModalOpen = false;
+        CancelPendingSearch();
         AdmUserState.ClearSelectedEditId();
         NavigationManager.NavigateTo("/admsec/user");
     }
@@ -583,7 +853,7 @@ public partial class AdmUserForm : ComponentBase, IDisposable
     {
         _fieldErrors.Clear();
 
-        if (!IsEditMode)
+        if (!IsEditMode && !IsExistingUserSelected)
         {
             if (string.IsNullOrWhiteSpace(Username))
             {
@@ -599,7 +869,7 @@ public partial class AdmUserForm : ComponentBase, IDisposable
         {
             _fieldErrors["Sysauth"] = "Seleccione un método de autenticación válido (Interna, Directorio Activo o Proveedor Externo).";
         }
-        else if (!IsEditMode && string.Equals(Sysauth.Trim(), "self", StringComparison.OrdinalIgnoreCase))
+        else if (ShouldShowPasswordField)
         {
             if (string.IsNullOrWhiteSpace(Password))
             {
@@ -663,6 +933,28 @@ public partial class AdmUserForm : ComponentBase, IDisposable
         return _fieldErrors.Count == 0;
     }
 
+    private void CancelPendingSearch()
+    {
+        if (_searchCts is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _searchCts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Ignorar si ya fue liberado.
+        }
+        finally
+        {
+            _searchCts.Dispose();
+            _searchCts = null;
+        }
+    }
+
     private string GetNormalizedRelativePath()
     {
         var relative = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
@@ -678,6 +970,7 @@ public partial class AdmUserForm : ComponentBase, IDisposable
     public void Dispose()
     {
         Password = string.Empty;
+        CancelPendingSearch();
         AdmUserState.ClearSelectedEditId();
     }
 }

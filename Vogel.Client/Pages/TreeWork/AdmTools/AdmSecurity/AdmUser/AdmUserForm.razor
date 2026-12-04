@@ -77,48 +77,15 @@
                     <section class="vogel-form-section" aria-labelledby="section-user-auth">
                         <h3 id="section-user-auth" class="vogel-form-section-title">Identidad y Autenticación</h3>
 
-                        <div class="vogel-form-row @(IsEditMode ? "vogel-form-row--3col" : "vogel-form-row--2col")">
-                            <div class="vogel-form-group">
-                                <label class="vogel-form-label" for="@(CanSelectSystem ? "selUserSystem" : "txtUserSystem")">Sistema</label>
-                                @if (CanSelectSystem)
-                                {
-                                    <div class="vogel-select-container">
-                                        <select id="selUserSystem"
-                                                class="vogel-form-select"
-                                                value="@SelectedSystemValue"
-                                                @onchange="HandleTargetSystemChanged"
-                                                disabled="@IsFormDisabled">
-                                            @foreach (var sys in AvailableSystems)
-                                            {
-                                                <option value="@sys.IdSystem">@($"{sys.Alias} — {sys.Name}")</option>
-                                            }
-                                        </select>
-                                        <span class="vogel-select-chevron" aria-hidden="true">
-                                            <img src="icons/chevron-down.svg" alt="" aria-hidden="true" />
-                                        </span>
-                                    </div>
-                                    <small class="vogel-form-helper">Seleccione el sistema donde se matriculará el usuario.</small>
-                                }
-                                else
-                                {
-                                    <input id="txtUserSystem"
-                                           type="text"
-                                           class="vogel-form-input"
-                                           value="@SystemDisplayText"
-                                           readonly
-                                           disabled />
-                                    <small class="vogel-form-helper">Matriculación automática en el sistema configurado.</small>
-                                }
-                            </div>
-
-                            @if (IsEditMode)
+                        <div class="vogel-form-row vogel-form-row--2col">
+                            @if (EffectiveUserId > 0)
                             {
                                 <div class="vogel-form-group">
                                     <label class="vogel-form-label" for="txtUserId">ID Usuario</label>
                                     <input id="txtUserId"
                                            type="text"
                                            class="vogel-form-input"
-                                           value="@IdUser"
+                                           value="@EffectiveUserId"
                                            readonly
                                            disabled />
                                 </div>
@@ -137,16 +104,71 @@
 
                         <div class="vogel-form-row vogel-form-row--2col">
                             <div class="vogel-form-group">
-                                <label class="vogel-form-label" for="txtUsername">Nombre de Usuario *</label>
-                                <input id="txtUsername"
-                                       type="text"
-                                       class="vogel-form-input @(HasFieldError("Username") ? "vogel-form-input--error" : string.Empty)"
-                                       maxlength="@MaxUsernameLength"
-                                       @bind="Username"
-                                       readonly="@IsEditMode"
-                                       disabled="@(IsFormDisabled || IsEditMode)"
-                                       autocomplete="off"
-                                       placeholder="Ej. carlos.gomez" />
+                                <div class="adm-user-username-header">
+                                    <label class="vogel-form-label" for="txtUsername">Nombre de Usuario *</label>
+                                    @if (IsExistingUserSelected)
+                                    {
+                                        <button type="button"
+                                                id="btnClearSelectedUser"
+                                                class="adm-user-change-btn"
+                                                disabled="@IsFormDisabled"
+                                                @onclick="ClearSelectedExistingUser">
+                                            Cambiar usuario
+                                        </button>
+                                    }
+                                </div>
+                                <div class="adm-user-predict-wrap">
+                                    <input id="txtUsername"
+                                           type="text"
+                                           class="vogel-form-input @(HasFieldError("Username") ? "vogel-form-input--error" : string.Empty)"
+                                           maxlength="@MaxUsernameLength"
+                                           value="@Username"
+                                           @oninput="HandleUsernameInputAsync"
+                                           @onfocus="HandleUsernameFocus"
+                                           readonly="@IsUsernameLocked"
+                                           disabled="@(IsFormDisabled || IsUsernameLocked)"
+                                           autocomplete="off"
+                                           aria-autocomplete="@(IsUsernameLocked ? "none" : "list")"
+                                           aria-expanded="@IsPredictiveDropdownVisible"
+                                           aria-controls="adm-user-predict-listbox"
+                                           placeholder="Ej. carlos.gomez" />
+
+                                    @if (IsPredictiveDropdownVisible)
+                                    {
+                                        <div id="adm-user-predict-listbox"
+                                             class="adm-user-predict-dropdown"
+                                             role="listbox"
+                                             aria-label="Coincidencias de usuarios existentes">
+                                            @if (IsSearchingUsers)
+                                            {
+                                                <div class="adm-user-predict-status" role="status">
+                                                    <span class="vogel-spinner-small"></span>
+                                                    <span>Buscando usuarios...</span>
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                @foreach (var item in PredictiveResults.Take(MaxPredictiveItems))
+                                                {
+                                                    var isInactive = IsInactiveSearchItem(item);
+                                                    <button type="button"
+                                                            role="option"
+                                                            class="adm-user-predict-item @(isInactive ? "adm-user-predict-item--inactive" : string.Empty)"
+                                                            @onclick="@(() => SelectExistingUser(item))">
+                                                        <span class="adm-user-predict-item__main">
+                                                            <strong class="adm-user-predict-item__username">@item.Username</strong>
+                                                            @if (isInactive)
+                                                            {
+                                                                <span class="adm-user-predict-item__badge">Inactivo</span>
+                                                            }
+                                                        </span>
+                                                        <span class="adm-user-predict-item__meta">@FormatSearchItemMeta(item)</span>
+                                                    </button>
+                                                }
+                                            }
+                                        </div>
+                                    }
+                                </div>
                                 @if (HasFieldError("Username"))
                                 {
                                     <span class="vogel-form-field-error">@GetFieldError("Username")</span>
@@ -154,6 +176,14 @@
                                 else if (IsEditMode)
                                 {
                                     <small class="vogel-form-helper">El nombre de usuario no se puede modificar.</small>
+                                }
+                                else if (IsExistingUserSelected)
+                                {
+                                    <small class="vogel-form-helper">Usuario existente seleccionado para asociar al sistema actual.</small>
+                                }
+                                else
+                                {
+                                    <small class="vogel-form-helper">Escriba para buscar usuarios existentes o registre uno nuevo.</small>
                                 }
                             </div>
 
@@ -317,24 +347,24 @@
                         </div>
                     </section>
 
-                    <!-- SECCIÓN 3: INACTIVACIÓN DEL USUARIO -->
+                    <!-- SECCIÓN 3: DESASOCIACIÓN DEL SISTEMA ACTUAL -->
                     @if (CanShowDeactivateSection)
                     {
                         <section class="vogel-form-section vogel-form-danger-zone" aria-labelledby="section-user-deactivate">
-                            <h3 id="section-user-deactivate" class="vogel-form-section-title vogel-form-danger-zone__title">Inactivación del Usuario</h3>
+                            <h3 id="section-user-deactivate" class="vogel-form-section-title vogel-form-danger-zone__title">Desasociación del Sistema Actual</h3>
                             <p class="vogel-form-danger-zone__desc">
-                                La inactivación lógica deshabilita la cuenta en el proveedor de identidad, cambia su estado a <strong>Inactivo</strong> y revoca sus vinculaciones en sistemas y roles. No se permite inactivar la propia cuenta autenticada.
+                                La desasociación retira el acceso del usuario únicamente en el sistema actual y revoca los roles que tenía asignados en este sistema, sin desactivar su cuenta ni sus accesos en otros sistemas. No se permite desasociar la propia cuenta autenticada.
                             </p>
 
                             <div class="vogel-form-group">
-                                <label class="vogel-form-label" for="txtUserDelDescription">Motivo de inactivación</label>
+                                <label class="vogel-form-label" for="txtUserDelDescription">Motivo de desasociación</label>
                                 <textarea id="txtUserDelDescription"
                                           class="vogel-form-textarea @(HasFieldError("DelDescription") ? "vogel-form-textarea--error" : string.Empty)"
                                           rows="3"
                                           maxlength="@MaxDelDescriptionLength"
                                           @bind="DelDescription"
                                           disabled="@(IsSaving || IsDeactivating)"
-                                          placeholder="Opcional: indique el motivo de la inactivación (máximo 500 caracteres)."></textarea>
+                                          placeholder="Opcional: indique el motivo de la desasociación (máximo 500 caracteres)."></textarea>
                                 @if (HasFieldError("DelDescription"))
                                 {
                                     <span class="vogel-form-field-error">@GetFieldError("DelDescription")</span>
@@ -348,7 +378,7 @@
                                             class="vogel-btn-form-danger-outline"
                                             @onclick="RequestDeactivateConfirmation"
                                             disabled="@(IsSaving || IsDeactivating)">
-                                        Inactivar usuario
+                                        Desasociar usuario
                                     </button>
                                 </div>
                             }
@@ -356,7 +386,7 @@
                             {
                                 <div class="vogel-form-danger-confirm" role="alertdialog" aria-labelledby="confirm-deactivate-user-title">
                                     <p id="confirm-deactivate-user-title" class="vogel-form-danger-confirm__text">
-                                        ¿Confirma que desea inactivar al usuario <strong>@Username (@FirstName @LastName)</strong>? Esta acción deshabilitará su acceso y revocará sus roles asignados.
+                                        ¿Confirma que desea desasociar al usuario <strong>@Username (@FirstName @LastName)</strong> del sistema actual? Esta acción revocará sus roles en este sistema sin desactivar su cuenta en otros sistemas.
                                     </p>
                                     <div class="vogel-form-danger-confirm__buttons">
                                         <button type="button"
@@ -367,13 +397,13 @@
                                             {
                                                 <span class="vogel-spinner-small"></span>
                                             }
-                                            <span>Confirmar inactivación</span>
+                                            <span>Confirmar desasociación</span>
                                         </button>
                                         <button type="button"
                                                 class="vogel-btn-form-cancel"
                                                 @onclick="CancelDeactivateConfirmation"
                                                 disabled="@IsDeactivating">
-                                            Cancelar inactivación
+                                            Cancelar
                                         </button>
                                     </div>
                                 </div>
@@ -381,19 +411,63 @@
                         </section>
                     }
 
-                    @if (CanSubmitForm)
+                    @if (ShowReactivateConfirm)
                     {
-                        <div class="vogel-form-actions">
-                            <button type="button"
-                                    class="vogel-btn-form-save"
-                                    @onclick="HandleSubmitAsync"
-                                    disabled="@(IsSaving || IsDeactivating)">
-                                @if (IsSaving)
-                                {
-                                    <span class="vogel-spinner-small"></span>
-                                }
-                                <span>@SubmitButtonText</span>
-                            </button>
+                        <div class="vogel-form-warning-confirm" role="alertdialog" aria-labelledby="confirm-reactivate-user-title">
+                            <p id="confirm-reactivate-user-title" class="vogel-form-warning-confirm__text">
+                                Este usuario estaba desactivado previamente, por favor confirmar que desea activarlo
+                            </p>
+                            <div class="vogel-form-danger-confirm__buttons">
+                                <button type="button"
+                                        id="btnConfirmReactivateEnroll"
+                                        class="vogel-btn-form-save"
+                                        @onclick="HandleConfirmReactivateAndEnrollAsync"
+                                        disabled="@IsSaving">
+                                    @if (IsSaving)
+                                    {
+                                        <span class="vogel-spinner-small"></span>
+                                    }
+                                    <span>Confirmar y activar</span>
+                                </button>
+                                <button type="button"
+                                        id="btnCancelReactivateEnroll"
+                                        class="vogel-btn-form-cancel"
+                                        @onclick="CancelReactivateConfirmation"
+                                        disabled="@IsSaving">
+                                    Cancelar
+                                </button>
+                            </div>
+                        </div>
+                    }
+
+                    @if (CanSubmitForm || CanShowViewSystemsButton)
+                    {
+                        <div class="vogel-form-actions @(CanShowViewSystemsButton ? "vogel-form-actions--split" : string.Empty)">
+                            @if (CanShowViewSystemsButton)
+                            {
+                                <button type="button"
+                                        id="btnViewUserSystems"
+                                        class="vogel-btn-form-secondary"
+                                        @onclick="OpenSystemsModal"
+                                        disabled="@(IsSaving || IsDeactivating)">
+                                    <img src="icons/systems.svg" alt="" aria-hidden="true" class="vogel-btn-form-secondary__icon" />
+                                    <span>@ViewSystemsButtonText</span>
+                                </button>
+                            }
+
+                            @if (CanSubmitForm)
+                            {
+                                <button type="button"
+                                        class="vogel-btn-form-save"
+                                        @onclick="HandleSubmitAsync"
+                                        disabled="@(IsSaving || IsDeactivating)">
+                                    @if (IsSaving)
+                                    {
+                                        <span class="vogel-spinner-small"></span>
+                                    }
+                                    <span>@SubmitButtonText</span>
+                                </button>
+                            }
                         </div>
                     }
                 }
@@ -401,4 +475,16 @@
         </div>
     </main>
 </div>
+
+@if (IsSystemsModalOpen && CanShowViewSystemsButton)
+{
+    <AdmUserSystemsModal IdUser="@EffectiveUserId"
+                         Username="@Username"
+                         CanModify="@CanModifySystemsModal"
+                         PreselectedSystemIds="@PendingCreateSystemIds"
+                         OnDraftSelectionConfirmed="HandleDraftSystemsConfirmed"
+                         OnClose="CloseSystemsModal"
+                         OnUnauthorized="HandleUnauthorizedAsync"
+                         OnSaved="HandleSystemsSaved" />
+}
 }

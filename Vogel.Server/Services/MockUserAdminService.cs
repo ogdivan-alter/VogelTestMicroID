@@ -11,8 +11,8 @@ namespace Vogel.Server.Services;
 /// </summary>
 public sealed class MockUserAdminService : IUserAdminProviderService
 {
-    private const string MockSystemCode = "MICROID";
-    private const int MockSystemId = 1;
+    private const string DefaultMockSystemCode = "MICROID";
+    private const int DefaultMockSystemId = 1;
 
     private const int MaxUsernameLength = 100;
     private const int MaxPasswordLength = 128;
@@ -22,6 +22,8 @@ public sealed class MockUserAdminService : IUserAdminProviderService
     private const int MaxEmailLength = 150;
     private const int MaxAvatarLength = 500;
     private const int MaxSearchLength = 150;
+    private const int MaxSearchTermLength = 100;
+    private const int MaxPredictiveSearchResults = 5;
     private const int MaxDelDescriptionLength = 500;
 
     private static readonly EmailAddressAttribute EmailValidator = new();
@@ -43,9 +45,16 @@ public sealed class MockUserAdminService : IUserAdminProviderService
     private readonly IMockDataService _mockDataService;
     private readonly MockSessionStore _sessionStore;
     private readonly ILogger<MockUserAdminService> _logger;
+    private readonly int _configuredSystemId;
+    private readonly string _configuredSystemCode;
     private readonly SemaphoreSlim _syncLock = new(1, 1);
 
+    private bool IsConfiguredAsMicroIdBaseSystem =>
+        string.Equals(_configuredSystemCode, DefaultMockSystemCode, StringComparison.OrdinalIgnoreCase) &&
+        _configuredSystemId == DefaultMockSystemId;
+
     private readonly List<UserAdminItemDto> _users = new();
+    private readonly List<SystemAdminItemDto> _systems = new();
     private readonly HashSet<(int IdUser, int IdSystem)> _userSystemLinks = new();
     private bool _initialized;
     private int _nextUserId = 1;
@@ -54,11 +63,17 @@ public sealed class MockUserAdminService : IUserAdminProviderService
     public MockUserAdminService(
         IMockDataService mockDataService,
         MockSessionStore sessionStore,
-        ILogger<MockUserAdminService> logger)
+        ILogger<MockUserAdminService> logger,
+        int configuredSystemId = DefaultMockSystemId,
+        string configuredSystemCode = DefaultMockSystemCode)
     {
         _mockDataService = mockDataService;
         _sessionStore = sessionStore;
         _logger = logger;
+        _configuredSystemId = configuredSystemId > 0 ? configuredSystemId : DefaultMockSystemId;
+        _configuredSystemCode = !string.IsNullOrWhiteSpace(configuredSystemCode)
+            ? configuredSystemCode.Trim()
+            : DefaultMockSystemCode;
     }
 
     public async Task<UserAdminListResult> ListUsersAsync(
@@ -104,8 +119,9 @@ public sealed class MockUserAdminService : IUserAdminProviderService
         await _syncLock.WaitAsync(cancellationToken);
         try
         {
-            IEnumerable<UserAdminItemDto> query = _users
-                .Where(u => _userSystemLinks.Contains((u.IdUser, effectiveSystemId)));
+            IEnumerable<UserAdminItemDto> query = IsConfiguredAsMicroIdBaseSystem
+                ? _users
+                : _users.Where(u => _userSystemLinks.Contains((u.IdUser, effectiveSystemId)));
 
             if (normalizedStatus is "A" or "I")
             {
@@ -139,7 +155,7 @@ public sealed class MockUserAdminService : IUserAdminProviderService
 
         var response = new UserAdminListResponseDto
         {
-            SystemCode = effectiveSystemId == MockSystemId ? MockSystemCode : $"Sistema #{effectiveSystemId}",
+            SystemCode = effectiveSystemId == _configuredSystemId ? _configuredSystemCode : $"Sistema #{effectiveSystemId}",
             IdSystem = effectiveSystemId,
             Items = snapshot,
             Total = snapshot.Count
@@ -182,7 +198,7 @@ public sealed class MockUserAdminService : IUserAdminProviderService
         await _syncLock.WaitAsync(cancellationToken);
         try
         {
-            if (!_userSystemLinks.Contains((idUser, effectiveSystemId)))
+            if (!IsConfiguredAsMicroIdBaseSystem && !_userSystemLinks.Contains((idUser, effectiveSystemId)))
             {
                 return new UserAdminDetailResult(
                     false,
@@ -254,8 +270,39 @@ public sealed class MockUserAdminService : IUserAdminProviderService
                     new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "El nombre de usuario especificado ya se encuentra registrado."));
             }
 
+            var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
+
+            // En MICROID se asocian únicamente los sistemas activos indicados en request.SystemIds (puede ser vacío);
+            // en sistemas satélite se ignora request.SystemIds y se asocia automáticamente al sistema configurado.
+            List<int> systemIdsToLink;
+            if (IsConfiguredAsMicroIdBaseSystem)
+            {
+                systemIdsToLink = (request.SystemIds ?? new List<int>()).Distinct().ToList();
+                if (systemIdsToLink.Count > 0)
+                {
+                    var activeSystemIds = _systems
+                        .Where(s => string.Equals(s.Status, "A", StringComparison.OrdinalIgnoreCase))
+                        .Select(s => s.IdSystem)
+                        .ToHashSet();
+
+                    if (systemIdsToLink.Any(id => !activeSystemIds.Contains(id)))
+                    {
+                        return new CreateUserResult(
+                            false,
+                            StatusCodes.Status422UnprocessableEntity,
+                            null,
+                            new BackendErrorDto(
+                                StatusCodes.Status422UnprocessableEntity,
+                                "Uno o más sistemas seleccionados no existen o se encuentran inactivos."));
+                    }
+                }
+            }
+            else
+            {
+                systemIdsToLink = new List<int> { effectiveSystemId };
+            }
+
             var newId = _nextUserId++;
-            var newUserSystemId = _nextUserSystemId++;
             var now = DateTimeOffset.UtcNow;
             var externalId = Guid.NewGuid().ToString("D");
 
@@ -276,25 +323,37 @@ public sealed class MockUserAdminService : IUserAdminProviderService
                 UserCreation = executingUser
             };
 
-            var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
             _users.Add(newItem);
-            _userSystemLinks.Add((newId, effectiveSystemId));
+
+            var firstLinkedSystemId = 0;
+            var firstUserSystemId = 0;
+            foreach (var systemId in systemIdsToLink)
+            {
+                _userSystemLinks.Add((newId, systemId));
+                var linkId = _nextUserSystemId++;
+                if (firstLinkedSystemId == 0)
+                {
+                    firstLinkedSystemId = systemId;
+                    firstUserSystemId = linkId;
+                }
+            }
 
             var response = new CreateUserResponseDto
             {
                 IdUser = newId,
                 ExternalId = externalId,
                 Username = trimmedUsername,
-                IdSystem = effectiveSystemId,
-                IdUserSystem = newUserSystemId,
+                IdSystem = firstLinkedSystemId,
+                IdUserSystem = firstUserSystemId,
                 Status = "A",
                 DateCreation = now
             };
 
             _logger.LogInformation(
-                "Usuario {UserId} ('{Username}') creado y vinculado al sistema en proveedor Mock BFF.",
+                "Usuario {UserId} ('{Username}') creado en proveedor Mock BFF (sistemas asociados: {LinkedCount}).",
                 newId,
-                SanitizeForLog(trimmedUsername));
+                SanitizeForLog(trimmedUsername),
+                systemIdsToLink.Count);
 
             return new CreateUserResult(true, StatusCodes.Status201Created, response, null);
         }
@@ -345,7 +404,7 @@ public sealed class MockUserAdminService : IUserAdminProviderService
         await _syncLock.WaitAsync(cancellationToken);
         try
         {
-            if (!_userSystemLinks.Contains((idUser, ResolveEffectiveSystemId(targetSystemId))))
+            if (!IsConfiguredAsMicroIdBaseSystem && !_userSystemLinks.Contains((idUser, ResolveEffectiveSystemId(targetSystemId))))
             {
                 return new UpdateUserResult(
                     false,
@@ -451,10 +510,12 @@ public sealed class MockUserAdminService : IUserAdminProviderService
 
         var executingUser = sessionUsername;
 
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
+
         await _syncLock.WaitAsync(cancellationToken);
         try
         {
-            if (!_userSystemLinks.Contains((idUser, ResolveEffectiveSystemId(targetSystemId))))
+            if (!_userSystemLinks.Contains((idUser, effectiveSystemId)))
             {
                 return new DeactivateUserResult(
                     false,
@@ -464,13 +525,13 @@ public sealed class MockUserAdminService : IUserAdminProviderService
             }
 
             var item = _users.FirstOrDefault(u => u.IdUser == idUser);
-            if (item is null || !string.Equals(item.Status, "A", StringComparison.OrdinalIgnoreCase))
+            if (item is null)
             {
                 return new DeactivateUserResult(
                     false,
-                    StatusCodes.Status422UnprocessableEntity,
+                    StatusCodes.Status404NotFound,
                     null,
-                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "El usuario solicitado no existe o ya se encuentra inactivo."));
+                    new BackendErrorDto(StatusCodes.Status404NotFound, "El usuario solicitado no existe."));
             }
 
             if (string.Equals(item.Username, sessionUsername, StringComparison.OrdinalIgnoreCase))
@@ -479,25 +540,26 @@ public sealed class MockUserAdminService : IUserAdminProviderService
                     false,
                     StatusCodes.Status422UnprocessableEntity,
                     null,
-                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "No está permitido inactivar su propia cuenta de usuario."));
+                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "No está permitido desasociar su propia cuenta de usuario del sistema actual."));
             }
 
-            item.Status = "I";
-            item.DateModification = DateTimeOffset.UtcNow;
-            item.UserModification = executingUser;
+            // Desasociar únicamente del sistema actual sin inactivar la cuenta global (multi-sistema)
+            _userSystemLinks.Remove((idUser, effectiveSystemId));
 
             var response = new DeactivateUserResponseDto
             {
                 IdUser = item.IdUser,
-                Status = "I",
-                IdpDisabled = true,
+                Status = item.Status,
+                IdpDisabled = false,
                 CascadedSystems = 1,
                 CascadedRoles = 0
             };
 
             _logger.LogInformation(
-                "Usuario {UserId} inactivado exitosamente en proveedor Mock BFF.",
-                item.IdUser);
+                "Usuario {UserId} desasociado exitosamente del sistema {SystemId} en proveedor Mock BFF (por '{ExecutingUser}').",
+                item.IdUser,
+                effectiveSystemId,
+                SanitizeForLog(executingUser));
 
             return new DeactivateUserResult(true, StatusCodes.Status200OK, response, null);
         }
@@ -538,7 +600,7 @@ public sealed class MockUserAdminService : IUserAdminProviderService
         await _syncLock.WaitAsync(cancellationToken);
         try
         {
-            if (!_userSystemLinks.Contains((idUser, effectiveSystemId)))
+            if (!IsConfiguredAsMicroIdBaseSystem && !_userSystemLinks.Contains((idUser, effectiveSystemId)))
             {
                 return new ReactivateUserResult(
                     false,
@@ -570,7 +632,10 @@ public sealed class MockUserAdminService : IUserAdminProviderService
             item.Status = "A";
             item.DateModification = now;
             item.UserModification = executingUser;
-            _userSystemLinks.Add((item.IdUser, effectiveSystemId));
+            if (!IsConfiguredAsMicroIdBaseSystem)
+            {
+                _userSystemLinks.Add((item.IdUser, effectiveSystemId));
+            }
 
             var response = new ReactivateUserResponseDto
             {
@@ -592,8 +657,424 @@ public sealed class MockUserAdminService : IUserAdminProviderService
         }
     }
 
-    private static int ResolveEffectiveSystemId(int? targetSystemId) =>
-        targetSystemId is > 0 ? targetSystemId.Value : MockSystemId;
+    public async Task<UserAdminSearchResult> SearchGlobalUsersAsync(
+        string token,
+        string term,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new UserAdminSearchResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        var trimmedTerm = term?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(trimmedTerm))
+        {
+            return new UserAdminSearchResult(
+                true,
+                StatusCodes.Status200OK,
+                new UserSearchResponseDto { Items = new List<UserSearchItemDto>(), Total = 0 },
+                null);
+        }
+
+        if (trimmedTerm.Length > MaxSearchTermLength)
+        {
+            return new UserAdminSearchResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, $"El término de búsqueda no puede exceder los {MaxSearchTermLength} caracteres."));
+        }
+
+        await EnsureInitializedAsync(cancellationToken);
+
+        List<UserSearchItemDto> items;
+        await _syncLock.WaitAsync(cancellationToken);
+        try
+        {
+            items = _users
+                .Where(u => !string.IsNullOrWhiteSpace(u.Username) &&
+                            u.Username.Contains(trimmedTerm, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(u => u.Username.StartsWith(trimmedTerm, StringComparison.OrdinalIgnoreCase))
+                .ThenBy(u => u.Username, StringComparer.OrdinalIgnoreCase)
+                .Take(MaxPredictiveSearchResults)
+                .Select(MapToSearchItemDto)
+                .ToList();
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+
+        return new UserAdminSearchResult(
+            true,
+            StatusCodes.Status200OK,
+            new UserSearchResponseDto
+            {
+                Items = items,
+                Total = items.Count
+            },
+            null);
+    }
+
+    public async Task<UserAdminEnrollResult> EnrollExistingUserAsync(
+        string token,
+        int idUser,
+        EnrollExistingUserRequestDto request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new UserAdminEnrollResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        if (idUser <= 0)
+        {
+            return new UserAdminEnrollResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
+        }
+
+        var validationError = ValidateEnrollPayload(request);
+        if (validationError is not null || request is null)
+        {
+            return new UserAdminEnrollResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, validationError ?? "Solicitud de asociación de usuario inválida."));
+        }
+
+        await EnsureInitializedAsync(cancellationToken);
+        var executingUser = ResolveExecutingUser(token);
+
+        await _syncLock.WaitAsync(cancellationToken);
+        try
+        {
+            var item = _users.FirstOrDefault(u => u.IdUser == idUser);
+            if (item is null)
+            {
+                return new UserAdminEnrollResult(
+                    false,
+                    StatusCodes.Status404NotFound,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status404NotFound, "El usuario solicitado no existe."));
+            }
+
+            var isInactive = !string.Equals(item.Status, "A", StringComparison.OrdinalIgnoreCase);
+            var reactivated = false;
+
+            if (isInactive)
+            {
+                if (!request.ConfirmReactivate)
+                {
+                    return new UserAdminEnrollResult(
+                        false,
+                        StatusCodes.Status409Conflict,
+                        null,
+                        new BackendErrorDto(
+                            StatusCodes.Status409Conflict,
+                            "Este usuario estaba desactivado previamente, por favor confirmar que desea activarlo"));
+                }
+
+                item.Status = "A";
+                reactivated = true;
+            }
+
+            var now = DateTimeOffset.UtcNow;
+            item.Sysauth = NormalizeCanonicalSysauth(request.Sysauth);
+            item.Mfa = request.Mfa.Trim().ToUpperInvariant();
+            if (!string.IsNullOrWhiteSpace(request.Alias))
+            {
+                item.Alias = request.Alias.Trim();
+            }
+
+            item.FirstName = request.FirstName.Trim();
+            item.LastName = string.IsNullOrWhiteSpace(request.LastName) ? null : request.LastName.Trim();
+            item.Email = request.Email.Trim();
+            item.Avatar = string.IsNullOrWhiteSpace(request.Avatar) ? null : request.Avatar.Trim();
+            item.DateModification = now;
+            item.UserModification = executingUser;
+
+            var effectiveSystemId = _configuredSystemId;
+            _userSystemLinks.Add((item.IdUser, effectiveSystemId));
+            var idUserSystem = _nextUserSystemId++;
+
+            var response = new EnrollExistingUserResponseDto
+            {
+                IdUser = item.IdUser,
+                IdSystem = effectiveSystemId,
+                IdUserSystem = idUserSystem,
+                Reactivated = reactivated,
+                Updated = true,
+                Status = "A"
+            };
+
+            _logger.LogInformation(
+                "Usuario existente {UserId} asociado al sistema {SystemId} en proveedor Mock BFF (Reactivated: {Reactivated}).",
+                response.IdUser,
+                response.IdSystem,
+                response.Reactivated);
+
+            return new UserAdminEnrollResult(true, StatusCodes.Status200OK, response, null);
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+    }
+
+    public async Task<UserAdminSystemsResult> GetUserSystemsAsync(
+        string token,
+        int idUser,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new UserAdminSystemsResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        if (idUser <= 0)
+        {
+            return new UserAdminSystemsResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
+        }
+
+        await EnsureInitializedAsync(cancellationToken);
+
+        await _syncLock.WaitAsync(cancellationToken);
+        try
+        {
+            var user = _users.FirstOrDefault(u => u.IdUser == idUser);
+            if (user is null)
+            {
+                return new UserAdminSystemsResult(
+                    false,
+                    StatusCodes.Status404NotFound,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status404NotFound, "El usuario solicitado no existe."));
+            }
+
+            var response = BuildUserSystemsSnapshot(idUser);
+            return new UserAdminSystemsResult(true, StatusCodes.Status200OK, response, null);
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+    }
+
+    public async Task<UserAdminSyncSystemsResult> SyncUserSystemsAsync(
+        string token,
+        int idUser,
+        SyncUserSystemsRequestDto request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new UserAdminSyncSystemsResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        if (idUser <= 0)
+        {
+            return new UserAdminSyncSystemsResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
+        }
+
+        if (request is null)
+        {
+            return new UserAdminSyncSystemsResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "La solicitud de sincronización de sistemas es obligatoria."));
+        }
+
+        var associateIds = (request.AssociateSystemIds ?? new List<int>()).Distinct().ToList();
+        var disassociateIds = (request.DisassociateSystemIds ?? new List<int>()).Distinct().ToList();
+
+        if (associateIds.Any(id => id <= 0))
+        {
+            return new UserAdminSyncSystemsResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "Los sistemas seleccionados para asociar no son válidos."));
+        }
+
+        if (disassociateIds.Any(id => id <= 0))
+        {
+            return new UserAdminSyncSystemsResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "Los sistemas seleccionados para desasociar no son válidos."));
+        }
+
+        if (associateIds.Intersect(disassociateIds).Any())
+        {
+            return new UserAdminSyncSystemsResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "No es posible asociar y desasociar el mismo sistema en la misma operación."));
+        }
+
+        await EnsureInitializedAsync(cancellationToken);
+
+        await _syncLock.WaitAsync(cancellationToken);
+        try
+        {
+            var user = _users.FirstOrDefault(u => u.IdUser == idUser);
+            if (user is null)
+            {
+                return new UserAdminSyncSystemsResult(
+                    false,
+                    StatusCodes.Status404NotFound,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status404NotFound, "El usuario solicitado no existe."));
+            }
+
+            if (disassociateIds.Contains(_configuredSystemId))
+            {
+                if (!_sessionStore.TryGetUsername(token, out var sessionUsername) ||
+                    string.IsNullOrWhiteSpace(sessionUsername))
+                {
+                    return new UserAdminSyncSystemsResult(
+                        false,
+                        StatusCodes.Status401Unauthorized,
+                        null,
+                        new BackendErrorDto(StatusCodes.Status401Unauthorized, "Sesión no válida o expirada."));
+                }
+
+                if (string.Equals(user.Username, sessionUsername, StringComparison.OrdinalIgnoreCase))
+                {
+                    return new UserAdminSyncSystemsResult(
+                        false,
+                        StatusCodes.Status422UnprocessableEntity,
+                        null,
+                        new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "No puede desasociarse a sí mismo del sistema actual."));
+                }
+            }
+
+            var activeSystemIds = _systems
+                .Where(s => string.Equals(s.Status, "A", StringComparison.OrdinalIgnoreCase))
+                .Select(s => s.IdSystem)
+                .ToHashSet();
+
+            if (associateIds.Any(id => !activeSystemIds.Contains(id)))
+            {
+                return new UserAdminSyncSystemsResult(
+                    false,
+                    StatusCodes.Status422UnprocessableEntity,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "Uno o más sistemas seleccionados no existen o se encuentran inactivos."));
+            }
+
+            var associatedCount = 0;
+            foreach (var systemId in associateIds)
+            {
+                _userSystemLinks.Add((idUser, systemId));
+                associatedCount++;
+            }
+
+            var disassociatedCount = 0;
+            foreach (var systemId in disassociateIds)
+            {
+                if (_userSystemLinks.Remove((idUser, systemId)))
+                {
+                    disassociatedCount++;
+                }
+            }
+
+            var snapshot = BuildUserSystemsSnapshot(idUser);
+            var response = new SyncUserSystemsResponseDto
+            {
+                IdUser = idUser,
+                AssociatedCount = associatedCount,
+                DisassociatedCount = disassociatedCount,
+                Associated = snapshot.Associated,
+                Available = snapshot.Available
+            };
+
+            _logger.LogInformation(
+                "Sincronización de sistemas exitosa para usuario {UserId} en proveedor Mock BFF (asociados: {AssociatedCount}, desasociados: {DisassociatedCount}).",
+                idUser,
+                associatedCount,
+                disassociatedCount);
+
+            return new UserAdminSyncSystemsResult(true, StatusCodes.Status200OK, response, null);
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+    }
+
+    private UserSystemsResponseDto BuildUserSystemsSnapshot(int idUser)
+    {
+        var activeSystems = _systems
+            .Where(s => string.Equals(s.Status, "A", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(s => s.Alias, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var associated = new List<UserSystemAssignmentItemDto>();
+        var available = new List<UserSystemAssignmentItemDto>();
+
+        foreach (var system in activeSystems)
+        {
+            var dto = new UserSystemAssignmentItemDto
+            {
+                IdSystem = system.IdSystem,
+                Alias = system.Alias,
+                Name = system.Name,
+                Status = system.Status
+            };
+
+            if (_userSystemLinks.Contains((idUser, system.IdSystem)))
+            {
+                associated.Add(dto);
+            }
+            else
+            {
+                available.Add(dto);
+            }
+        }
+
+        return new UserSystemsResponseDto
+        {
+            IdUser = idUser,
+            Associated = associated,
+            Available = available
+        };
+    }
+
+    private int ResolveEffectiveSystemId(int? _) => _configuredSystemId;
 
     private async Task EnsureInitializedAsync(CancellationToken cancellationToken)
     {
@@ -612,11 +1093,18 @@ public sealed class MockUserAdminService : IUserAdminProviderService
 
             var seedUsers = await _mockDataService.GetAdminUsersAsync();
             var seedLinks = await _mockDataService.GetUserSystemLinksAsync();
+            var seedSystems = await _mockDataService.GetSupportedSystemsAsync();
 
             _users.Clear();
             foreach (var user in seedUsers)
             {
                 _users.Add(CloneItem(user));
+            }
+
+            _systems.Clear();
+            foreach (var system in seedSystems)
+            {
+                _systems.Add(system);
             }
 
             _userSystemLinks.Clear();
@@ -661,6 +1149,23 @@ public sealed class MockUserAdminService : IUserAdminProviderService
             UserCreation = item.UserCreation,
             DateModification = item.DateModification,
             UserModification = item.UserModification
+        };
+    }
+
+    private static UserSearchItemDto MapToSearchItemDto(UserAdminItemDto item)
+    {
+        return new UserSearchItemDto
+        {
+            IdUser = item.IdUser,
+            Username = item.Username,
+            FirstName = item.FirstName,
+            LastName = item.LastName,
+            Email = item.Email,
+            Alias = item.Alias,
+            Sysauth = item.Sysauth,
+            Mfa = item.Mfa,
+            Avatar = item.Avatar,
+            Status = item.Status
         };
     }
 
@@ -720,6 +1225,19 @@ public sealed class MockUserAdminService : IUserAdminProviderService
             return $"La contraseña no puede exceder los {MaxPasswordLength} caracteres.";
         }
 
+        if (request.SystemIds is not null)
+        {
+            if (request.SystemIds.Count > SyncUserSystemsRequestDto.MaxSystemsPerSync)
+            {
+                return $"No se pueden asociar más de {SyncUserSystemsRequestDto.MaxSystemsPerSync} sistemas en una sola operación.";
+            }
+
+            if (request.SystemIds.Any(id => id <= 0))
+            {
+                return "Los sistemas seleccionados para asociar no son válidos.";
+            }
+        }
+
         return ValidateCommonFields(
             request.Mfa,
             request.Alias,
@@ -730,6 +1248,28 @@ public sealed class MockUserAdminService : IUserAdminProviderService
     }
 
     private static string? ValidateUpdatePayload(UpdateUserRequestDto? request)
+    {
+        if (request is null)
+        {
+            return "Los datos del usuario son obligatorios.";
+        }
+
+        var normalizedSysauth = request.Sysauth?.Trim() ?? string.Empty;
+        if (!AllowedSysauthMethods.Contains(normalizedSysauth))
+        {
+            return "Seleccione un método de autenticación válido (Interna, Directorio Activo o Proveedor Externo).";
+        }
+
+        return ValidateCommonFields(
+            request.Mfa,
+            request.Alias,
+            request.FirstName,
+            request.LastName,
+            request.Email,
+            request.Avatar);
+    }
+
+    private static string? ValidateEnrollPayload(EnrollExistingUserRequestDto? request)
     {
         if (request is null)
         {

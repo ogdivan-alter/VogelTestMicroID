@@ -250,7 +250,8 @@ public class SystemRoleUserAdminServicesTests
             Mfa = "NO",
             FirstName = "Nuevo",
             LastName = "Usuario",
-            Email = "nuevo.usuario@vogel.local"
+            Email = "nuevo.usuario@vogel.local",
+            SystemIds = new List<int> { 1 }
         });
 
         Assert.True(result.Success);
@@ -269,14 +270,14 @@ public class SystemRoleUserAdminServicesTests
     {
         var api = new QueueApiClient();
 
-        // 1. GetUser sin vínculo en /sysusr/get -> 404 sin llamar a /user/get
+        // 1. En sistema satélite, GetUser sin vínculo en /sysusr/get -> 404 sin llamar a /user/get
         api.Enqueue(new MicroIdApiResult<MicroIdUserSystemDetailResponse>(
             HttpStatusCode.UnprocessableEntity,
             MicroIdResponseCodes.InactiveMaster,
             "Not linked",
             null));
 
-        var service = new MicroIdUserAdminService(api, Options.Create(CreateOptions(1)), NullLogger<MicroIdUserAdminService>.Instance);
+        var service = new MicroIdUserAdminService(api, Options.Create(CreateOptions(2, "VOGEL_PORTAL")), NullLogger<MicroIdUserAdminService>.Instance);
 
         var unlinkedGet = await service.GetUserAsync(BuildJwt("admin"), 999);
         Assert.False(unlinkedGet.Success);
@@ -284,12 +285,12 @@ public class SystemRoleUserAdminServicesTests
         Assert.Equal(1, api.CallCount);
         Assert.Equal("sysusr/get", api.LastEndpoint);
 
-        // 2. Auto-inactivación del usuario autenticado -> 422 sin llamar a /user/delete
+        // 2. Auto-desasociación del usuario autenticado -> 422 sin llamar a /sysusr/delete
         api.Enqueue(new MicroIdApiResult<MicroIdUserSystemDetailResponse>(
             HttpStatusCode.OK,
             MicroIdResponseCodes.Success,
             "OK",
-            new MicroIdUserSystemDetailResponse(1, 1, 10, DateTimeOffset.UtcNow, "SYSTEM")));
+            new MicroIdUserSystemDetailResponse(1, 2, 10, DateTimeOffset.UtcNow, "SYSTEM")));
         api.Enqueue(new MicroIdApiResult<UserDetailResponse>(
             HttpStatusCode.OK,
             MicroIdResponseCodes.Success,
@@ -314,7 +315,7 @@ public class SystemRoleUserAdminServicesTests
             HttpStatusCode.OK,
             MicroIdResponseCodes.Success,
             "OK",
-            new MicroIdUserSystemDetailResponse(1, 1, 10, DateTimeOffset.UtcNow, "SYSTEM")));
+            new MicroIdUserSystemDetailResponse(1, 2, 10, DateTimeOffset.UtcNow, "SYSTEM")));
         api.Enqueue(new MicroIdApiResult<UserDetailResponse>(
             HttpStatusCode.OK,
             MicroIdResponseCodes.Success,
@@ -390,7 +391,8 @@ public class SystemRoleUserAdminServicesTests
             Mfa = "EMAIL",
             FirstName = "Mock",
             LastName = "QA",
-            Email = "mock.qa@vogel.local"
+            Email = "mock.qa@vogel.local",
+            SystemIds = new List<int> { 1 }
         });
         Assert.True(created.Success);
         var newId = created.Data!.IdUser;
@@ -406,8 +408,13 @@ public class SystemRoleUserAdminServicesTests
             Email = "mock.qa@vogel.local"
         })).Success);
 
-        Assert.True((await service.DeactivateUserAsync("tok-admin", newId)).Success);
-        Assert.True((await service.ReactivateUserAsync("tok-admin", newId)).Success);
+        var disassociated = await service.DeactivateUserAsync("tok-admin", newId);
+        Assert.True(disassociated.Success);
+        Assert.Equal("A", disassociated.Data!.Status);
+        Assert.False(disassociated.Data.IdpDisabled);
+
+        // El usuario inactivo semilla (IdUser = 8) puede reactivarse en el sistema actual
+        Assert.True((await service.ReactivateUserAsync("tok-admin", 8)).Success);
 
         Assert.DoesNotContain(logger.Entries, msg => msg.Contains(mockSecret, StringComparison.Ordinal));
     }

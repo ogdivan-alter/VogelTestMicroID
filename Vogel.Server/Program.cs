@@ -138,7 +138,18 @@ builder.Services.AddScoped<IRoleAdminProviderService>(sp =>
 
 // Proveedores de administración de usuarios desacoplados para el BFF (Api [MicroID] por defecto, Mock explícito)
 builder.Services.AddScoped<MicroIdUserAdminService>();
-builder.Services.AddSingleton<MockUserAdminService>();
+builder.Services.AddSingleton<MockUserAdminService>(sp =>
+{
+    var opts = sp.GetRequiredService<IOptions<MicroIdOptions>>().Value;
+    var configuredSystemId = opts.SystemNumericId > 0 ? opts.SystemNumericId : MockDataService.MicroIdBaseSystemId;
+    var configuredSystemCode = !string.IsNullOrWhiteSpace(opts.SystemId) ? opts.SystemId.Trim() : "MICROID";
+    return new MockUserAdminService(
+        sp.GetRequiredService<IMockDataService>(),
+        sp.GetRequiredService<MockSessionStore>(),
+        sp.GetRequiredService<ILogger<MockUserAdminService>>(),
+        configuredSystemId,
+        configuredSystemCode);
+});
 builder.Services.AddScoped<IUserAdminProviderService>(sp =>
 {
     var configuration = sp.GetRequiredService<IConfiguration>();

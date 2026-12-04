@@ -28,6 +28,7 @@ public class UsersController : ControllerBase
     private const int MaxEmailLength = 150;
     private const int MaxAvatarLength = 500;
     private const int MaxSearchLength = 150;
+    private const int MaxSearchTermLength = 100;
     private const int MaxDelDescriptionLength = 500;
 
     private static readonly EmailAddressAttribute EmailValidator = new();
@@ -67,8 +68,7 @@ public class UsersController : ControllerBase
     public async Task<IActionResult> List(
         [FromQuery] string? status = null,
         [FromQuery] string? sysauth = null,
-        [FromQuery] string? search = null,
-        [FromQuery] int? idSystem = null)
+        [FromQuery] string? search = null)
     {
         var token = ExtractSessionToken();
         if (string.IsNullOrWhiteSpace(token))
@@ -77,7 +77,7 @@ public class UsersController : ControllerBase
             return Unauthorized(new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
         }
 
-        var (targetSystemId, authFailure) = await AuthorizeModuleActionAsync(token, PrivilegeAction.Read, idSystem);
+        var authFailure = await AuthorizeModuleActionAsync(token, PrivilegeAction.Read);
         if (authFailure is not null)
         {
             return authFailure;
@@ -96,7 +96,7 @@ public class UsersController : ControllerBase
             sysauth,
             search,
             HttpContext.RequestAborted,
-            targetSystemId);
+            targetSystemId: null);
 
         if (!result.Success || result.Data is null)
         {
@@ -108,8 +108,48 @@ public class UsersController : ControllerBase
         return Ok(result.Data);
     }
 
+    [HttpGet("search")]
+    [EnableRateLimiting("AdminMutation")]
+    public async Task<IActionResult> Search([FromQuery] string? term = null)
+    {
+        var token = ExtractSessionToken();
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            _logger.LogWarning("Solicitud a GET /api/users/search rechazada: token de sesión no proporcionado.");
+            return Unauthorized(new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        var authFailure = await AuthorizeModuleActionAsync(token, PrivilegeAction.Create);
+        if (authFailure is not null)
+        {
+            return authFailure;
+        }
+
+        var trimmedTerm = term?.Trim() ?? string.Empty;
+        if (trimmedTerm.Length > MaxSearchTermLength)
+        {
+            return BadRequest(new BackendErrorDto(
+                StatusCodes.Status400BadRequest,
+                $"El término de búsqueda no puede exceder los {MaxSearchTermLength} caracteres."));
+        }
+
+        var result = await _userAdminProvider.SearchGlobalUsersAsync(
+            token,
+            trimmedTerm,
+            HttpContext.RequestAborted);
+
+        if (!result.Success || result.Data is null)
+        {
+            return StatusCode(
+                result.StatusCode,
+                result.Error ?? new BackendErrorDto(result.StatusCode, "Error al buscar usuarios existentes."));
+        }
+
+        return Ok(result.Data);
+    }
+
     [HttpGet("{id:int}")]
-    public async Task<IActionResult> GetById(int id, [FromQuery] int? idSystem = null)
+    public async Task<IActionResult> GetById(int id)
     {
         var token = ExtractSessionToken();
         if (string.IsNullOrWhiteSpace(token))
@@ -118,7 +158,7 @@ public class UsersController : ControllerBase
             return Unauthorized(new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
         }
 
-        var (targetSystemId, authFailure) = await AuthorizeModuleActionAsync(token, PrivilegeAction.Read, idSystem);
+        var authFailure = await AuthorizeModuleActionAsync(token, PrivilegeAction.Read);
         if (authFailure is not null)
         {
             return authFailure;
@@ -129,7 +169,7 @@ public class UsersController : ControllerBase
             return BadRequest(new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
         }
 
-        var result = await _userAdminProvider.GetUserAsync(token, id, HttpContext.RequestAborted, targetSystemId);
+        var result = await _userAdminProvider.GetUserAsync(token, id, HttpContext.RequestAborted, targetSystemId: null);
 
         if (!result.Success || result.Data is null)
         {
@@ -143,9 +183,7 @@ public class UsersController : ControllerBase
 
     [HttpPost]
     [EnableRateLimiting("AdminMutation")]
-    public async Task<IActionResult> Create(
-        [FromBody] CreateUserRequestDto? request,
-        [FromQuery] int? idSystem = null)
+    public async Task<IActionResult> Create([FromBody] CreateUserRequestDto? request)
     {
         var token = ExtractSessionToken();
         if (string.IsNullOrWhiteSpace(token))
@@ -154,10 +192,7 @@ public class UsersController : ControllerBase
             return Unauthorized(new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
         }
 
-        var (targetSystemId, authFailure) = await AuthorizeModuleActionAsync(
-            token,
-            PrivilegeAction.Create,
-            request?.IdSystem ?? idSystem);
+        var authFailure = await AuthorizeModuleActionAsync(token, PrivilegeAction.Create);
         if (authFailure is not null)
         {
             return authFailure;
@@ -171,7 +206,7 @@ public class UsersController : ControllerBase
                 validationError ?? "Los datos del usuario son obligatorios."));
         }
 
-        var result = await _userAdminProvider.CreateUserAsync(token, request, HttpContext.RequestAborted, targetSystemId);
+        var result = await _userAdminProvider.CreateUserAsync(token, request, HttpContext.RequestAborted, targetSystemId: null);
 
         if (!result.Success || result.Data is null)
         {
@@ -183,12 +218,51 @@ public class UsersController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, result.Data);
     }
 
+    [HttpPost("{id:int}/enroll")]
+    [EnableRateLimiting("AdminMutation")]
+    public async Task<IActionResult> Enroll(int id, [FromBody] EnrollExistingUserRequestDto? request)
+    {
+        var token = ExtractSessionToken();
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            _logger.LogWarning("Solicitud a POST /api/users/{UserId}/enroll rechazada: token de sesión no proporcionado.", id);
+            return Unauthorized(new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        var authFailure = await AuthorizeModuleActionAsync(token, PrivilegeAction.Create);
+        if (authFailure is not null)
+        {
+            return authFailure;
+        }
+
+        if (id <= 0)
+        {
+            return BadRequest(new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
+        }
+
+        var validationError = ValidateEnrollPayload(request);
+        if (validationError is not null || request is null || !ModelState.IsValid)
+        {
+            return BadRequest(new BackendErrorDto(
+                StatusCodes.Status400BadRequest,
+                validationError ?? ExtractFirstModelStateError() ?? "Los datos del usuario son obligatorios."));
+        }
+
+        var result = await _userAdminProvider.EnrollExistingUserAsync(token, id, request, HttpContext.RequestAborted);
+
+        if (!result.Success || result.Data is null)
+        {
+            return StatusCode(
+                result.StatusCode,
+                result.Error ?? new BackendErrorDto(result.StatusCode, "Error al asociar el usuario al sistema actual."));
+        }
+
+        return Ok(result.Data);
+    }
+
     [HttpPut("{id:int}")]
     [EnableRateLimiting("AdminMutation")]
-    public async Task<IActionResult> Update(
-        int id,
-        [FromBody] UpdateUserRequestDto? request,
-        [FromQuery] int? idSystem = null)
+    public async Task<IActionResult> Update(int id, [FromBody] UpdateUserRequestDto? request)
     {
         var token = ExtractSessionToken();
         if (string.IsNullOrWhiteSpace(token))
@@ -197,7 +271,7 @@ public class UsersController : ControllerBase
             return Unauthorized(new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
         }
 
-        var (targetSystemId, authFailure) = await AuthorizeModuleActionAsync(token, PrivilegeAction.Modify, idSystem);
+        var authFailure = await AuthorizeModuleActionAsync(token, PrivilegeAction.Modify);
         if (authFailure is not null)
         {
             return authFailure;
@@ -216,7 +290,7 @@ public class UsersController : ControllerBase
                 validationError ?? "Los datos del usuario son obligatorios."));
         }
 
-        var result = await _userAdminProvider.UpdateUserAsync(token, id, request, HttpContext.RequestAborted, targetSystemId);
+        var result = await _userAdminProvider.UpdateUserAsync(token, id, request, HttpContext.RequestAborted, targetSystemId: null);
 
         if (!result.Success || result.Data is null)
         {
@@ -232,8 +306,7 @@ public class UsersController : ControllerBase
     [EnableRateLimiting("AdminMutation")]
     public async Task<IActionResult> Deactivate(
         int id,
-        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] DeactivateUserRequestDto? request = null,
-        [FromQuery] int? idSystem = null)
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] DeactivateUserRequestDto? request = null)
     {
         var token = ExtractSessionToken();
         if (string.IsNullOrWhiteSpace(token))
@@ -242,7 +315,7 @@ public class UsersController : ControllerBase
             return Unauthorized(new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
         }
 
-        var (targetSystemId, authFailure) = await AuthorizeModuleActionAsync(token, PrivilegeAction.Delete, idSystem);
+        var authFailure = await AuthorizeModuleActionAsync(token, PrivilegeAction.Delete);
         if (authFailure is not null)
         {
             return authFailure;
@@ -257,16 +330,16 @@ public class UsersController : ControllerBase
         {
             return BadRequest(new BackendErrorDto(
                 StatusCodes.Status400BadRequest,
-                $"El motivo de inactivación no puede exceder los {MaxDelDescriptionLength} caracteres."));
+                $"El motivo no puede exceder los {MaxDelDescriptionLength} caracteres."));
         }
 
-        var result = await _userAdminProvider.DeactivateUserAsync(token, id, request, HttpContext.RequestAborted, targetSystemId);
+        var result = await _userAdminProvider.DeactivateUserAsync(token, id, request, HttpContext.RequestAborted, targetSystemId: null);
 
         if (!result.Success || result.Data is null)
         {
             return StatusCode(
                 result.StatusCode,
-                result.Error ?? new BackendErrorDto(result.StatusCode, "Error al inactivar el usuario."));
+                result.Error ?? new BackendErrorDto(result.StatusCode, "Error al desasociar el usuario del sistema."));
         }
 
         return Ok(result.Data);
@@ -274,7 +347,7 @@ public class UsersController : ControllerBase
 
     [HttpPost("{id:int}/reactivate")]
     [EnableRateLimiting("AdminMutation")]
-    public async Task<IActionResult> Reactivate(int id, [FromQuery] int? idSystem = null)
+    public async Task<IActionResult> Reactivate(int id)
     {
         var token = ExtractSessionToken();
         if (string.IsNullOrWhiteSpace(token))
@@ -283,7 +356,7 @@ public class UsersController : ControllerBase
             return Unauthorized(new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
         }
 
-        var (targetSystemId, authFailure) = await AuthorizeModuleActionAsync(token, PrivilegeAction.Create, idSystem);
+        var authFailure = await AuthorizeModuleActionAsync(token, PrivilegeAction.Create);
         if (authFailure is not null)
         {
             return authFailure;
@@ -294,7 +367,7 @@ public class UsersController : ControllerBase
             return BadRequest(new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
         }
 
-        var result = await _userAdminProvider.ReactivateUserAsync(token, id, HttpContext.RequestAborted, targetSystemId);
+        var result = await _userAdminProvider.ReactivateUserAsync(token, id, HttpContext.RequestAborted, targetSystemId: null);
 
         if (!result.Success || result.Data is null)
         {
@@ -306,23 +379,96 @@ public class UsersController : ControllerBase
         return Ok(result.Data);
     }
 
-    private async Task<(int? TargetSystemId, IActionResult? Failure)> AuthorizeModuleActionAsync(
-        string token,
-        PrivilegeAction requiredAction,
-        int? requestedSystemId = null)
+    [HttpGet("{id:int}/systems")]
+    public async Task<IActionResult> GetSystems(int id)
     {
-        var targetResolution = await _systemAdminAuthorization.AuthorizeAndResolveTargetSystemAsync(
+        var token = ExtractSessionToken();
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            _logger.LogWarning("Solicitud a GET /api/users/{UserId}/systems rechazada: token de sesión no proporcionado.", id);
+            return Unauthorized(new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        var authFailure = await AuthorizeMicroIdSystemsActionAsync(token, PrivilegeAction.Read);
+        if (authFailure is not null)
+        {
+            return authFailure;
+        }
+
+        if (id <= 0)
+        {
+            return BadRequest(new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
+        }
+
+        var result = await _userAdminProvider.GetUserSystemsAsync(token, id, HttpContext.RequestAborted);
+
+        if (!result.Success || result.Data is null)
+        {
+            return StatusCode(
+                result.StatusCode,
+                result.Error ?? new BackendErrorDto(result.StatusCode, "Error al consultar los sistemas del usuario."));
+        }
+
+        return Ok(result.Data);
+    }
+
+    [HttpPut("{id:int}/systems")]
+    [EnableRateLimiting("AdminMutation")]
+    public async Task<IActionResult> SyncSystems(int id, [FromBody] SyncUserSystemsRequestDto? request)
+    {
+        var token = ExtractSessionToken();
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            _logger.LogWarning("Solicitud a PUT /api/users/{UserId}/systems rechazada: token de sesión no proporcionado.", id);
+            return Unauthorized(new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        var authFailure = await AuthorizeMicroIdSystemsActionAsync(token, PrivilegeAction.Modify);
+        if (authFailure is not null)
+        {
+            return authFailure;
+        }
+
+        if (id <= 0)
+        {
+            return BadRequest(new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
+        }
+
+        var validationError = ValidateSyncSystemsPayload(request);
+        if (validationError is not null || request is null || !ModelState.IsValid)
+        {
+            return BadRequest(new BackendErrorDto(
+                StatusCodes.Status400BadRequest,
+                validationError ?? ExtractFirstModelStateError() ?? "La solicitud de sincronización de sistemas no es válida."));
+        }
+
+        var result = await _userAdminProvider.SyncUserSystemsAsync(token, id, request, HttpContext.RequestAborted);
+
+        if (!result.Success || result.Data is null)
+        {
+            return StatusCode(
+                result.StatusCode,
+                result.Error ?? new BackendErrorDto(result.StatusCode, "Error al actualizar los sistemas del usuario."));
+        }
+
+        return Ok(result.Data);
+    }
+
+    private async Task<IActionResult?> AuthorizeModuleActionAsync(
+        string token,
+        PrivilegeAction requiredAction)
+    {
+        var adminAuth = await _systemAdminAuthorization.AuthorizeConfiguredSystemAdminAsync(
             token,
-            requestedSystemId,
             HttpContext.RequestAborted);
 
-        if (!targetResolution.IsAuthorized)
+        if (!adminAuth.IsAuthorized)
         {
-            return (null, StatusCode(
-                targetResolution.StatusCode,
-                targetResolution.Error ?? new BackendErrorDto(
-                    targetResolution.StatusCode,
-                    "Acceso restringido exclusivamente a administradores del sistema.")));
+            return StatusCode(
+                adminAuth.StatusCode,
+                adminAuth.Error ?? new BackendErrorDto(
+                    adminAuth.StatusCode,
+                    "Acceso restringido exclusivamente a administradores del sistema."));
         }
 
         var authResult = await _privilegeAuthorization.AuthorizeByActionAsync(
@@ -333,14 +479,49 @@ public class UsersController : ControllerBase
 
         if (!authResult.IsAuthorized)
         {
-            return (null, StatusCode(
+            return StatusCode(
                 authResult.StatusCode,
                 authResult.Error ?? new BackendErrorDto(
                     authResult.StatusCode,
-                    "No cuenta con permisos suficientes para realizar esta operación.")));
+                    "No cuenta con permisos suficientes para realizar esta operación."));
         }
 
-        return (targetResolution.TargetSystemId, null);
+        return null;
+    }
+
+    private async Task<IActionResult?> AuthorizeMicroIdSystemsActionAsync(
+        string token,
+        PrivilegeAction requiredAction)
+    {
+        var microIdAuth = await _systemAdminAuthorization.AuthorizeMicroIdSystemManagementSessionAsync(
+            token,
+            HttpContext.RequestAborted);
+
+        if (!microIdAuth.IsAuthorized)
+        {
+            return StatusCode(
+                microIdAuth.StatusCode,
+                microIdAuth.Error ?? new BackendErrorDto(
+                    microIdAuth.StatusCode,
+                    "Acceso restringido exclusivamente a administradores del sistema."));
+        }
+
+        var authResult = await _privilegeAuthorization.AuthorizeByActionAsync(
+            token,
+            ModuleAction,
+            requiredAction,
+            HttpContext.RequestAborted);
+
+        if (!authResult.IsAuthorized)
+        {
+            return StatusCode(
+                authResult.StatusCode,
+                authResult.Error ?? new BackendErrorDto(
+                    authResult.StatusCode,
+                    "No cuenta con permisos suficientes para realizar esta operación."));
+        }
+
+        return null;
     }
 
     private static string? ValidateCreatePayload(CreateUserRequestDto? request)
@@ -412,6 +593,64 @@ public class UsersController : ControllerBase
             request.LastName,
             request.Email,
             request.Avatar);
+    }
+
+    private static string? ValidateEnrollPayload(EnrollExistingUserRequestDto? request)
+    {
+        if (request is null)
+        {
+            return "Los datos del usuario son obligatorios.";
+        }
+
+        var normalizedSysauth = request.Sysauth?.Trim() ?? string.Empty;
+        if (!AllowedSysauthMethods.Contains(normalizedSysauth))
+        {
+            return "Seleccione un método de autenticación válido (Interna, Directorio Activo o Proveedor Externo).";
+        }
+
+        return ValidateCommonFields(
+            request.Mfa,
+            request.Alias,
+            request.FirstName,
+            request.LastName,
+            request.Email,
+            request.Avatar);
+    }
+
+    private static string? ValidateSyncSystemsPayload(SyncUserSystemsRequestDto? request)
+    {
+        if (request is null)
+        {
+            return "La solicitud de sincronización de sistemas es obligatoria.";
+        }
+
+        var associateIds = request.AssociateSystemIds ?? new List<int>();
+        var disassociateIds = request.DisassociateSystemIds ?? new List<int>();
+
+        if (associateIds.Any(id => id <= 0))
+        {
+            return "Los sistemas seleccionados para asociar no son válidos.";
+        }
+
+        if (disassociateIds.Any(id => id <= 0))
+        {
+            return "Los sistemas seleccionados para desasociar no son válidos.";
+        }
+
+        if (associateIds.Intersect(disassociateIds).Any())
+        {
+            return "No es posible asociar y desasociar el mismo sistema en la misma operación.";
+        }
+
+        return null;
+    }
+
+    private string? ExtractFirstModelStateError()
+    {
+        return ModelState.Values
+            .SelectMany(v => v.Errors)
+            .Select(e => e.ErrorMessage)
+            .FirstOrDefault(m => !string.IsNullOrWhiteSpace(m));
     }
 
     private static string? ValidateCommonFields(
