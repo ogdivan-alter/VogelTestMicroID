@@ -31,6 +31,12 @@ public class SessionState
     public bool IsAuthenticated => _currentUser != null;
 
     /// <summary>
+    /// Indica si el usuario autenticado se encuentra en estado restringido pendiente
+    /// de cambio obligatorio de contraseña inicial (locked = 'P').
+    /// </summary>
+    public bool IsPendingPasswordChange => IsAuthenticated && _currentUser?.IsPendingPasswordChange == true;
+
+    /// <summary>
     /// Indica si el usuario autenticado posee condición activa de administrador del sistema base MICROID
     /// según la validación realizada por el BFF (fail-closed: false cuando no hay sesión o no cumple).
     /// </summary>

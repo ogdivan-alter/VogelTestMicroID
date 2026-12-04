@@ -79,7 +79,12 @@ public class AuthenticationService : IAuthenticationService
                 var errorMsg = loginResponse?.Message;
                 if (string.IsNullOrWhiteSpace(errorMsg))
                 {
-                    errorMsg = statusCode == 401 ? "Usuario o Clave incorrectos" : "Error en el servicio de autenticación";
+                    errorMsg = statusCode switch
+                    {
+                        401 => "Usuario o Clave incorrectos",
+                        403 => "El usuario se encuentra bloqueado por seguridad. Contacte al administrador del sistema.",
+                        _ => "Error en el servicio de autenticación"
+                    };
                 }
 
                 await _logger.LogWarningAsync($"Login rechazado en BFF para usuario '{username}' con código {statusCode}: {errorMsg}", nameof(AuthenticationService));
@@ -89,12 +94,16 @@ public class AuthenticationService : IAuthenticationService
             var user = loginResponse.User;
             user.BaseRole = "Único";
 
-            // Persistir sesión cifrada, token y establecer marcador de servidor concurrentemente
+            // Persistir sesión cifrada, token y establecer marcador de servidor concurrentemente.
+            // Si el usuario está en estado locked = 'P' (cambio obligatorio de clave), el marcador se obtiene
+            // sin adjuntar Bearer token para evitar que /auth devuelva 403 ERR_USER_LOCKED.
             var persistUserTask = _sessionStorage.SetItemEncryptedObjectAsync(SessionUserKey, user).AsTask();
             var persistTokenTask = !string.IsNullOrWhiteSpace(token)
                 ? _sessionStorage.SetItemEncryptedAsync(BackendTokenKey, token).AsTask()
                 : Task.CompletedTask;
-            var markerTask = _sessionValidation.EstablishSessionAsync();
+            var markerTask = user.IsPendingPasswordChange
+                ? _sessionValidation.EstablishSessionAsync(skipTokenValidation: true)
+                : _sessionValidation.EstablishSessionAsync();
 
             await Task.WhenAll(persistUserTask, persistTokenTask, markerTask);
 
@@ -169,7 +178,8 @@ public class AuthenticationService : IAuthenticationService
                     errorMsg = statusCode switch
                     {
                         400 => "La nueva contraseña no cumple con la política de seguridad requerida.",
-                        401 => "Su sesión ha expirado o no es válida. Por favor inicie sesión nuevamente.",
+                        401 => "Contraseña actual incorrecta o sesión no válida.",
+                        403 => "El usuario se encuentra bloqueado y no puede cambiar su contraseña.",
                         _ => "No fue posible actualizar la contraseña. Intente nuevamente."
                     };
                 }

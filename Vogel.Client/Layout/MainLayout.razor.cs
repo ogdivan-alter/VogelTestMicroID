@@ -30,6 +30,15 @@ public class MainLayoutBase : LayoutComponentBase, IDisposable
     /// <summary>Tiempo en minutos para inactividad leído desde configuración.</summary>
     protected int InactivityTimeoutMinutes { get; private set; } = 15;
 
+    /// <summary>Indica si el usuario actual está en flujo obligatorio de cambio de contraseña (locked = 'P').</summary>
+    protected bool IsPendingPasswordChange => SessionState.IsPendingPasswordChange;
+
+    /// <summary>Indica si debe mostrarse el botón de cambio de clave en el header.</summary>
+    protected bool ShowChangePasswordButton =>
+        SessionState.IsAuthenticated &&
+        SessionState.CurrentUser?.AllowPasswordChange == true &&
+        !SessionState.IsPendingPasswordChange;
+
     // ——————————————————————————————————————————
     // Ciclo de vida del componente
     // ——————————————————————————————————————————

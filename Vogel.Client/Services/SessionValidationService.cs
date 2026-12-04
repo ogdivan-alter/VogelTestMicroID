@@ -94,16 +94,20 @@ public class SessionValidationService : ISessionValidationService, IDisposable
         }
     }
 
-    public async Task<bool> EstablishSessionAsync()
+    public Task<bool> EstablishSessionAsync() => EstablishSessionAsync(skipTokenValidation: false);
+
+    public async Task<bool> EstablishSessionAsync(bool skipTokenValidation)
     {
         try
         {
-            var token = await _sessionStorage.GetItemDecryptedAsync(BackendTokenKey);
-
             using var request = new HttpRequestMessage(HttpMethod.Get, "api/session/validate");
-            if (!string.IsNullOrWhiteSpace(token))
+            if (!skipTokenValidation)
             {
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                var token = await _sessionStorage.GetItemDecryptedAsync(BackendTokenKey);
+                if (!string.IsNullOrWhiteSpace(token))
+                {
+                    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                }
             }
 
             var response = await _httpClient.SendAsync(request);

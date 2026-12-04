@@ -29,6 +29,9 @@ public class LoginViewBase : ComponentBase
     /// <summary>Mensaje de error global a mostrar en la vista.</summary>
     protected string? ErrorMessage { get; private set; }
 
+    /// <summary>Mensaje informativo/éxito a mostrar en la vista (p. ej. cambio de contraseña exitoso).</summary>
+    protected string? SuccessMessage { get; private set; }
+
     /// <summary>Configuración de Recordar Sesión obtenida de appsettings.</summary>
     protected bool ShowRememberMe { get; private set; } = true;
     protected string RememberMeText { get; private set; } = "Recordar Sesión";
@@ -47,17 +50,23 @@ public class LoginViewBase : ComponentBase
 
     protected override void OnInitialized()
     {
-        // Si el usuario ya está autenticado, redirigir directamente al home
+        // Si el usuario ya está autenticado, redirigir a cambio obligatorio de clave o al home
         if (SessionState.IsAuthenticated)
         {
-            NavigationManager.NavigateTo("/", replace: true);
+            var destination = SessionState.IsPendingPasswordChange ? "/change-password" : "/";
+            NavigationManager.NavigateTo(destination, replace: true);
             return;
         }
 
-        // Mostrar aviso amigable cuando la redirección se produjo por sesión caducada (Issue #15)
-        if (IsExpiredSessionRedirect())
+        // Mostrar aviso amigable según el motivo de redirección (?reason=...)
+        var reason = GetReasonQueryValue();
+        if (string.Equals(reason, "expired", StringComparison.OrdinalIgnoreCase))
         {
             ErrorMessage = "Tu sesión ha caducado. Por favor, inicia sesión nuevamente.";
+        }
+        else if (string.Equals(reason, "password-changed", StringComparison.OrdinalIgnoreCase))
+        {
+            SuccessMessage = "Contraseña actualizada exitosamente. Inicia sesión con tu nueva contraseña.";
         }
 
         // Leer configuraciones desde appsettings.json
@@ -88,6 +97,7 @@ public class LoginViewBase : ComponentBase
         if (IsLoading) return;
 
         ErrorMessage = null;
+        SuccessMessage = null;
         IsLoading = true;
         StateHasChanged();
 
@@ -102,7 +112,8 @@ public class LoginViewBase : ComponentBase
             {
                 _failedAttempts = 0;
                 RecaptchaConditionMet = false;
-                NavigationManager.NavigateTo("/", replace: true);
+                var destination = SessionState.IsPendingPasswordChange ? "/change-password" : "/";
+                NavigationManager.NavigateTo(destination, replace: true);
             }
             else
             {
@@ -138,15 +149,16 @@ public class LoginViewBase : ComponentBase
     protected void HandleCancel()
     {
         ErrorMessage = null;
+        SuccessMessage = null;
         StateHasChanged();
     }
 
-    private bool IsExpiredSessionRedirect()
+    private string? GetReasonQueryValue()
     {
         var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
         if (string.IsNullOrWhiteSpace(uri.Query))
         {
-            return false;
+            return null;
         }
 
         var query = uri.Query.TrimStart('?');
@@ -154,13 +166,12 @@ public class LoginViewBase : ComponentBase
         {
             var kv = pair.Split('=', 2);
             if (kv.Length == 2 &&
-                string.Equals(kv[0], "reason", StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(Uri.UnescapeDataString(kv[1]), "expired", StringComparison.OrdinalIgnoreCase))
+                string.Equals(kv[0], "reason", StringComparison.OrdinalIgnoreCase))
             {
-                return true;
+                return Uri.UnescapeDataString(kv[1]);
             }
         }
 
-        return false;
+        return null;
     }
 }

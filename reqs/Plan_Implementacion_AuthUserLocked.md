@@ -6,7 +6,7 @@
 | **Rama Git** | `auth-user-locked` |
 | **Requerimiento** | [Requerimiento_AuthUserLocked.md](file:///f:/LABORATORIO/2026/VogelTestMicroID/reqs/Requerimiento_AuthUserLocked.md) |
 | **Fecha** | 2026-12-04 |
-| **Estado General** | En ejecución (Fase 2 completada) |
+| **Estado General** | En ejecución (Fase 3 completada) |
 
 ---
 
@@ -17,8 +17,8 @@
 | **Fase 0** | Levantamiento, verificación de contratos MicroID y documentación en `reqs/` | `vogel-req-analyst` | Completada |
 | **Fase 1** | Contratos compartidos (`Vogel.Shared`) y datos Mock (`MockDataService`) | `vogel-bff-integration` | Completada |
 | **Fase 2** | Integración BFF (`Vogel.Server`): `MicroIdAuthService`, `MockAuthProviderService`, modelos MicroID y `SessionController` | `vogel-bff-integration` | Completada |
-| **Fase 3** | Frontend Blazor (`Vogel.Client`): `SessionState`, `AuthenticationService`, `LoginView`, `AuthGuard`, `MainLayout`, `ChangePasswordView` y `SessionExpirationHttpHandler` | `vogel-blazor-client` | En progreso |
-| **Fase 4** | Pruebas automatizadas unitarias, BFF y bUnit (`Vogel.Tests`) | `vogel-bff-integration` / `vogel-blazor-client` | Pendiente |
+| **Fase 3** | Frontend Blazor (`Vogel.Client`): `SessionState`, `AuthenticationService`, `LoginView`, `AuthGuard`, `MainLayout`, `ChangePasswordView` y `SessionExpirationHttpHandler` | `vogel-blazor-client` | Completada |
+| **Fase 4** | Pruebas automatizadas unitarias, BFF y bUnit (`Vogel.Tests`) | `vogel-bff-integration` / `vogel-blazor-client` | En progreso |
 | **Fase 5** | Auditoría de Seguridad de la Información (InfoSec) | `vogel-infosec-guardian` | Pendiente |
 | **Fase 6** | Verificación QA End-to-End (compilación, tests, flujo real con MicroID y modo Mock) | `vogel-qa-verifier` | Pendiente |
 | **Fase 7** | Archivo en `VogelTestMicroID-Docs`, limpieza de `reqs/` y apertura de PR hacia `main` | `vogel-req-analyst` | Pendiente |
@@ -57,26 +57,26 @@
 - [x] **T2.5** Revisar `Vogel.Server/Controllers/SessionController.cs` y `AuthController.cs` para confirmar que los códigos HTTP (`403`, `401`, `400`, `200`) y la validación de instancia sin token funcionen correctamente sin degradar la seguridad fail-closed.
 
 ### Fase 3: Frontend Blazor (`Vogel.Client`)
-- [ ] **T3.1** Actualizar `Vogel.Client/Services/SessionState.cs` agregando `public bool IsPendingPasswordChange => IsAuthenticated && _currentUser?.IsPendingPasswordChange == true;`.
-- [ ] **T3.2** Actualizar `Vogel.Client/Services/ISessionValidationService.cs`, `SessionValidationService.cs` y `AuthenticationService.cs`:
+- [x] **T3.1** Actualizar `Vogel.Client/Services/SessionState.cs` agregando `public bool IsPendingPasswordChange => IsAuthenticated && _currentUser?.IsPendingPasswordChange == true;`.
+- [x] **T3.2** Actualizar `Vogel.Client/Services/ISessionValidationService.cs`, `SessionValidationService.cs` y `AuthenticationService.cs`:
   - En `EstablishSessionAsync` (o sobrecarga `EstablishSessionAsync(bool skipTokenValidation = false)`): cuando el usuario recién autenticado está en estado `IsPendingPasswordChange`, obtener el marcador de servidor llamando a `GET api/session/validate` sin enviar el Bearer token (evitando que `/auth` devuelva `403 ERR_USER_LOCKED` e invalide el flujo obligatorio de cambio de clave).
   - Asegurar que `AuthenticationService.LoginAsync` preserve el mensaje de error de `403` (`locked == 'S'`) y persista correctamente el `User` con `Locked = "P"` y el token cifrado.
-- [ ] **T3.3** Actualizar `Vogel.Client/Services/SessionExpirationHttpHandler.cs`:
+- [x] **T3.3** Actualizar `Vogel.Client/Services/SessionExpirationHttpHandler.cs`:
   - Excluir `api/auth/change-password` y `api/v1/auth/change-password` de la intercepción automática de `401` para que un error de contraseña actual incorrecta se muestre dentro de `ChangePasswordView` sin expulsar al usuario a `/login?reason=expired`.
-- [ ] **T3.4** Actualizar `Vogel.Client/Pages/Auth/LoginView.razor` y `LoginView.razor.cs`:
+- [x] **T3.4** Actualizar `Vogel.Client/Pages/Auth/LoginView.razor` y `LoginView.razor.cs`:
   - Tras login exitoso, si `SessionState.IsPendingPasswordChange` es `true`, navegar a `/change-password` (`replace: true`); en caso contrario, navegar a `/` (`replace: true`).
   - Detectar `?reason=password-changed` en `OnInitialized` y mostrar un aviso de éxito claro (*"Contraseña actualizada exitosamente. Inicia sesión con tu nueva contraseña."*).
-- [ ] **T3.5** Actualizar `Vogel.Client/Components/Auth/AuthGuard.razor.cs`:
+- [x] **T3.5** Actualizar `Vogel.Client/Components/Auth/AuthGuard.razor.cs`:
   - Cuando `SessionState.IsAuthenticated && SessionState.IsPendingPasswordChange`:
     - Si `RouteData.PageType != typeof(ChangePasswordView)`, redirigir forzosamente a `/change-password` (`replace: true`) y mantener `_ready = false`.
     - Si `RouteData.PageType == typeof(ChangePasswordView)`, verificar presencia de token en `SessionStorage` y permitir renderizado sin exigir `EnsureValidAsync()` contra `/auth`.
-- [ ] **T3.6** Actualizar `Vogel.Client/Layout/MainLayout.razor` y `MainLayout.razor.cs`:
+- [x] **T3.6** Actualizar `Vogel.Client/Layout/MainLayout.razor` y `MainLayout.razor.cs`:
   - Cuando `SessionState.IsPendingPasswordChange` es `true`, deshabilitar navegación a `/` desde el logotipo/marca y ocultar el botón redundante `Cambiar Clave`, manteniendo visible `Cierre de Sesión`.
-- [ ] **T3.7** Actualizar `Vogel.Client/Pages/Auth/ChangePasswordView.razor` y `ChangePasswordView.razor.cs`:
+- [x] **T3.7** Actualizar `Vogel.Client/Pages/Auth/ChangePasswordView.razor` y `ChangePasswordView.razor.cs`:
   - Mostrar banner informativo de cambio obligatorio de contraseña inicial cuando `SessionState.IsPendingPasswordChange` es `true`.
   - Ocultar el enlace `Cancelar` hacia `/` cuando `SessionState.IsPendingPasswordChange` es `true` (ofreciendo en su lugar `Cerrar Sesión` o dejando el control en el header).
   - Tras cambio de contraseña exitoso: si el usuario estaba en `IsPendingPasswordChange`, invocar `AuthenticationService.LogoutAsync()` y navegar a `/login?reason=password-changed` (`replace: true`); si estaba en estado normal (`'N'`), conservar el comportamiento actual de redirección a `/`.
-- [ ] **T3.8** Verificar que ningún archivo de `AdmUser` (`AdmUserForm`, `AdmUserCapture`, `AdmUserList`, `AdmUserFilter`, `AdmUserInfo`) haya sido modificado ni exponga `locked`.
+- [x] **T3.8** Verificar que ningún archivo de `AdmUser` (`AdmUserForm`, `AdmUserCapture`, `AdmUserList`, `AdmUserFilter`, `AdmUserInfo`) haya sido modificado ni exponga `locked`.
 
 ### Fase 4: Pruebas Automatizadas (`Vogel.Tests`)
 - [ ] **T4.1** Agregar pruebas unitarias de `MicroIdAuthService` (`Api`) cubriendo:
@@ -110,3 +110,4 @@
 | 2026-12-04 | Fase 0 | Rama `auth-user-locked` creada desde `main` (`9794f34`). Verificados contratos actualizados en MicroID (`user-locked-state`), incluyendo `POST /user/changepw` con `username`. Documentos generados en `reqs/` a la espera de aprobación del usuario. |
 | 2026-12-04 | Fase 1 | Completada (`Vogel.Shared`): `UserLockStatus`, `User.Locked`, `IMockDataService`/`MockDataService` (`pending_pw_user`, `locked_user`, `ChangePasswordAsync`). Build 0 errores, 262/262 tests OK. |
 | 2026-12-04 | Fase 2 | Completada (`Vogel.Server`): `ERR_USER_LOCKED`, modelos MicroID (`locked`, `username` en `MicroIdChangePasswordRequest`), `MicroIdAuthService` y `MockAuthProviderService` con estados `'N'`/`'P'`/`'S'`. Build 0 errores, 262/262 tests OK. |
+| 2026-12-04 | Fase 3 | Completada (`Vogel.Client`): `SessionState`, `SessionValidationService`, `AuthenticationService`, `SessionExpirationHttpHandler`, `LoginView`, `AuthGuard`, `MainLayout`, `ChangePasswordView`. `AdmUser` intacto. Build 0 errores, 262/262 tests OK. |

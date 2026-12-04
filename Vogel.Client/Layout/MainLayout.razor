@@ -11,11 +11,21 @@
 
     <!-- ===== HEADER ===== -->
     <header class="vogel-header" role="banner">
-        <!-- Logotipo / Marca (clic redirige a MainView '/') -->
-        <a href="/" class="brand" aria-label="Vogel - Inicio">
-            <span class="brand-icon" aria-hidden="true">V</span>
-            <span class="brand-name">Vogel</span>
-        </a>
+        <!-- Logotipo / Marca (clic redirige a MainView '/' salvo cambio obligatorio de clave pendiente) -->
+        @if (IsPendingPasswordChange)
+        {
+            <span class="brand" aria-label="Vogel">
+                <span class="brand-icon" aria-hidden="true">V</span>
+                <span class="brand-name">Vogel</span>
+            </span>
+        }
+        else
+        {
+            <a href="/" class="brand" aria-label="Vogel - Inicio">
+                <span class="brand-icon" aria-hidden="true">V</span>
+                <span class="brand-name">Vogel</span>
+            </a>
+        }
 
         <div class="spacer"></div>
 
@@ -39,8 +49,8 @@
                     <span class="user-name">@SessionState.CurrentUser.Username</span>
                 </div>
 
-                <!-- 2. Cambio de clave (solo visible si allow_password_change está activo) -->
-                @if (SessionState.CurrentUser.AllowPasswordChange)
+                <!-- 2. Cambio de clave (solo visible si allow_password_change está activo y no está en cambio obligatorio pendiente) -->
+                @if (ShowChangePasswordButton)
                 {
                     <a href="/change-password"
                        id="btn-change-password"

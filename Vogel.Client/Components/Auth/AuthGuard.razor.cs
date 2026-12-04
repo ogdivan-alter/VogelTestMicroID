@@ -73,7 +73,9 @@ public class AuthGuardBase : ComponentBase, IDisposable
                 {
                     if (SessionState.IsAuthenticated)
                     {
-                        NavigationManager.NavigateTo("/", replace: true);
+                        var destination = SessionState.IsPendingPasswordChange ? "/change-password" : "/";
+                        _ready = false;
+                        NavigationManager.NavigateTo(destination, replace: true);
                         return;
                     }
 
@@ -86,6 +88,30 @@ public class AuthGuardBase : ComponentBase, IDisposable
                     _ready = false;
                     NavigationManager.NavigateTo("/login", replace: true);
                     return;
+                }
+
+                // En estado restringido (locked = 'P'), bloquear toda ruta distinta a ChangePasswordView
+                // y validar únicamente presencia de token sin exigir EnsureValidAsync() contra /auth.
+                if (SessionState.IsPendingPasswordChange)
+                {
+                    if (RouteData.PageType != typeof(ChangePasswordView))
+                    {
+                        _ready = false;
+                        NavigationManager.NavigateTo("/change-password", replace: true);
+                        return;
+                    }
+
+                    var token = await SessionStorage.GetItemDecryptedAsync(AuthenticationService.BackendTokenKey);
+                    if (string.IsNullOrWhiteSpace(token))
+                    {
+                        await SessionValidationService.InvalidateSessionAsync();
+                        _ready = false;
+                        NavigationManager.NavigateTo("/login?reason=expired", replace: true);
+                        return;
+                    }
+
+                    _ready = true;
+                    continue;
                 }
 
                 // Validar vigencia de la sesión antes de desplegar cualquier opción protegida.
