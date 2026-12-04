@@ -94,6 +94,33 @@ public sealed class MockSystemAdminAuthorizationService : ISystemAdminAuthorizat
         CancellationToken cancellationToken = default) =>
         AuthorizeInternalAsync(token, requireBaseMicroIdSystem: true, cancellationToken);
 
+    public Task<SystemAdminAuthorizationResult> AuthorizeMicroIdSystemManagementSessionAsync(
+        string token,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return Task.FromResult(new SystemAdminAuthorizationResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado.")));
+        }
+
+        if (_configuredSystemId != MockDataService.MicroIdBaseSystemId)
+        {
+            _logger.LogWarning(
+                "Acceso denegado (Mock BFF 403) a gestión multi-sistema: el sistema configurado ({ConfiguredSystemId}) no corresponde al sistema base MICROID.",
+                _configuredSystemId);
+
+            return Task.FromResult(new SystemAdminAuthorizationResult(
+                false,
+                StatusCodes.Status403Forbidden,
+                new BackendErrorDto(StatusCodes.Status403Forbidden, ForbiddenMessage)));
+        }
+
+        return AuthorizeMicroIdSystemAdminAsync(token, cancellationToken);
+    }
+
     public Task<SystemAdminAuthorizationResult> AuthorizeConfiguredSystemAdminAsync(
         string token,
         CancellationToken cancellationToken = default) =>

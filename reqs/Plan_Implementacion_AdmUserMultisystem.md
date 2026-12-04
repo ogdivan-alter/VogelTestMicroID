@@ -13,7 +13,7 @@
 | **Fase 0** | Levantamiento, rama y documentación en `reqs/` (aprobación del usuario) | ✅ Completada | `@vogel-req-analyst` |
 | **Fase 1** | Contratos compartidos (`Vogel.Shared`) y modelos internos MicroID (`Vogel.Server`) | ✅ Completada | Desarrollo |
 | **Fase 2** | Proveedores BFF (`IUserAdminProviderService`, `MicroIdUserAdminService`, `MockUserAdminService`) | ✅ Completada | Desarrollo |
-| **Fase 3** | Controlador BFF (`UsersController`) con RBAC, rate-limiting y doble barrera `MICROID` | ⬜ Pendiente | Desarrollo |
+| **Fase 3** | Controlador BFF (`UsersController`) con RBAC, rate-limiting y doble barrera `MICROID` | ✅ Completada | Desarrollo |
 | **Fase 4** | Estado Frontend (`IAdmUserStateService`, `AdmUserStateService`) e íconos SVG (`chevron-left`, `chevron-right`) | ⬜ Pendiente | Desarrollo |
 | **Fase 5** | Vistas Frontend (`AdmUserFilter`, `AdmUserForm` predictivo + desasociación, `AdmUserSystemsModal`) y estilos CSS | ⬜ Pendiente | Desarrollo |
 | **Fase 6** | Pruebas unitarias y de integración (`Vogel.Tests`) | ⬜ Pendiente | Desarrollo |
@@ -52,9 +52,9 @@
   - Actualizar `DeactivateUserAsync` en Mock para remover solo el vínculo en `_userSystemLinks` sin cambiar `Status` global del usuario.
 
 ### Fase 3: Controlador BFF (`UsersController`)
-- [ ] **T3.1** Actualizar endpoints existentes en `Vogel.Server/Controllers/UsersController.cs`:
+- [x] **T3.1** Actualizar endpoints existentes en `Vogel.Server/Controllers/UsersController.cs`:
   - Retirar la dependencia de `idSystem` arbitrario en `List`, `GetById`, `Create`, `Update`, `Deactivate` y `Reactivate` (siempre se resuelve al sistema de sesión configurado).
-- [ ] **T3.2** Agregar nuevos endpoints en `UsersController.cs`:
+- [x] **T3.2** Agregar nuevos endpoints en `UsersController.cs`:
   - `GET /api/users/search?term=...` (RBAC `Create`, validación de longitud de `term`, rate limiting).
   - `POST /api/users/{id:int}/enroll` (RBAC `Create`, `[EnableRateLimiting("AdminMutation")]`, validación completa de payload).
   - `GET /api/users/{id:int}/systems` (RBAC `Read` + doble barrera *fail-closed* `SystemId == "MICROID"` y `IsMicroIdSystemAdmin`).
@@ -116,3 +116,4 @@
 | 2026-12-04 | Fase 0 | Usuario confirmó: (1) usar `id_system = null` en `POST /user/list` para autocompletado predictivo; (2) Opción A — mantener filtro `Estado` y botón `Reactivar` en `AdmUserFilter`/`AdmUserList`. |
 | 2026-12-04 | Fase 0 | Rama `adm-user-multisystem-ux` creada desde `main` actualizada y documentos generados en `reqs/` para revisión del usuario. |
 | 2026-12-04 | Fase 2 | Completadas `T2.1`, `T2.2` y `T2.3`: extendido `IUserAdminProviderService` e implementados `SearchGlobalUsersAsync`, `EnrollExistingUserAsync`, `GetUserSystemsAsync`, `SyncUserSystemsAsync` y desasociación segura en `MicroIdUserAdminService` (`POST /sysusr/delete`) y `MockUserAdminService`. Build limpio (0 advertencias, 0 errores) y 252/252 pruebas en verde. |
+| 2026-12-04 | Fase 3 | Completadas `T3.1` y `T3.2`: agregado `AuthorizeMicroIdSystemManagementSessionAsync` en `ISystemAdminAuthorizationService` (`MicroId` y `Mock`), retirado `idSystem` arbitrario de `UsersController` y agregados `GET /search`, `POST /{id}/enroll`, `GET /{id}/systems` y `PUT /{id}/systems` con RBAC granular, rate limiting y doble barrera fail-closed `MICROID`. Build limpio (0 advertencias, 0 errores) y 252/252 pruebas en verde. |
