@@ -1,0 +1,117 @@
+# Plan de Implementación: Administración de Usuarios Multi-Sistema (`AdmUser`)
+
+- **Requerimiento asociado:** [`Requerimiento_AdmUserMultisystem.md`](./Requerimiento_AdmUserMultisystem.md)
+- **Rama de trabajo:** `adm-user-multisystem-ux`
+- **Fecha de creación:** 2026-12-04
+
+---
+
+## 1. Tablero de Seguimiento General
+
+| Fase | Descripción | Estado | Responsable / Agente |
+|---|---|---|---|
+| **Fase 0** | Levantamiento, rama y documentación en `reqs/` (aprobación del usuario) | 🟡 En revisión | `@vogel-req-analyst` |
+| **Fase 1** | Contratos compartidos (`Vogel.Shared`) y modelos internos MicroID (`Vogel.Server`) | ⬜ Pendiente | Desarrollo |
+| **Fase 2** | Proveedores BFF (`IUserAdminProviderService`, `MicroIdUserAdminService`, `MockUserAdminService`) | ⬜ Pendiente | Desarrollo |
+| **Fase 3** | Controlador BFF (`UsersController`) con RBAC, rate-limiting y doble barrera `MICROID` | ⬜ Pendiente | Desarrollo |
+| **Fase 4** | Estado Frontend (`IAdmUserStateService`, `AdmUserStateService`) e íconos SVG (`chevron-left`, `chevron-right`) | ⬜ Pendiente | Desarrollo |
+| **Fase 5** | Vistas Frontend (`AdmUserFilter`, `AdmUserForm` predictivo + desasociación, `AdmUserSystemsModal`) y estilos CSS | ⬜ Pendiente | Desarrollo |
+| **Fase 6** | Pruebas unitarias y de integración (`Vogel.Tests`) | ⬜ Pendiente | Desarrollo |
+| **Fase 7** | Auditoría de Seguridad de la Información (InfoSec) | ⬜ Pendiente | `@vogel-infosec-guardian` |
+| **Fase 8** | Verificación QA End-to-End (Desktop + Mobile, Mock/Api) | ⬜ Pendiente | `@vogel-qa-verifier` |
+| **Pausa** | **Revisión y aprobación explícita del usuario antes del cierre** | ⬜ Pendiente | Usuario |
+| **Fase 9** | Archivo en `VogelTestMicroID-Docs`, limpieza de `reqs/` y apertura de Pull Request hacia `main` | ⬜ Pendiente | `@vogel-req-analyst` |
+
+---
+
+## 2. Fases y Tareas Verificables
+
+### Fase 1: Contratos Compartidos (`Vogel.Shared`) y Modelos MicroID (`Vogel.Server`)
+- [ ] **T1.1** Agregar DTOs en `Vogel.Shared/DTOs/UserAdminDtos.cs`:
+  - `UserSearchItemDto` / `UserSearchResponseDto` (respuesta de búsqueda predictiva, máx. 5 coincidencias con `IdUser`, `Username`, `FirstName`, `LastName`, `Email`, `Alias`, `Sysauth`, `Mfa`, `Avatar`, `Status`).
+  - `EnrollExistingUserRequestDto` y `EnrollExistingUserResponseDto` (campos editables + `ConfirmReactivate`).
+  - `UserSystemAssignmentItemDto`, `UserSystemsResponseDto` (`Associated`, `Available`), `SyncUserSystemsRequestDto` (`AssociateSystemIds`, `DisassociateSystemIds`) y `SyncUserSystemsResponseDto`.
+- [ ] **T1.2** Actualizar/agregar modelos MicroID en `Vogel.Server/Models/MicroId/MicroIdUserModels.cs` y `MicroIdUserSystemModels.cs`:
+  - Permitir `int? IdSystem` en `MicroIdListUserRequest` para invocar `POST /user/list` con `id_system: null`.
+  - Agregar modelos de request/response para `POST /sysusr/delete`, `POST /sysusr/listsys` y `POST /sysusr/oplistsys` si no existen aún.
+
+### Fase 2: Proveedores BFF (`IUserAdminProviderService`, `Api` y `Mock`)
+- [ ] **T2.1** Extender `Vogel.Server/Services/IUserAdminProviderService.cs` con:
+  - `SearchGlobalUsersAsync(string token, string term, CancellationToken cancellationToken)`
+  - `EnrollExistingUserAsync(string token, int idUser, EnrollExistingUserRequestDto request, CancellationToken cancellationToken)`
+  - `GetUserSystemsAsync(string token, int idUser, CancellationToken cancellationToken)`
+  - `SyncUserSystemsAsync(string token, int idUser, SyncUserSystemsRequestDto request, CancellationToken cancellationToken)`
+- [ ] **T2.2** Actualizar `MicroIdUserAdminService.cs`:
+  - Remover `DeactivatedSystemUsersCache` obsoleto y fijar las operaciones base al sistema configurado (`_options.SystemNumericId`).
+  - Implementar `SearchGlobalUsersAsync` consumiendo `POST /user/list` con `id_system: null`, `status: null`, `search: term`, ordenando coincidencias de `username` y limitando a máximo 5 resultados.
+  - Implementar `EnrollExistingUserAsync`: si usuario está inactivo exigir `ConfirmReactivate == true` y ejecutar `POST /user/reactivate` → `POST /user/update` → `POST /sysusr/create`; si está activo ejecutar `POST /user/update` → `POST /sysusr/create`.
+  - Cambiar `DeactivateUserAsync` para invocar únicamente `POST /sysusr/delete` (`id_system`, `id_user`, `del_description`) conservando ownership check y bloqueo de auto-desasociación (`422`).
+  - Implementar `GetUserSystemsAsync` (`POST /sysusr/listsys` + `POST /sysusr/oplistsys`) y `SyncUserSystemsAsync` (`POST /sysusr/create` / `POST /sysusr/delete` con validación anti-auto-desasociación de `MICROID`).
+- [ ] **T2.3** Actualizar `MockUserAdminService.cs`:
+  - Implementar todos los nuevos métodos en memoria (thread-safe), incluyendo datos semilla con usuarios activos en otros sistemas y al menos un usuario inactivo (`Status = "I"`) para pruebas locales.
+  - Actualizar `DeactivateUserAsync` en Mock para remover solo el vínculo en `_userSystemLinks` sin cambiar `Status` global del usuario.
+
+### Fase 3: Controlador BFF (`UsersController`)
+- [ ] **T3.1** Actualizar endpoints existentes en `Vogel.Server/Controllers/UsersController.cs`:
+  - Retirar la dependencia de `idSystem` arbitrario en `List`, `GetById`, `Create`, `Update`, `Deactivate` y `Reactivate` (siempre se resuelve al sistema de sesión configurado).
+- [ ] **T3.2** Agregar nuevos endpoints en `UsersController.cs`:
+  - `GET /api/users/search?term=...` (RBAC `Create`, validación de longitud de `term`, rate limiting).
+  - `POST /api/users/{id:int}/enroll` (RBAC `Create`, `[EnableRateLimiting("AdminMutation")]`, validación completa de payload).
+  - `GET /api/users/{id:int}/systems` (RBAC `Read` + doble barrera *fail-closed* `SystemId == "MICROID"` y `IsMicroIdSystemAdmin`).
+  - `PUT /api/users/{id:int}/systems` (RBAC `Modify` + doble barrera *fail-closed* `SystemId == "MICROID"` y `IsMicroIdSystemAdmin` + `[EnableRateLimiting("AdminMutation")]`).
+
+### Fase 4: Estado Frontend e Íconos SVG (`Vogel.Client`)
+- [ ] **T4.1** Agregar íconos SVG estáticos en `Vogel.Client/wwwroot/icons/`:
+  - `chevron-left.svg` (para botón `"Asociar (<)"`)
+  - `chevron-right.svg` (para botón `"Desasociar (>)"`)
+- [ ] **T4.2** Actualizar `IAdmUserStateService.cs` y `AdmUserStateService.cs`:
+  - Retirar el estado y métodos de selección de sistema (`AvailableSystems`, `SelectedSystemId`, `SetSelectedSystemAsync`, `LoadAvailableSystemsAsync`) de `AdmUser`.
+  - Agregar métodos tipados: `SearchGlobalUsersAsync(string term)`, `EnrollExistingUserAsync(int idUser, EnrollExistingUserRequestDto request)`, `GetUserSystemsAsync(int idUser)` y `SyncUserSystemsAsync(int idUser, SyncUserSystemsRequestDto request)`.
+
+### Fase 5: Vistas Blazor Code-Behind y Estilos (`Vogel.Client`)
+- [ ] **T5.1** Actualizar `AdmUserFilter.razor` y `AdmUserFilter.razor.cs`:
+  - Remover el `<select>` de sistema (`#adm-user-filter-system`) manteniendo los filtros de Estado, Autenticación y Búsqueda.
+- [ ] **T5.2** Actualizar `AdmUserForm.razor` y `AdmUserForm.razor.cs`:
+  - Remover el campo/selector de sistema (`#selUserSystem` / `#txtUserSystem`).
+  - Implementar autocompletado predictivo en `#txtUsername` (debounce, máx. 5 resultados, fuente en rojo para inactivos, selección de usuario existente pasando el formulario a modo edición/matrícula).
+  - Implementar advertencia de confirmación en pantalla al guardar un usuario previamente inactivo: `"Este usuario estaba desactivado previamente, por favor confirmar que desea activarlo"`.
+  - Actualizar sección 3 (desasociación del sistema actual) con textos precisos.
+  - Ubicar el botón `"Ver Sistemas"` en `.vogel-form-actions` alineado a la izquierda, renderizado estrictamente bajo `@if (CanShowViewSystemsButton)` (`SessionState.IsMicroIdSystemAdmin && IdUser > 0`).
+- [ ] **T5.3** Crear el diálogo flotante `AdmUserSystemsModal.razor` + `AdmUserSystemsModal.razor.cs`:
+  - Panel izquierdo `<h3>Sistemas Asociados</h3>` + filtro de texto + lista multiselección con checkbox a la izquierda.
+  - Franja central con 2 botones solo-ícono SVG (`chevron-left.svg` / `chevron-right.svg`) y tooltips `"Asociar (<)"` / `"Desasociar (>)"`.
+  - Panel derecho `<h3>Sistemas Disponibles</h3>` + filtro de texto + lista multiselección con checkbox a la izquierda.
+  - Guardado diferido únicamente al hacer clic en **`"Aceptar cambios"`**; soporte de modo solo lectura cuando el operador tiene `Read` sin `Modify`.
+- [ ] **T5.4** Agregar estilos CSS en `Vogel.Client/wwwroot/css/` (dropdown predictivo con clase roja para inactivos, barra de acciones izquierda/derecha, modal flotante de 2 paneles responsivo Desktop/Mobile).
+
+### Fase 6: Pruebas Unitarias y de Integración (`Vogel.Tests`)
+- [ ] **T6.1** Agregar pruebas en `Vogel.Tests/` cubriendo:
+  - `MicroIdUserAdminService`: `SearchGlobalUsersAsync` (`id_system = null`, máx. 5, activos + inactivos), `EnrollExistingUserAsync` (activo vs inactivo con y sin `ConfirmReactivate`), `DeactivateUserAsync` (solo `POST /sysusr/delete`, bloqueo auto-desasociación), `GetUserSystemsAsync` y `SyncUserSystemsAsync`.
+  - `MockUserAdminService`: paridad completa de búsqueda global, matrícula/reactivación, desasociación y sincronización de sistemas.
+  - `UsersController`: autorización RBAC granular y doble barrera `403 Forbidden` en `/api/users/{id}/systems` cuando `SystemId != "MICROID"` o usuario no es `IsMicroIdSystemAdmin`.
+- [ ] **T6.2** Ejecutar `dotnet build` y `dotnet test` con 0 errores y 100% de pruebas en verde.
+
+### Fase 7: Auditoría InfoSec (`@vogel-infosec-guardian`)
+- [ ] **T7.1** Invocar `@vogel-infosec-guardian` sobre los cambios de la rama `adm-user-multisystem-ux` (OWASP A01, anti-BOLA, CWE-209, exclusión estricta DOM, anti-self-lockout, cero URLs/secretos).
+- [ ] **T7.2** Resolver cualquier hallazgo Bloqueante/Alto/Medio y obtener dictamen **APROBADO**.
+
+### Fase 8: Verificación QA End-to-End (`@vogel-qa-verifier`)
+- [ ] **T8.1** Invocar `@vogel-qa-verifier` para validar todos los Criterios de Aceptación (`CA-01` a `CA-08`) en Desktop y Mobile (autocompletado con inactivo en rojo, confirmación de reactivación, desasociación sin inactivar globalmente, diálogo `"Ver Sistemas"` en `MICROID`, verificación negativa fuera de `MICROID`).
+- [ ] **T8.2** Corregir cualquier incidencia visual o funcional reportada hasta obtener veredicto **APROBADO**.
+
+### Pausa Obligatoria de Revisión del Usuario
+- [ ] **P1** Presentar al usuario el resumen completo de implementación, resultados de pruebas, dictamen InfoSec y evidencia QA, y **esperar aprobación explícita** antes de ejecutar la Fase 9.
+
+### Fase 9: Archivo en `VogelTestMicroID-Docs`, Limpieza y Pull Request
+- [ ] **T9.1** Archivar los 2 documentos finales y generar `Cierre_RFC.md` en `VogelTestMicroID-Docs/rfc/rfc_YYYYMMDD_adm_user_multisystem_ux/`, actualizar su `README.md`, commitear y hacer `push`.
+- [ ] **T9.2** Eliminar los 2 archivos temporales de `reqs/` en la rama `adm-user-multisystem-ux`, hacer `push` y abrir el Pull Request hacia `main`.
+
+---
+
+## 3. Registro de Seguimiento
+
+| Fecha | Fase / Tarea | Evento / Decisión |
+|---|---|---|
+| 2026-12-04 | Fase 0 | Verificación en solo lectura de `F:\LABORATORIO\2026\MICROID`: confirmados `/sysusr/create`, `/sysusr/delete`, `/sysusr/listsys`, `/sysusr/oplistsys`, `/user/reactivate`, `/user/update`; detectado que `/user/list` requiere ajuste `id_system = null` para búsqueda global de activos/inactivos. |
+| 2026-12-04 | Fase 0 | Usuario confirmó: (1) usar `id_system = null` en `POST /user/list` para autocompletado predictivo; (2) Opción A — mantener filtro `Estado` y botón `Reactivar` en `AdmUserFilter`/`AdmUserList`. |
+| 2026-12-04 | Fase 0 | Rama `adm-user-multisystem-ux` creada desde `main` actualizada y documentos generados en `reqs/` para revisión del usuario. |
