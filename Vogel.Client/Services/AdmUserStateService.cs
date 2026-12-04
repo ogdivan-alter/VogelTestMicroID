@@ -48,7 +48,7 @@ public sealed class AdmUserStateService : IAdmUserStateService
 
     public string ModuleCodename { get; private set; } = string.Empty;
 
-    public string SystemCode { get; private set; } = DefaultSystemCode;
+    public string SystemCode { get; private set; } = string.Empty;
 
     public int IdSystem { get; private set; }
 

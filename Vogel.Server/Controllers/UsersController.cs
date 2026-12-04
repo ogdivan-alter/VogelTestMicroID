@@ -109,6 +109,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpGet("search")]
+    [EnableRateLimiting("AdminMutation")]
     public async Task<IActionResult> Search([FromQuery] string? term = null)
     {
         var token = ExtractSessionToken();

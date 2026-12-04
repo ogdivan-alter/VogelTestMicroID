@@ -499,12 +499,21 @@ public sealed class UserSystemsResponseDto
 /// </summary>
 public sealed class SyncUserSystemsRequestDto : IValidatableObject
 {
+    public const int MaxSystemsPerSync = 100;
+
     public List<int> AssociateSystemIds { get; set; } = new();
 
     public List<int> DisassociateSystemIds { get; set; } = new();
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        if (AssociateSystemIds.Count + DisassociateSystemIds.Count > MaxSystemsPerSync)
+        {
+            yield return new ValidationResult(
+                $"No se pueden sincronizar más de {MaxSystemsPerSync} cambios de sistemas en una sola operación.",
+                new[] { nameof(AssociateSystemIds), nameof(DisassociateSystemIds) });
+        }
+
         if (AssociateSystemIds.Any(id => id <= 0))
         {
             yield return new ValidationResult(
