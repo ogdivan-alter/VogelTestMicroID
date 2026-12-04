@@ -92,6 +92,35 @@ public class MicroIdAuthServiceLockedTests
     }
 
     [Fact]
+    public async Task LoginAsync_WhenMicroIdReturnsUnknownLockedValue_ShouldFailClosed403()
+    {
+        var jwt = BuildUnsignedJwt("unknown_lock_user");
+        var api = new RecordingMicroIdApiClient();
+        api.Enqueue(new MicroIdApiResult<MicroIdLoginResponse>(
+            HttpStatusCode.OK,
+            MicroIdResponseCodes.Success,
+            "OK",
+            new MicroIdLoginResponse(jwt, null, Array.Empty<PrivilegeNodeDto>(), "X")));
+
+        var adminSpy = new SpySystemAdminAuthorizationService(returnTrue: true);
+        var service = new MicroIdAuthService(api, adminSpy, NullLogger<MicroIdAuthService>.Instance);
+
+        var result = await service.LoginAsync(new LoginRequestDto
+        {
+            Username = "unknown_lock_user",
+            Password = "SomePassword2026*"
+        });
+
+        Assert.False(result.Success);
+        Assert.Equal(StatusCodes.Status403Forbidden, result.StatusCode);
+        Assert.Equal(SecurityLockedMessage, result.Message);
+        Assert.Null(result.User);
+        Assert.Null(result.Token);
+        Assert.Single(api.Calls);
+        Assert.Equal(0, adminSpy.TotalCalls);
+    }
+
+    [Fact]
     public async Task LoginAsync_WhenLockedIsP_ShouldReturn200RestrictedUserWithoutCallingUserGetOrAdminServices()
     {
         var jwt = BuildUnsignedJwt("pending_user");

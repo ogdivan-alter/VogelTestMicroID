@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Vogel.Server.Services;
 using Vogel.Shared.DTOs;
 using Vogel.Shared.Enums;
+using Vogel.Shared.Models;
 using Vogel.Shared.Services;
 
 namespace Vogel.Tests;
@@ -237,5 +238,122 @@ public class MockAuthProviderLockedTests
         });
         Assert.True(relogin.Success);
         Assert.Equal(UserLockStatus.None, relogin.User!.Locked);
+    }
+
+    [Fact]
+    public async Task MockAuthProvider_ChangePasswordFromLockedP_ShouldRevokeRestrictedTokenImmediatelyServerSide()
+    {
+        var mockData = new MockDataService();
+        var sessionStore = new MockSessionStore();
+        var provider = new MockAuthProviderService(mockData, sessionStore, NullLogger<MockAuthProviderService>.Instance);
+
+        var initialLogin = await provider.LoginAsync(new LoginRequestDto
+        {
+            Username = "pending_pw_user",
+            Password = "TempPass2026*"
+        });
+
+        Assert.True(initialLogin.Success);
+        Assert.NotNull(initialLogin.Token);
+        var restrictedToken = initialLogin.Token!;
+
+        var changeOk = await provider.ChangePasswordAsync(
+            restrictedToken,
+            new ChangePasswordRequestDto
+            {
+                CurrentPassword = "TempPass2026*",
+                NewPassword = "NewStrongPassword2026!"
+            });
+
+        Assert.True(changeOk.Success);
+        Assert.Equal(StatusCodes.Status200OK, changeOk.StatusCode);
+
+        // H-01: sin invocar LogoutAsync desde el cliente, el token restringido anterior
+        // ya debe haber sido revocado en el servidor (401 Unauthorized) y no adquirir privilegios.
+        var reuseOldToken = await provider.GetPrivilegesAsync(restrictedToken);
+        Assert.False(reuseOldToken.Success);
+        Assert.Equal(StatusCodes.Status401Unauthorized, reuseOldToken.StatusCode);
+        Assert.Null(reuseOldToken.Data);
+    }
+
+    [Fact]
+    public async Task MockAuthProvider_LoginAsync_WhenLockedValueIsUnknown_ShouldFailClosed403()
+    {
+        var inner = new MockDataService();
+        var unknownLockData = new UnknownLockMockDataService(inner);
+        var sessionStore = new MockSessionStore();
+        var provider = new MockAuthProviderService(unknownLockData, sessionStore, NullLogger<MockAuthProviderService>.Instance);
+
+        var result = await provider.LoginAsync(new LoginRequestDto
+        {
+            Username = "unknown_lock_user",
+            Password = "SomePassword2026*"
+        });
+
+        Assert.False(result.Success);
+        Assert.Equal(StatusCodes.Status403Forbidden, result.StatusCode);
+        Assert.Equal(MockDataService.SecurityLockedMessage, result.Message);
+        Assert.Null(result.User);
+        Assert.Null(result.Token);
+    }
+
+    [Fact]
+    public async Task MockSystemAdminAuth_WhenUserIsLockedPOrS_ShouldRejectWith403()
+    {
+        var mockData = new MockDataService();
+        var sessionStore = new MockSessionStore();
+        var authz = new MockSystemAdminAuthorizationService(
+            mockData,
+            sessionStore,
+            NullLogger<MockSystemAdminAuthorizationService>.Instance);
+
+        const string pendingToken = "vogel.mock_session_token.pending_admin_check";
+        const string securityToken = "vogel.mock_session_token.security_admin_check";
+        sessionStore.RegisterSession(pendingToken, "pending_pw_user");
+        sessionStore.RegisterSession(securityToken, "locked_user");
+
+        var pendingAuth = await authz.AuthorizeMicroIdSystemAdminAsync(pendingToken);
+        Assert.False(pendingAuth.IsAuthorized);
+        Assert.Equal(StatusCodes.Status403Forbidden, pendingAuth.StatusCode);
+        Assert.False(await authz.IsMicroIdSystemAdminAsync(pendingToken, "pending_pw_user"));
+
+        var securityAuth = await authz.AuthorizeConfiguredSystemAdminAsync(securityToken);
+        Assert.False(securityAuth.IsAuthorized);
+        Assert.Equal(StatusCodes.Status403Forbidden, securityAuth.StatusCode);
+        Assert.False(await authz.IsConfiguredSystemAdminAsync(securityToken, "locked_user"));
+    }
+
+    private sealed class UnknownLockMockDataService(IMockDataService inner) : IMockDataService
+    {
+        public Task<LoginResponseDto> AuthenticateAsync(LoginRequestDto request)
+            => Task.FromResult(new LoginResponseDto
+            {
+                Success = true,
+                Message = "OK",
+                User = new User
+                {
+                    Username = request.Username,
+                    Name = "Unknown Lock User",
+                    Locked = "X",
+                    TypeAuthentication = "INTERNA",
+                    AllowPasswordChange = true
+                }
+            });
+
+        public Task<User?> GetUserByUsernameAsync(string username) => inner.GetUserByUsernameAsync(username);
+        public Task<List<Privilege>> GetRootPrivilegesAsync() => inner.GetRootPrivilegesAsync();
+        public Task<List<Privilege>> GetSubPrivilegesAsync(int parentId) => inner.GetSubPrivilegesAsync(parentId);
+        public Task<Privilege?> GetPrivilegeByIdAsync(int id) => inner.GetPrivilegeByIdAsync(id);
+        public Task<Privilege?> GetPrivilegeByCodenameAsync(string codename) => inner.GetPrivilegeByCodenameAsync(codename);
+        public Task<BlockWork?> GetBlockWorkAsync(string codename) => inner.GetBlockWorkAsync(codename);
+        public Task<(List<Dictionary<string, object>> Items, int TotalCount)> GetDetailDataPagedAsync(string blockWorkCodename, int pageNumber, int pageSize) => inner.GetDetailDataPagedAsync(blockWorkCodename, pageNumber, pageSize);
+        public Task<List<SystemAdminItemDto>> GetSupportedSystemsAsync() => inner.GetSupportedSystemsAsync();
+        public Task<List<RoleAdminItemDto>> GetRolesAsync() => inner.GetRolesAsync();
+        public Task<List<UserAdminItemDto>> GetAdminUsersAsync() => inner.GetAdminUsersAsync();
+        public Task<List<(int IdUser, int IdSystem)>> GetUserSystemLinksAsync() => inner.GetUserSystemLinksAsync();
+        public Task<List<(int IdUser, int IdRole)>> GetUserRoleLinksAsync() => inner.GetUserRoleLinksAsync();
+        public Task<bool> HasActiveMicroIdAdminRoleAsync(string username) => inner.HasActiveMicroIdAdminRoleAsync(username);
+        public Task<bool> HasActiveSystemAdminRoleAsync(string username, int idSystem) => inner.HasActiveSystemAdminRoleAsync(username, idSystem);
+        public Task<MockChangePasswordResult> ChangePasswordAsync(string username, string currentPassword, string newPassword) => inner.ChangePasswordAsync(username, currentPassword, newPassword);
     }
 }

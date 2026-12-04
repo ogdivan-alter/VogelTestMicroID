@@ -6,7 +6,7 @@
 | **Rama Git** | `auth-user-locked` |
 | **Requerimiento** | [Requerimiento_AuthUserLocked.md](file:///f:/LABORATORIO/2026/VogelTestMicroID/reqs/Requerimiento_AuthUserLocked.md) |
 | **Fecha** | 2026-12-04 |
-| **Estado General** | En ejecución (Fase 4 completada) |
+| **Estado General** | En ejecución (Fase 5 completada — InfoSec APROBADO) |
 
 ---
 
@@ -19,8 +19,8 @@
 | **Fase 2** | Integración BFF (`Vogel.Server`): `MicroIdAuthService`, `MockAuthProviderService`, modelos MicroID y `SessionController` | `vogel-bff-integration` | Completada |
 | **Fase 3** | Frontend Blazor (`Vogel.Client`): `SessionState`, `AuthenticationService`, `LoginView`, `AuthGuard`, `MainLayout`, `ChangePasswordView` y `SessionExpirationHttpHandler` | `vogel-blazor-client` | Completada |
 | **Fase 4** | Pruebas automatizadas unitarias, BFF y bUnit (`Vogel.Tests`) | `vogel-bff-integration` / `vogel-blazor-client` | Completada |
-| **Fase 5** | Auditoría de Seguridad de la Información (InfoSec) | `vogel-infosec-guardian` | En progreso |
-| **Fase 6** | Verificación QA End-to-End (compilación, tests, flujo real con MicroID y modo Mock) | `vogel-qa-verifier` | Pendiente |
+| **Fase 5** | Auditoría de Seguridad de la Información (InfoSec) | `vogel-infosec-guardian` | Completada |
+| **Fase 6** | Verificación QA End-to-End (compilación, tests, flujo real con MicroID y modo Mock) | `vogel-qa-verifier` | En progreso |
 | **Fase 7** | Archivo en `VogelTestMicroID-Docs`, limpieza de `reqs/` y apertura de PR hacia `main` | `vogel-req-analyst` | Pendiente |
 
 ---
@@ -90,8 +90,8 @@
 - [x] **T4.4** Ejecutar `dotnet build` y `dotnet test` asegurando 100% de pruebas en verde y cero regresiones.
 
 ### Fase 5: Auditoría InfoSec (`vogel-infosec-guardian`)
-- [ ] **T5.1** Ejecutar revisión exhaustiva de seguridad sobre todos los cambios de la rama `auth-user-locked` (fail-closed en `'P'` y `'S'`, anti-BOLA/IDOR en `/change-password`, manejo de tokens y logs, ausencia de URLs hardcodeadas, `AuthGuard` y cierre limpio de sesión).
-- [ ] **T5.2** Corregir cualquier hallazgo bloqueante/alto/medio detectado hasta obtener dictamen **APROBADO**.
+- [x] **T5.1** Ejecutar revisión exhaustiva de seguridad sobre todos los cambios de la rama `auth-user-locked` (fail-closed en `'P'` y `'S'`, anti-BOLA/IDOR en `/change-password`, manejo de tokens y logs, ausencia de URLs hardcodeadas, `AuthGuard` y cierre limpio de sesión).
+- [x] **T5.2** Corregir cualquier hallazgo bloqueante/alto/medio detectado hasta obtener dictamen **APROBADO**.
 
 ### Fase 6: Verificación QA End-to-End (`vogel-qa-verifier`)
 - [ ] **T6.1** Ejecutar verificación E2E contra `Vogel.Server` + `Vogel.Client` en modo `Api` (integrado con MicroID en rama `user-locked-state` o entorno disponible) y en modo `Mock`.
@@ -112,3 +112,4 @@
 | 2026-12-04 | Fase 2 | Completada (`Vogel.Server`): `ERR_USER_LOCKED`, modelos MicroID (`locked`, `username` en `MicroIdChangePasswordRequest`), `MicroIdAuthService` y `MockAuthProviderService` con estados `'N'`/`'P'`/`'S'`. Build 0 errores, 262/262 tests OK. |
 | 2026-12-04 | Fase 3 | Completada (`Vogel.Client`): `SessionState`, `SessionValidationService`, `AuthenticationService`, `SessionExpirationHttpHandler`, `LoginView`, `AuthGuard`, `MainLayout`, `ChangePasswordView`. `AdmUser` intacto. Build 0 errores, 262/262 tests OK. |
 | 2026-12-04 | Fase 4 | Completada (`Vogel.Tests`): +45 pruebas nuevas (`MicroIdAuthServiceLockedTests`, `MockAuthProviderLockedTests`, `AuthUserLockedClientTests`). Build 0 errores, 307/307 tests OK. |
+| 2026-12-04 | Fase 5 | Completada (InfoSec **APROBADO**): remediados H-01 (Bearer token en `LogoutAsync` + revocación inmediata en `MockSessionStore` al pasar `'P'->'N'`), H-02 (whitelist estricta fail-closed) y H-03 (defensa en profundidad en `MockSystemAdminAuthorizationService`, `SessionState` y TTL de `SessionValidationService`). Build 0 errores, 315/315 tests OK. |

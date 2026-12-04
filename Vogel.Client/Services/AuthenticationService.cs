@@ -219,7 +219,14 @@ public class AuthenticationService : IAuthenticationService
             {
                 try
                 {
-                    await _httpClient.PostAsync("api/auth/logout", null);
+                    var token = await _sessionStorage.GetItemDecryptedAsync(BackendTokenKey);
+                    using var logoutRequest = new HttpRequestMessage(HttpMethod.Post, "api/auth/logout");
+                    if (!string.IsNullOrWhiteSpace(token))
+                    {
+                        logoutRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                    }
+
+                    await _httpClient.SendAsync(logoutRequest);
                 }
                 catch
                 {

@@ -164,6 +164,21 @@ public sealed class MicroIdAuthService : IAuthProviderService
             return new AuthLoginResult(true, StatusCodes.Status200OK, string.Empty, restrictedUser, token);
         }
 
+        if (!string.Equals(normalizedLock, UserLockStatus.None, StringComparison.Ordinal))
+        {
+            _logger.LogWarning(
+                "Autenticación MicroID rechazada (fail-closed) para usuario '{Username}': estado de bloqueo no reconocido '{Locked}'.",
+                safeUsername,
+                SanitizeForLog(normalizedLock));
+
+            return new AuthLoginResult(
+                false,
+                StatusCodes.Status403Forbidden,
+                SecurityLockedMessage,
+                null,
+                null);
+        }
+
         if (loginResult.Data.Privileges is null || loginResult.Data.Privileges.Count == 0)
         {
             _logger.LogWarning(

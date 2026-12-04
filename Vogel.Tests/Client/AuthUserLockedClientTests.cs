@@ -56,6 +56,36 @@ public class AuthUserLockedClientTests
         Assert.False(sessionState.IsPendingPasswordChange);
     }
 
+    [Theory]
+    [InlineData(UserLockStatus.PendingPasswordChange)]
+    [InlineData(UserLockStatus.Security)]
+    public void SessionState_WhenPendingOrSecurityLocked_GetPrivilegeAndGetPrivilegeByActionShouldReturnNullEvenIfPrivilegesPresent(string lockedStatus)
+    {
+        var sessionState = new SessionState();
+        sessionState.SetUser(new User
+        {
+            Username = "restricted_user",
+            Locked = lockedStatus,
+            IsSystemAdmin = true,
+            IsMicroIdSystemAdmin = true,
+            Privileges =
+            [
+                new Privilege
+                {
+                    Id = 1,
+                    Codename = "adm_user",
+                    Action = "/admsec/user",
+                    Access = new PrivilegeAccess { Read = true, Create = true, Modify = true, Delete = true }
+                }
+            ]
+        });
+
+        Assert.Null(sessionState.GetPrivilege("adm_user"));
+        Assert.Null(sessionState.GetPrivilegeByAction("/admsec/user"));
+        Assert.False(sessionState.HasPrivilegeAccess("adm_user", PrivilegeAction.Read));
+        Assert.False(sessionState.HasPrivilegeAccessByAction("/admsec/user", PrivilegeAction.Read));
+    }
+
     // =========================================================================
     // 2. SessionValidationService & AuthenticationService (T3.2 / CA-01 / CA-02)
     // =========================================================================
@@ -95,6 +125,89 @@ public class AuthUserLockedClientTests
         Assert.NotNull(capturedRequest);
         Assert.Null(capturedRequest!.Headers.Authorization);
         Assert.NotNull(await storage.GetItemDecryptedAsync("vogel_server_session_marker"));
+    }
+
+    [Fact]
+    public async Task SessionValidationService_EstablishSessionWithSkipToken_ShouldNotPopulatePositiveTtlCache()
+    {
+        var sessionState = new SessionState();
+        sessionState.SetUser(new User { Username = "pending_user", Locked = UserLockStatus.PendingPasswordChange });
+
+        var storage = new InMemorySecureSessionStorage();
+        await storage.SetItemEncryptedAsync(AuthenticationService.BackendTokenKey, "restricted-jwt-token");
+
+        var callCount = 0;
+        var handler = new DelegateHttpMessageHandler(req =>
+        {
+            callCount++;
+            var hasBearer = req.Headers.Authorization?.Scheme == "Bearer";
+            var dto = new SessionValidationDto
+            {
+                ServerStartUtc = new DateTime(638000000000000000, DateTimeKind.Utc),
+                InstanceId = "inst-pending",
+                Valid = !hasBearer,
+                TtlSeconds = 60,
+                InactivityTimeoutMinutes = 15
+            };
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(dto)
+            };
+        });
+
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") };
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["SessionValidation:TtlSeconds"] = "60" })
+            .Build();
+        using var service = new SessionValidationService(client, storage, new NoOpClientLogger(), config, sessionState);
+
+        // 1. Establecer marcador omitiendo token (no debe poblar caché positiva de TTL)
+        Assert.True(await service.EstablishSessionAsync(skipTokenValidation: true));
+        Assert.Equal(1, callCount);
+
+        // 2. Cualquier llamada posterior a EnsureValidAsync() debe consultar al BFF (no usar caché)
+        var valid = await service.EnsureValidAsync();
+        Assert.False(valid);
+        Assert.Equal(2, callCount);
+    }
+
+    [Fact]
+    public async Task AuthenticationService_LogoutAsync_ShouldSendBearerTokenBeforeClearingStorage()
+    {
+        var sessionState = new SessionState();
+        sessionState.SetUser(new User { Username = "pending_user", Locked = UserLockStatus.PendingPasswordChange });
+
+        var storage = new InMemorySecureSessionStorage();
+        await storage.SetItemEncryptedAsync(AuthenticationService.BackendTokenKey, "jwt-to-revoke-123");
+        await storage.SetItemEncryptedAsync(AuthenticationService.SessionUserKey, "{\"username\":\"pending_user\"}");
+
+        HttpRequestMessage? capturedLogoutRequest = null;
+        string? tokenInStorageDuringRequest = null;
+
+        var handler = new DelegateHttpMessageHandler(req =>
+        {
+            capturedLogoutRequest = req;
+            tokenInStorageDuringRequest = storage.GetItemDecryptedAsync(AuthenticationService.BackendTokenKey).AsTask().GetAwaiter().GetResult();
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") };
+        var authService = new AuthenticationService(
+            client, sessionState, storage, new FakeSessionValidationService(), new NoOpClientLogger(), new ConfigurationBuilder().Build());
+
+        await authService.LogoutAsync();
+
+        Assert.NotNull(capturedLogoutRequest);
+        Assert.Equal(HttpMethod.Post, capturedLogoutRequest!.Method);
+        Assert.EndsWith("api/auth/logout", capturedLogoutRequest.RequestUri?.ToString());
+        Assert.Equal("Bearer", capturedLogoutRequest.Headers.Authorization?.Scheme);
+        Assert.Equal("jwt-to-revoke-123", capturedLogoutRequest.Headers.Authorization?.Parameter);
+        Assert.Equal("jwt-to-revoke-123", tokenInStorageDuringRequest);
+
+        // Tras logout, el estado y el almacenamiento deben quedar limpios
+        Assert.False(sessionState.IsAuthenticated);
+        Assert.Null(await storage.GetItemDecryptedAsync(AuthenticationService.BackendTokenKey));
+        Assert.Null(await storage.GetItemDecryptedAsync(AuthenticationService.SessionUserKey));
     }
 
     [Fact]

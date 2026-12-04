@@ -101,7 +101,7 @@ public class SessionState
     /// </summary>
     public Privilege? GetPrivilege(string codename)
     {
-        if (!IsAuthenticated || CurrentUser?.Privileges is null || string.IsNullOrWhiteSpace(codename))
+        if (!IsAuthenticated || IsPendingPasswordChange || _currentUser?.IsSecurityLocked == true || CurrentUser?.Privileges is null || string.IsNullOrWhiteSpace(codename))
         {
             return null;
         }
@@ -137,7 +137,7 @@ public class SessionState
     /// </summary>
     public Privilege? GetPrivilegeByAction(string action)
     {
-        if (!IsAuthenticated || CurrentUser?.Privileges is null || string.IsNullOrWhiteSpace(action))
+        if (!IsAuthenticated || IsPendingPasswordChange || _currentUser?.IsSecurityLocked == true || CurrentUser?.Privileges is null || string.IsNullOrWhiteSpace(action))
         {
             return null;
         }

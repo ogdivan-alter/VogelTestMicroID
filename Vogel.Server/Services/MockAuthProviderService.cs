@@ -95,9 +95,26 @@ public sealed class MockAuthProviderService : IAuthProviderService
                 null);
         }
 
-        if (mockResult.User.IsSecurityLocked)
+        var normalizedLock = UserLockStatus.Normalize(mockResult.User.Locked);
+
+        if (UserLockStatus.IsSecurityLocked(normalizedLock))
         {
             _logger.LogWarning("Autenticación rechazada (Mock BFF) para usuario '{Username}': bloqueado por seguridad.", safeUsername);
+            return new AuthLoginResult(
+                false,
+                StatusCodes.Status403Forbidden,
+                MockDataService.SecurityLockedMessage,
+                null,
+                null);
+        }
+
+        if (!UserLockStatus.IsPendingPasswordChange(normalizedLock) &&
+            !string.Equals(normalizedLock, UserLockStatus.None, StringComparison.Ordinal))
+        {
+            _logger.LogWarning(
+                "Autenticación rechazada (Mock BFF, fail-closed) para usuario '{Username}': estado de bloqueo no reconocido '{Locked}'.",
+                safeUsername,
+                SanitizeForLog(normalizedLock));
             return new AuthLoginResult(
                 false,
                 StatusCodes.Status403Forbidden,
@@ -109,7 +126,7 @@ public sealed class MockAuthProviderService : IAuthProviderService
         var mockToken = $"vogel.mock_session_token.{Guid.NewGuid():N}";
         _sessionStore.RegisterSession(mockToken, mockResult.User.Username);
 
-        if (mockResult.User.IsPendingPasswordChange)
+        if (UserLockStatus.IsPendingPasswordChange(normalizedLock))
         {
             mockResult.User.Locked = UserLockStatus.PendingPasswordChange;
             mockResult.User.Privileges = new List<Privilege>();
@@ -329,6 +346,9 @@ public sealed class MockAuthProviderService : IAuthProviderService
                 });
         }
 
+        var currentUser = await _mockDataService.GetUserByUsernameAsync(sessionUsername);
+        var wasPendingPasswordChange = currentUser?.IsPendingPasswordChange == true;
+
         var result = await _mockDataService.ChangePasswordAsync(
             sessionUsername,
             request.CurrentPassword,
@@ -344,6 +364,13 @@ public sealed class MockAuthProviderService : IAuthProviderService
         }
         else
         {
+            if (wasPendingPasswordChange)
+            {
+                // Fail-closed: revocar de inmediato el token restringido en el servidor
+                // para exigir un nuevo inicio de sesión tras la transición 'P' -> 'N'.
+                _sessionStore.RemoveSession(token);
+            }
+
             _logger.LogInformation(
                 "Contraseña actualizada exitosamente (Mock BFF) para usuario '{Username}'.",
                 safeUsername);
