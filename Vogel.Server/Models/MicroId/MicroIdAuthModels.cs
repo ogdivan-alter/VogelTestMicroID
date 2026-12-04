@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Vogel.Shared.Enums;
 
 namespace Vogel.Server.Models.MicroId;
 
@@ -48,7 +49,8 @@ public sealed record PrivilegeNodeDto(
 public sealed record MicroIdLoginResponse(
     [property: JsonPropertyName("token")] string Token,
     [property: JsonPropertyName("refresh_token")] string? RefreshToken,
-    [property: JsonPropertyName("privileges")] IReadOnlyList<PrivilegeNodeDto> Privileges);
+    [property: JsonPropertyName("privileges")] IReadOnlyList<PrivilegeNodeDto> Privileges,
+    [property: JsonPropertyName("locked")] string Locked = UserLockStatus.None);
 
 /// <summary>
 /// Payload de solicitud para POST /auth en MicroID.

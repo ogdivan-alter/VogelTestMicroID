@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Vogel.Shared.DTOs;
+using Vogel.Shared.Enums;
 using Vogel.Shared.Models;
 using Vogel.Shared.Services;
 
@@ -74,6 +75,17 @@ public sealed class MockAuthProviderService : IAuthProviderService
 
         if (!mockResult.Success || mockResult.User == null)
         {
+            if (string.Equals(mockResult.Message, MockDataService.SecurityLockedMessage, StringComparison.Ordinal))
+            {
+                _logger.LogWarning("Autenticación rechazada (Mock BFF) para usuario '{Username}': bloqueado por seguridad.", safeUsername);
+                return new AuthLoginResult(
+                    false,
+                    StatusCodes.Status403Forbidden,
+                    MockDataService.SecurityLockedMessage,
+                    null,
+                    null);
+            }
+
             _logger.LogWarning("Autenticación fallida (Mock BFF) para usuario '{Username}'.", safeUsername);
             return new AuthLoginResult(
                 false,
@@ -83,8 +95,40 @@ public sealed class MockAuthProviderService : IAuthProviderService
                 null);
         }
 
+        if (mockResult.User.IsSecurityLocked)
+        {
+            _logger.LogWarning("Autenticación rechazada (Mock BFF) para usuario '{Username}': bloqueado por seguridad.", safeUsername);
+            return new AuthLoginResult(
+                false,
+                StatusCodes.Status403Forbidden,
+                MockDataService.SecurityLockedMessage,
+                null,
+                null);
+        }
+
         var mockToken = $"vogel.mock_session_token.{Guid.NewGuid():N}";
         _sessionStore.RegisterSession(mockToken, mockResult.User.Username);
+
+        if (mockResult.User.IsPendingPasswordChange)
+        {
+            mockResult.User.Locked = UserLockStatus.PendingPasswordChange;
+            mockResult.User.Privileges = new List<Privilege>();
+            mockResult.User.IsMicroIdSystemAdmin = false;
+            mockResult.User.IsSystemAdmin = false;
+            mockResult.User.AllowPasswordChange = true;
+            mockResult.User.TypeAuthentication = "INTERNA";
+
+            _logger.LogInformation(
+                "Autenticación en modo restringido (Mock BFF, locked = P) para usuario '{Username}': requiere cambio obligatorio de contraseña.",
+                safeUsername);
+
+            return new AuthLoginResult(
+                true,
+                StatusCodes.Status200OK,
+                string.Empty,
+                mockResult.User,
+                mockToken);
+        }
 
         var isMicroIdSystemAdmin = await _systemAdminAuthorization.IsMicroIdSystemAdminAsync(
             mockToken,
@@ -171,6 +215,25 @@ public sealed class MockAuthProviderService : IAuthProviderService
                 new BackendErrorDto(StatusCodes.Status401Unauthorized, "Sesión no válida o expirada."));
         }
 
+        if (user.IsSecurityLocked || user.IsPendingPasswordChange)
+        {
+            var normalizedLock = UserLockStatus.Normalize(user.Locked);
+            _logger.LogWarning(
+                "Consulta de privilegios (Mock BFF) rechazada para usuario '{Username}': usuario en estado de bloqueo '{Locked}'.",
+                SanitizeForLog(sessionUsername),
+                normalizedLock);
+
+            var lockMessage = user.IsSecurityLocked
+                ? MockDataService.SecurityLockedMessage
+                : "El usuario se encuentra bloqueado y debe completar el cambio obligatorio de contraseña.";
+
+            return new AuthPrivilegesResult(
+                false,
+                StatusCodes.Status403Forbidden,
+                null,
+                new BackendErrorDto(StatusCodes.Status403Forbidden, lockMessage));
+        }
+
         var isMicroIdSystemAdmin = await _systemAdminAuthorization.IsMicroIdSystemAdminAsync(
             token,
             sessionUsername,
@@ -209,19 +272,91 @@ public sealed class MockAuthProviderService : IAuthProviderService
         return new AuthPrivilegesResult(true, StatusCodes.Status200OK, responseDto, null);
     }
 
-    public Task<AuthChangePasswordResult> ChangePasswordAsync(
+    public async Task<AuthChangePasswordResult> ChangePasswordAsync(
         string? token,
         ChangePasswordRequestDto request,
         CancellationToken cancellationToken = default)
     {
-        return Task.FromResult(new AuthChangePasswordResult(
-            true,
-            StatusCodes.Status200OK,
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new AuthChangePasswordResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                new ChangePasswordResponseDto
+                {
+                    Success = false,
+                    Message = "Token de sesión no proporcionado."
+                });
+        }
+
+        if (!_sessionStore.TryGetUsername(token, out var sessionUsername) ||
+            string.IsNullOrWhiteSpace(sessionUsername))
+        {
+            _logger.LogWarning("Cambio de contraseña (Mock BFF) rechazado: sesión no válida o expirada.");
+            return new AuthChangePasswordResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                new ChangePasswordResponseDto
+                {
+                    Success = false,
+                    Message = "Sesión no válida o expirada."
+                });
+        }
+
+        if (string.IsNullOrWhiteSpace(request.CurrentPassword))
+        {
+            return new AuthChangePasswordResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                new ChangePasswordResponseDto
+                {
+                    Success = false,
+                    Message = "La contraseña actual es requerida."
+                });
+        }
+
+        if (string.IsNullOrWhiteSpace(request.NewPassword))
+        {
+            return new AuthChangePasswordResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                new ChangePasswordResponseDto
+                {
+                    Success = false,
+                    Message = "La nueva contraseña es requerida."
+                });
+        }
+
+        var result = await _mockDataService.ChangePasswordAsync(
+            sessionUsername,
+            request.CurrentPassword,
+            request.NewPassword);
+
+        var safeUsername = SanitizeForLog(sessionUsername);
+        if (!result.Success)
+        {
+            _logger.LogWarning(
+                "Cambio de contraseña (Mock BFF) rechazado para usuario '{Username}' (StatusCode: {StatusCode}).",
+                safeUsername,
+                result.StatusCode);
+        }
+        else
+        {
+            _logger.LogInformation(
+                "Contraseña actualizada exitosamente (Mock BFF) para usuario '{Username}'.",
+                safeUsername);
+        }
+
+        return new AuthChangePasswordResult(
+            result.Success,
+            result.StatusCode,
             new ChangePasswordResponseDto
             {
-                Success = true,
-                Message = "Contraseña actualizada exitosamente (Modo Mock)."
-            }));
+                Success = result.Success,
+                Message = result.Message
+            });
     }
 
     private static bool IsSystemAdminModuleAction(string? action)

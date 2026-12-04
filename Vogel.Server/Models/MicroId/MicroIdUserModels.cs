@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Vogel.Shared.Enums;
 
 namespace Vogel.Server.Models.MicroId;
 
@@ -47,6 +48,9 @@ public sealed record UserDetailResponse
     [JsonPropertyName("status")]
     public string Status { get; init; } = "A";
 
+    [JsonPropertyName("locked")]
+    public string Locked { get; init; } = UserLockStatus.None;
+
     [JsonPropertyName("date_creation")]
     public DateTimeOffset DateCreation { get; init; }
 
@@ -64,7 +68,7 @@ public sealed record UserDetailResponse
 /// Payload de solicitud para POST /user/changepw en MicroID.
 /// </summary>
 public sealed record MicroIdChangePasswordRequest(
-    [property: JsonPropertyName("id_user")] int IdUser,
+    [property: JsonPropertyName("username")] string Username,
     [property: JsonPropertyName("current_password")] string? CurrentPassword,
     [property: JsonPropertyName("verification_code")] string? VerificationCode,
     [property: JsonPropertyName("new_password")] string NewPassword);
@@ -75,7 +79,8 @@ public sealed record MicroIdChangePasswordRequest(
 public sealed record MicroIdChangePasswordResponse(
     [property: JsonPropertyName("id_user")] int IdUser,
     [property: JsonPropertyName("password_updated_in_idp")] bool PasswordUpdatedInIdp,
-    [property: JsonPropertyName("date_modification")] DateTimeOffset DateModification);
+    [property: JsonPropertyName("date_modification")] DateTimeOffset DateModification,
+    [property: JsonPropertyName("locked")] string Locked = UserLockStatus.None);
 
 /// <summary>
 /// Filtro de consulta para POST /user/list en MicroID.
@@ -123,7 +128,8 @@ public sealed record MicroIdCreateUserResponse(
     [property: JsonPropertyName("external_id")] string ExternalId,
     [property: JsonPropertyName("username")] string Username,
     [property: JsonPropertyName("status")] string Status,
-    [property: JsonPropertyName("date_creation")] DateTimeOffset DateCreation);
+    [property: JsonPropertyName("date_creation")] DateTimeOffset DateCreation,
+    [property: JsonPropertyName("locked")] string Locked = UserLockStatus.None);
 
 /// <summary>
 /// Payload de solicitud para POST /user/update en MicroID.

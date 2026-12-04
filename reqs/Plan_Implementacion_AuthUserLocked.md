@@ -6,7 +6,7 @@
 | **Rama Git** | `auth-user-locked` |
 | **Requerimiento** | [Requerimiento_AuthUserLocked.md](file:///f:/LABORATORIO/2026/VogelTestMicroID/reqs/Requerimiento_AuthUserLocked.md) |
 | **Fecha** | 2026-12-04 |
-| **Estado General** | En ejecución (Fase 1 completada) |
+| **Estado General** | En ejecución (Fase 2 completada) |
 
 ---
 
@@ -16,8 +16,8 @@
 | :---: | :--- | :--- | :---: |
 | **Fase 0** | Levantamiento, verificación de contratos MicroID y documentación en `reqs/` | `vogel-req-analyst` | Completada |
 | **Fase 1** | Contratos compartidos (`Vogel.Shared`) y datos Mock (`MockDataService`) | `vogel-bff-integration` | Completada |
-| **Fase 2** | Integración BFF (`Vogel.Server`): `MicroIdAuthService`, `MockAuthProviderService`, modelos MicroID y `SessionController` | `vogel-bff-integration` | En progreso |
-| **Fase 3** | Frontend Blazor (`Vogel.Client`): `SessionState`, `AuthenticationService`, `LoginView`, `AuthGuard`, `MainLayout`, `ChangePasswordView` y `SessionExpirationHttpHandler` | `vogel-blazor-client` | Pendiente |
+| **Fase 2** | Integración BFF (`Vogel.Server`): `MicroIdAuthService`, `MockAuthProviderService`, modelos MicroID y `SessionController` | `vogel-bff-integration` | Completada |
+| **Fase 3** | Frontend Blazor (`Vogel.Client`): `SessionState`, `AuthenticationService`, `LoginView`, `AuthGuard`, `MainLayout`, `ChangePasswordView` y `SessionExpirationHttpHandler` | `vogel-blazor-client` | En progreso |
 | **Fase 4** | Pruebas automatizadas unitarias, BFF y bUnit (`Vogel.Tests`) | `vogel-bff-integration` / `vogel-blazor-client` | Pendiente |
 | **Fase 5** | Auditoría de Seguridad de la Información (InfoSec) | `vogel-infosec-guardian` | Pendiente |
 | **Fase 6** | Verificación QA End-to-End (compilación, tests, flujo real con MicroID y modo Mock) | `vogel-qa-verifier` | Pendiente |
@@ -35,11 +35,11 @@
   - Exponer método `ChangePasswordAsync(string username, string currentPassword, string newPassword)` (o equivalente) que valide `currentPassword`, rechace usuarios con `locked = 'S'`, actualice la contraseña en memoria y transicione `locked` de `'P'` a `'N'`.
 
 ### Fase 2: Integración BFF (`Vogel.Server`)
-- [ ] **T2.1** Actualizar `Vogel.Server/Models/MicroId/MicroIdEnvelope.cs` agregando `MicroIdResponseCodes.UserLocked = "ERR_USER_LOCKED"`.
-- [ ] **T2.2** Actualizar modelos MicroID:
+- [x] **T2.1** Actualizar `Vogel.Server/Models/MicroId/MicroIdEnvelope.cs` agregando `MicroIdResponseCodes.UserLocked = "ERR_USER_LOCKED"`.
+- [x] **T2.2** Actualizar modelos MicroID:
   - `MicroIdAuthModels.cs`: agregar `[property: JsonPropertyName("locked")] string Locked = "N"` en `MicroIdLoginResponse`.
   - `MicroIdUserModels.cs`: agregar `Locked` en `UserDetailResponse`, `MicroIdCreateUserResponse` y `MicroIdChangePasswordResponse`; actualizar `MicroIdChangePasswordRequest` reemplazando `id_user` por `[property: JsonPropertyName("username")] string Username`.
-- [ ] **T2.3** Actualizar `Vogel.Server/Services/MicroId/MicroIdAuthService.cs`:
+- [x] **T2.3** Actualizar `Vogel.Server/Services/MicroId/MicroIdAuthService.cs`:
   - En `LoginAsync`:
     - Mapear `ERR_USER_LOCKED` en `MapLoginError` a `403 Forbidden` con mensaje *"El usuario se encuentra bloqueado por seguridad. Contacte al administrador del sistema."*
     - Si `loginResult.Data.Locked` es `'P'`, retornar `200 OK` con `User` en estado restringido (`Locked = "P"`, `Privileges = []`, `AllowPasswordChange = true`, `TypeAuthentication = "INTERNA"`, `IsMicroIdSystemAdmin = false`, `IsSystemAdmin = false`) sin invocar `/user/get` ni servicios de autorización admin.
@@ -50,11 +50,11 @@
     - Mapear `ERR_USER_LOCKED` en `MapChangePasswordError` a `403 Forbidden` con mensaje controlado.
   - En `GetPrivilegesAsync`:
     - Mapear `ERR_USER_LOCKED` en `MapError` a `403 Forbidden`.
-- [ ] **T2.4** Actualizar `Vogel.Server/Services/MockAuthProviderService.cs`:
+- [x] **T2.4** Actualizar `Vogel.Server/Services/MockAuthProviderService.cs`:
   - En `LoginAsync`: si el usuario tiene `locked == 'S'`, rechazar con `403 Forbidden` y mensaje *"El usuario se encuentra bloqueado por seguridad. Contacte al administrador del sistema."* Si tiene `locked == 'P'`, registrar sesión restringida en `MockSessionStore` y retornar `User` con `Locked = "P"`, `Privileges = []`, `IsSystemAdmin = false`, `IsMicroIdSystemAdmin = false`.
   - En `GetPrivilegesAsync`: si el usuario de la sesión tiene `locked == 'P'` o `'S'`, rechazar con `403 Forbidden` (`ERR_USER_LOCKED` equivalente).
   - En `ChangePasswordAsync`: validar token de sesión en `MockSessionStore`, derivar `username` de la sesión, rechazar con `403` si `locked == 'S'`, exigir `CurrentPassword` y delegar actualización + transición `'P' -> 'N'` a `IMockDataService`.
-- [ ] **T2.5** Revisar `Vogel.Server/Controllers/SessionController.cs` y `AuthController.cs` para confirmar que los códigos HTTP (`403`, `401`, `400`, `200`) y la validación de instancia sin token funcionen correctamente sin degradar la seguridad fail-closed.
+- [x] **T2.5** Revisar `Vogel.Server/Controllers/SessionController.cs` y `AuthController.cs` para confirmar que los códigos HTTP (`403`, `401`, `400`, `200`) y la validación de instancia sin token funcionen correctamente sin degradar la seguridad fail-closed.
 
 ### Fase 3: Frontend Blazor (`Vogel.Client`)
 - [ ] **T3.1** Actualizar `Vogel.Client/Services/SessionState.cs` agregando `public bool IsPendingPasswordChange => IsAuthenticated && _currentUser?.IsPendingPasswordChange == true;`.
@@ -109,3 +109,4 @@
 | :--- | :---: | :--- |
 | 2026-12-04 | Fase 0 | Rama `auth-user-locked` creada desde `main` (`9794f34`). Verificados contratos actualizados en MicroID (`user-locked-state`), incluyendo `POST /user/changepw` con `username`. Documentos generados en `reqs/` a la espera de aprobación del usuario. |
 | 2026-12-04 | Fase 1 | Completada (`Vogel.Shared`): `UserLockStatus`, `User.Locked`, `IMockDataService`/`MockDataService` (`pending_pw_user`, `locked_user`, `ChangePasswordAsync`). Build 0 errores, 262/262 tests OK. |
+| 2026-12-04 | Fase 2 | Completada (`Vogel.Server`): `ERR_USER_LOCKED`, modelos MicroID (`locked`, `username` en `MicroIdChangePasswordRequest`), `MicroIdAuthService` y `MockAuthProviderService` con estados `'N'`/`'P'`/`'S'`. Build 0 errores, 262/262 tests OK. |
