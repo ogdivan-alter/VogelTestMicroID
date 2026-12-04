@@ -1,0 +1,207 @@
+@namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmUser
+
+<div class="adm-user-systems-overlay"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="adm-user-systems-title"
+     tabindex="-1"
+     @onkeydown="HandleKeyDownAsync">
+    <div class="adm-user-systems-modal" @onclick:stopPropagation="true">
+        <div class="adm-user-systems-header">
+            <div class="adm-user-systems-header__title-wrap">
+                <img src="icons/systems.svg" alt="" aria-hidden="true" class="adm-user-systems-header__icon" />
+                <div>
+                    <h2 id="adm-user-systems-title" class="adm-user-systems-header__title">Sistemas del Usuario</h2>
+                    @if (!string.IsNullOrWhiteSpace(Username))
+                    {
+                        <span class="adm-user-systems-header__subtitle">@Username</span>
+                    }
+                </div>
+            </div>
+            <button type="button"
+                    id="btnCloseSystemsModal"
+                    class="adm-user-systems-close"
+                    title="Cerrar"
+                    aria-label="Cerrar diálogo de sistemas"
+                    disabled="@IsSaving"
+                    @onclick="HandleCloseAsync">
+                &times;
+            </button>
+        </div>
+
+        <div class="adm-user-systems-body">
+            @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+            {
+                <div class="vogel-form-alert-error adm-user-systems-alert" role="alert">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="12" y1="8" x2="12" y2="12"></line>
+                        <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                    </svg>
+                    <span>@ErrorMessage</span>
+                </div>
+            }
+
+            @if (IsLoading)
+            {
+                <div class="vogel-form-loading" role="status" aria-live="polite">
+                    <span class="vogel-spinner-small"></span>
+                    <span>Cargando sistemas del usuario...</span>
+                </div>
+            }
+            else
+            {
+                <div class="adm-user-systems-grid">
+                    <!-- Panel Izquierdo: Sistemas Asociados -->
+                    <section class="adm-user-systems-panel" aria-labelledby="heading-associated-systems">
+                        <div class="adm-user-systems-panel__header">
+                            <h3 id="heading-associated-systems" class="adm-user-systems-panel__title">Sistemas Asociados</h3>
+                            <span class="adm-user-systems-panel__count">@AssociatedSystemsCount</span>
+                        </div>
+                        <div class="adm-user-systems-panel__search">
+                            <input id="txtFilterAssociatedSystems"
+                                   type="text"
+                                   class="vogel-form-input adm-user-systems-panel__filter"
+                                   placeholder="Filtrar sistemas asociados..."
+                                   value="@AssociatedFilter"
+                                   @oninput="HandleAssociatedFilterInput"
+                                   disabled="@IsSaving" />
+                        </div>
+                        <div class="adm-user-systems-list" role="group" aria-label="Listado de sistemas asociados">
+                            @if (FilteredAssociatedSystems.Count == 0)
+                            {
+                                <div class="adm-user-systems-empty">Sin sistemas asociados para mostrar.</div>
+                            }
+                            else
+                            {
+                                @foreach (var sys in FilteredAssociatedSystems)
+                                {
+                                    <label class="adm-user-systems-item @(IsAssociatedSelected(sys.IdSystem) ? "adm-user-systems-item--selected" : string.Empty)">
+                                        <input type="checkbox"
+                                               class="adm-user-systems-item__checkbox"
+                                               checked="@IsAssociatedSelected(sys.IdSystem)"
+                                               disabled="@(!CanModify || IsSaving)"
+                                               @onchange="@(e => ToggleAssociatedSelection(sys.IdSystem, e))" />
+                                        <span class="adm-user-systems-item__text">
+                                            <strong class="adm-user-systems-item__alias">@sys.Alias</strong>
+                                            <span class="adm-user-systems-item__sep">&mdash;</span>
+                                            <span class="adm-user-systems-item__name">@sys.Name</span>
+                                        </span>
+                                    </label>
+                                }
+                            }
+                        </div>
+                    </section>
+
+                    <!-- Franja Central: Botones solo-ícono SVG -->
+                    <div class="adm-user-systems-transfer" role="group" aria-label="Acciones de asociación de sistemas">
+                        @if (CanModify)
+                        {
+                            <button type="button"
+                                    id="btnAssociateSystems"
+                                    class="adm-user-systems-transfer__btn"
+                                    title="Asociar (<)"
+                                    aria-label="Asociar (<)"
+                                    disabled="@(!CanAssociateSelected)"
+                                    @onclick="HandleAssociateSelected">
+                                <img src="icons/chevron-left.svg" alt="" aria-hidden="true" class="adm-user-systems-transfer__icon" />
+                            </button>
+                            <button type="button"
+                                    id="btnDisassociateSystems"
+                                    class="adm-user-systems-transfer__btn"
+                                    title="Desasociar (>)"
+                                    aria-label="Desasociar (>)"
+                                    disabled="@(!CanDisassociateSelected)"
+                                    @onclick="HandleDisassociateSelected">
+                                <img src="icons/chevron-right.svg" alt="" aria-hidden="true" class="adm-user-systems-transfer__icon" />
+                            </button>
+                        }
+                    </div>
+
+                    <!-- Panel Derecho: Sistemas Disponibles -->
+                    <section class="adm-user-systems-panel" aria-labelledby="heading-available-systems">
+                        <div class="adm-user-systems-panel__header">
+                            <h3 id="heading-available-systems" class="adm-user-systems-panel__title">Sistemas Disponibles</h3>
+                            <span class="adm-user-systems-panel__count">@AvailableSystemsCount</span>
+                        </div>
+                        <div class="adm-user-systems-panel__search">
+                            <input id="txtFilterAvailableSystems"
+                                   type="text"
+                                   class="vogel-form-input adm-user-systems-panel__filter"
+                                   placeholder="Filtrar sistemas disponibles..."
+                                   value="@AvailableFilter"
+                                   @oninput="HandleAvailableFilterInput"
+                                   disabled="@IsSaving" />
+                        </div>
+                        <div class="adm-user-systems-list" role="group" aria-label="Listado de sistemas disponibles">
+                            @if (FilteredAvailableSystems.Count == 0)
+                            {
+                                <div class="adm-user-systems-empty">Sin sistemas disponibles para mostrar.</div>
+                            }
+                            else
+                            {
+                                @foreach (var sys in FilteredAvailableSystems)
+                                {
+                                    <label class="adm-user-systems-item @(IsAvailableSelected(sys.IdSystem) ? "adm-user-systems-item--selected" : string.Empty)">
+                                        <input type="checkbox"
+                                               class="adm-user-systems-item__checkbox"
+                                               checked="@IsAvailableSelected(sys.IdSystem)"
+                                               disabled="@(!CanModify || IsSaving)"
+                                               @onchange="@(e => ToggleAvailableSelection(sys.IdSystem, e))" />
+                                        <span class="adm-user-systems-item__text">
+                                            <strong class="adm-user-systems-item__alias">@sys.Alias</strong>
+                                            <span class="adm-user-systems-item__sep">&mdash;</span>
+                                            <span class="adm-user-systems-item__name">@sys.Name</span>
+                                        </span>
+                                    </label>
+                                }
+                            }
+                        </div>
+                    </section>
+                </div>
+            }
+        </div>
+
+        <div class="adm-user-systems-footer">
+            <div class="adm-user-systems-footer__summary">
+                @if (!CanModify)
+                {
+                    <span class="adm-user-systems-footer__readonly">Modo solo lectura</span>
+                }
+                else if (HasPendingChanges)
+                {
+                    <span class="adm-user-systems-footer__pending">@PendingSummaryText</span>
+                }
+                else
+                {
+                    <span class="adm-user-systems-footer__neutral">Sin cambios pendientes</span>
+                }
+            </div>
+
+            <div class="adm-user-systems-footer__actions">
+                <button type="button"
+                        id="btnCancelSystemsModal"
+                        class="vogel-btn-form-cancel"
+                        disabled="@IsSaving"
+                        @onclick="HandleCloseAsync">
+                    @(CanModify ? "Cancelar" : "Cerrar")
+                </button>
+
+                @if (CanModify)
+                {
+                    <button type="button"
+                            id="btnAcceptSystemChanges"
+                            class="vogel-btn-form-save"
+                            disabled="@(!CanAcceptChanges)"
+                            @onclick="HandleAcceptChangesAsync">
+                        @if (IsSaving)
+                        {
+                            <span class="vogel-spinner-small"></span>
+                        }
+                        <span>Aceptar cambios</span>
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+</div>

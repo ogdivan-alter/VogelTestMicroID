@@ -15,7 +15,7 @@
 | **Fase 2** | Proveedores BFF (`IUserAdminProviderService`, `MicroIdUserAdminService`, `MockUserAdminService`) | ✅ Completada | Desarrollo |
 | **Fase 3** | Controlador BFF (`UsersController`) con RBAC, rate-limiting y doble barrera `MICROID` | ✅ Completada | Desarrollo |
 | **Fase 4** | Estado Frontend (`IAdmUserStateService`, `AdmUserStateService`) e íconos SVG (`chevron-left`, `chevron-right`) | ✅ Completada | Desarrollo |
-| **Fase 5** | Vistas Frontend (`AdmUserFilter`, `AdmUserForm` predictivo + desasociación, `AdmUserSystemsModal`) y estilos CSS | ⬜ Pendiente | Desarrollo |
+| **Fase 5** | Vistas Frontend (`AdmUserFilter`, `AdmUserForm` predictivo + desasociación, `AdmUserSystemsModal`) y estilos CSS | ✅ Completada | Desarrollo |
 | **Fase 6** | Pruebas unitarias y de integración (`Vogel.Tests`) | ⬜ Pendiente | Desarrollo |
 | **Fase 7** | Auditoría de Seguridad de la Información (InfoSec) | ⬜ Pendiente | `@vogel-infosec-guardian` |
 | **Fase 8** | Verificación QA End-to-End (Desktop + Mobile, Mock/Api) | ⬜ Pendiente | `@vogel-qa-verifier` |
@@ -69,20 +69,20 @@
   - Agregar métodos tipados: `SearchGlobalUsersAsync(string term)`, `EnrollExistingUserAsync(int idUser, EnrollExistingUserRequestDto request)`, `GetUserSystemsAsync(int idUser)` y `SyncUserSystemsAsync(int idUser, SyncUserSystemsRequestDto request)`.
 
 ### Fase 5: Vistas Blazor Code-Behind y Estilos (`Vogel.Client`)
-- [ ] **T5.1** Actualizar `AdmUserFilter.razor` y `AdmUserFilter.razor.cs`:
+- [x] **T5.1** Actualizar `AdmUserFilter.razor` y `AdmUserFilter.razor.cs`:
   - Remover el `<select>` de sistema (`#adm-user-filter-system`) manteniendo los filtros de Estado, Autenticación y Búsqueda.
-- [ ] **T5.2** Actualizar `AdmUserForm.razor` y `AdmUserForm.razor.cs`:
+- [x] **T5.2** Actualizar `AdmUserForm.razor` y `AdmUserForm.razor.cs`:
   - Remover el campo/selector de sistema (`#selUserSystem` / `#txtUserSystem`).
   - Implementar autocompletado predictivo en `#txtUsername` (debounce, máx. 5 resultados, fuente en rojo para inactivos, selección de usuario existente pasando el formulario a modo edición/matrícula).
   - Implementar advertencia de confirmación en pantalla al guardar un usuario previamente inactivo: `"Este usuario estaba desactivado previamente, por favor confirmar que desea activarlo"`.
   - Actualizar sección 3 (desasociación del sistema actual) con textos precisos.
   - Ubicar el botón `"Ver Sistemas"` en `.vogel-form-actions` alineado a la izquierda, renderizado estrictamente bajo `@if (CanShowViewSystemsButton)` (`SessionState.IsMicroIdSystemAdmin && IdUser > 0`).
-- [ ] **T5.3** Crear el diálogo flotante `AdmUserSystemsModal.razor` + `AdmUserSystemsModal.razor.cs`:
+- [x] **T5.3** Crear el diálogo flotante `AdmUserSystemsModal.razor` + `AdmUserSystemsModal.razor.cs`:
   - Panel izquierdo `<h3>Sistemas Asociados</h3>` + filtro de texto + lista multiselección con checkbox a la izquierda.
   - Franja central con 2 botones solo-ícono SVG (`chevron-left.svg` / `chevron-right.svg`) y tooltips `"Asociar (<)"` / `"Desasociar (>)"`.
   - Panel derecho `<h3>Sistemas Disponibles</h3>` + filtro de texto + lista multiselección con checkbox a la izquierda.
   - Guardado diferido únicamente al hacer clic en **`"Aceptar cambios"`**; soporte de modo solo lectura cuando el operador tiene `Read` sin `Modify`.
-- [ ] **T5.4** Agregar estilos CSS en `Vogel.Client/wwwroot/css/` (dropdown predictivo con clase roja para inactivos, barra de acciones izquierda/derecha, modal flotante de 2 paneles responsivo Desktop/Mobile).
+- [x] **T5.4** Agregar estilos CSS en `Vogel.Client/wwwroot/css/` (dropdown predictivo con clase roja para inactivos, barra de acciones izquierda/derecha, modal flotante de 2 paneles responsivo Desktop/Mobile).
 
 ### Fase 6: Pruebas Unitarias y de Integración (`Vogel.Tests`)
 - [ ] **T6.1** Agregar pruebas en `Vogel.Tests/` cubriendo:
@@ -118,3 +118,4 @@
 | 2026-12-04 | Fase 2 | Completadas `T2.1`, `T2.2` y `T2.3`: extendido `IUserAdminProviderService` e implementados `SearchGlobalUsersAsync`, `EnrollExistingUserAsync`, `GetUserSystemsAsync`, `SyncUserSystemsAsync` y desasociación segura en `MicroIdUserAdminService` (`POST /sysusr/delete`) y `MockUserAdminService`. Build limpio (0 advertencias, 0 errores) y 252/252 pruebas en verde. |
 | 2026-12-04 | Fase 3 | Completadas `T3.1` y `T3.2`: agregado `AuthorizeMicroIdSystemManagementSessionAsync` en `ISystemAdminAuthorizationService` (`MicroId` y `Mock`), retirado `idSystem` arbitrario de `UsersController` y agregados `GET /search`, `POST /{id}/enroll`, `GET /{id}/systems` y `PUT /{id}/systems` con RBAC granular, rate limiting y doble barrera fail-closed `MICROID`. Build limpio (0 advertencias, 0 errores) y 252/252 pruebas en verde. |
 | 2026-12-04 | Fase 4 | Completadas `T4.1` y `T4.2`: creados `chevron-left.svg` y `chevron-right.svg` (y verificado `systems.svg` existente); retirado estado/selector de sistema (`AvailableSystems`, `SelectedSystemId`, `IsLoadingSystems`, `LoadAvailableSystemsAsync`, `SetSelectedSystemAsync`, `?idSystem=`) de `IAdmUserStateService`, `AdmUserStateService`, `AdmUser`, `AdmUserFilter` y `AdmUserForm`; agregados métodos tipados `SearchGlobalUsersAsync`, `EnrollExistingUserAsync`, `GetUserSystemsAsync` y `SyncUserSystemsAsync`. Build limpio (0 advertencias, 0 errores) y 252/252 pruebas en verde. |
+| 2026-12-04 | Fase 5 | Completadas `T5.1` a `T5.4`: verificado `AdmUserFilter` sin selector de sistema; implementado autocompletado predictivo en `AdmUserForm` (debounce 250ms, máx. 5, fuente roja en inactivos, confirmación exacta de reactivación, textos de desasociación y botón `"Ver Sistemas"` alineado a la izquierda bajo `@if (CanShowViewSystemsButton)`); creado `AdmUserSystemsModal` Code-Behind con 2 paneles, filtros locales, botones solo-ícono SVG `<` y `>`, modo solo lectura y guardado diferido en `"Aceptar cambios"`; agregados estilos responsivos en `app.css`. Build limpio (0 advertencias, 0 errores) y 252/252 pruebas en verde. |
