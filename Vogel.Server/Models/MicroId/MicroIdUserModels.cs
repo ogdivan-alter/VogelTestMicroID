@@ -87,9 +87,10 @@ public sealed record MicroIdListUserFilter(
 
 /// <summary>
 /// Payload de solicitud para POST /user/list en MicroID.
+/// Permite IdSystem = null para búsqueda global en app_user (activos e inactivos).
 /// </summary>
 public sealed record MicroIdListUserRequest(
-    [property: JsonPropertyName("id_system")] int IdSystem,
+    [property: JsonPropertyName("id_system")] int? IdSystem,
     [property: JsonPropertyName("filter")] MicroIdListUserFilter? Filter = null);
 
 /// <summary>

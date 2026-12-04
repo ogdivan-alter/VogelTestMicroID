@@ -335,3 +335,211 @@ public sealed class ReactivateUserResponseDto
 
     public DateTimeOffset DateModification { get; set; }
 }
+
+/// <summary>
+/// Resultado individual de búsqueda predictiva global de usuarios (activos e inactivos) para txtUsername.
+/// Nunca expone contraseñas ni secretos.
+/// </summary>
+public sealed class UserSearchItemDto
+{
+    public int IdUser { get; set; }
+
+    public string Username { get; set; } = string.Empty;
+
+    public string FirstName { get; set; } = string.Empty;
+
+    public string? LastName { get; set; }
+
+    public string Email { get; set; } = string.Empty;
+
+    public string Alias { get; set; } = string.Empty;
+
+    public string Sysauth { get; set; } = "self";
+
+    public string Mfa { get; set; } = "NO";
+
+    public string? Avatar { get; set; }
+
+    public string Status { get; set; } = "A";
+}
+
+/// <summary>
+/// Respuesta del BFF para la búsqueda predictiva global de usuarios (máximo 5 coincidencias).
+/// </summary>
+public sealed class UserSearchResponseDto
+{
+    public List<UserSearchItemDto> Items { get; set; } = new();
+
+    public int Total { get; set; }
+}
+
+/// <summary>
+/// Solicitud para asociar (y opcionalmente actualizar/reactivar) un usuario existente al sistema actual.
+/// </summary>
+public sealed class EnrollExistingUserRequestDto : IValidatableObject
+{
+    private static readonly HashSet<string> AllowedSysauthMethods = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "self",
+        "LDAP",
+        "OIDC"
+    };
+
+    private static readonly HashSet<string> AllowedMfaModes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "NO",
+        "TOTP",
+        "EMAIL"
+    };
+
+    [Required(ErrorMessage = "El método de autenticación es obligatorio.")]
+    [MaxLength(20, ErrorMessage = "El método de autenticación no puede exceder los 20 caracteres.")]
+    public string Sysauth { get; set; } = "self";
+
+    [Required(ErrorMessage = "La verificación en dos pasos es obligatoria.")]
+    [MaxLength(10, ErrorMessage = "La verificación en dos pasos no puede exceder los 10 caracteres.")]
+    public string Mfa { get; set; } = "NO";
+
+    [MaxLength(50, ErrorMessage = "El alias no puede exceder los 50 caracteres.")]
+    public string? Alias { get; set; }
+
+    [Required(ErrorMessage = "El nombre es obligatorio.")]
+    [MaxLength(100, ErrorMessage = "El nombre no puede exceder los 100 caracteres.")]
+    public string FirstName { get; set; } = string.Empty;
+
+    [MaxLength(100, ErrorMessage = "El apellido no puede exceder los 100 caracteres.")]
+    public string? LastName { get; set; }
+
+    [Required(ErrorMessage = "El correo electrónico es obligatorio.")]
+    [MaxLength(150, ErrorMessage = "El correo electrónico no puede exceder los 150 caracteres.")]
+    [EmailAddress(ErrorMessage = "El correo electrónico debe tener un formato de correo electrónico válido.")]
+    public string Email { get; set; } = string.Empty;
+
+    [MaxLength(500, ErrorMessage = "El avatar no puede exceder los 500 caracteres.")]
+    public string? Avatar { get; set; }
+
+    /// <summary>
+    /// Confirmación explícita requerida cuando el usuario existente se encontraba inactivo.
+    /// </summary>
+    public bool ConfirmReactivate { get; set; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        var normalizedSysauth = Sysauth?.Trim() ?? string.Empty;
+        if (!AllowedSysauthMethods.Contains(normalizedSysauth))
+        {
+            yield return new ValidationResult(
+                "Seleccione un método de autenticación válido (Interna, Directorio Activo o Proveedor Externo).",
+                new[] { nameof(Sysauth) });
+        }
+
+        var normalizedMfa = Mfa?.Trim() ?? string.Empty;
+        if (!AllowedMfaModes.Contains(normalizedMfa))
+        {
+            yield return new ValidationResult(
+                "Seleccione una opción válida de verificación en dos pasos.",
+                new[] { nameof(Mfa) });
+        }
+
+        if (!UserAvatarValidator.IsValid(Avatar))
+        {
+            yield return new ValidationResult(
+                UserAvatarValidator.InvalidAvatarMessage,
+                new[] { nameof(Avatar) });
+        }
+    }
+}
+
+/// <summary>
+/// Respuesta del BFF tras asociar/actualizar (y opcionalmente reactivar) un usuario existente al sistema actual.
+/// </summary>
+public sealed class EnrollExistingUserResponseDto
+{
+    public int IdUser { get; set; }
+
+    public int IdSystem { get; set; }
+
+    public int IdUserSystem { get; set; }
+
+    public bool Reactivated { get; set; }
+
+    public bool Updated { get; set; }
+
+    public string Status { get; set; } = "A";
+}
+
+/// <summary>
+/// Representa un sistema dentro del diálogo "Ver Sistemas" (asociado o disponible para un usuario).
+/// </summary>
+public sealed class UserSystemAssignmentItemDto
+{
+    public int IdSystem { get; set; }
+
+    public string Alias { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    public string Status { get; set; } = "A";
+}
+
+/// <summary>
+/// Respuesta del BFF con los sistemas asociados y los sistemas activos disponibles para un usuario.
+/// </summary>
+public sealed class UserSystemsResponseDto
+{
+    public int IdUser { get; set; }
+
+    public List<UserSystemAssignmentItemDto> Associated { get; set; } = new();
+
+    public List<UserSystemAssignmentItemDto> Available { get; set; } = new();
+}
+
+/// <summary>
+/// Solicitud para sincronizar las asociaciones de sistemas de un usuario desde el diálogo "Ver Sistemas".
+/// </summary>
+public sealed class SyncUserSystemsRequestDto : IValidatableObject
+{
+    public List<int> AssociateSystemIds { get; set; } = new();
+
+    public List<int> DisassociateSystemIds { get; set; } = new();
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (AssociateSystemIds.Any(id => id <= 0))
+        {
+            yield return new ValidationResult(
+                "Los sistemas seleccionados para asociar no son válidos.",
+                new[] { nameof(AssociateSystemIds) });
+        }
+
+        if (DisassociateSystemIds.Any(id => id <= 0))
+        {
+            yield return new ValidationResult(
+                "Los sistemas seleccionados para desasociar no son válidos.",
+                new[] { nameof(DisassociateSystemIds) });
+        }
+
+        if (AssociateSystemIds.Intersect(DisassociateSystemIds).Any())
+        {
+            yield return new ValidationResult(
+                "No es posible asociar y desasociar el mismo sistema en la misma operación.",
+                new[] { nameof(AssociateSystemIds), nameof(DisassociateSystemIds) });
+        }
+    }
+}
+
+/// <summary>
+/// Respuesta del BFF tras sincronizar las asociaciones de sistemas de un usuario.
+/// </summary>
+public sealed class SyncUserSystemsResponseDto
+{
+    public int IdUser { get; set; }
+
+    public int AssociatedCount { get; set; }
+
+    public int DisassociatedCount { get; set; }
+
+    public List<UserSystemAssignmentItemDto> Associated { get; set; } = new();
+
+    public List<UserSystemAssignmentItemDto> Available { get; set; } = new();
+}

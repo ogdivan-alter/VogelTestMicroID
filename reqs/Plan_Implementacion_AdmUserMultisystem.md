@@ -10,8 +10,8 @@
 
 | Fase | Descripción | Estado | Responsable / Agente |
 |---|---|---|---|
-| **Fase 0** | Levantamiento, rama y documentación en `reqs/` (aprobación del usuario) | 🟡 En revisión | `@vogel-req-analyst` |
-| **Fase 1** | Contratos compartidos (`Vogel.Shared`) y modelos internos MicroID (`Vogel.Server`) | ⬜ Pendiente | Desarrollo |
+| **Fase 0** | Levantamiento, rama y documentación en `reqs/` (aprobación del usuario) | ✅ Completada | `@vogel-req-analyst` |
+| **Fase 1** | Contratos compartidos (`Vogel.Shared`) y modelos internos MicroID (`Vogel.Server`) | ✅ Completada | Desarrollo |
 | **Fase 2** | Proveedores BFF (`IUserAdminProviderService`, `MicroIdUserAdminService`, `MockUserAdminService`) | ⬜ Pendiente | Desarrollo |
 | **Fase 3** | Controlador BFF (`UsersController`) con RBAC, rate-limiting y doble barrera `MICROID` | ⬜ Pendiente | Desarrollo |
 | **Fase 4** | Estado Frontend (`IAdmUserStateService`, `AdmUserStateService`) e íconos SVG (`chevron-left`, `chevron-right`) | ⬜ Pendiente | Desarrollo |
@@ -27,11 +27,11 @@
 ## 2. Fases y Tareas Verificables
 
 ### Fase 1: Contratos Compartidos (`Vogel.Shared`) y Modelos MicroID (`Vogel.Server`)
-- [ ] **T1.1** Agregar DTOs en `Vogel.Shared/DTOs/UserAdminDtos.cs`:
+- [x] **T1.1** Agregar DTOs en `Vogel.Shared/DTOs/UserAdminDtos.cs`:
   - `UserSearchItemDto` / `UserSearchResponseDto` (respuesta de búsqueda predictiva, máx. 5 coincidencias con `IdUser`, `Username`, `FirstName`, `LastName`, `Email`, `Alias`, `Sysauth`, `Mfa`, `Avatar`, `Status`).
   - `EnrollExistingUserRequestDto` y `EnrollExistingUserResponseDto` (campos editables + `ConfirmReactivate`).
   - `UserSystemAssignmentItemDto`, `UserSystemsResponseDto` (`Associated`, `Available`), `SyncUserSystemsRequestDto` (`AssociateSystemIds`, `DisassociateSystemIds`) y `SyncUserSystemsResponseDto`.
-- [ ] **T1.2** Actualizar/agregar modelos MicroID en `Vogel.Server/Models/MicroId/MicroIdUserModels.cs` y `MicroIdUserSystemModels.cs`:
+- [x] **T1.2** Actualizar/agregar modelos MicroID en `Vogel.Server/Models/MicroId/MicroIdUserModels.cs` y `MicroIdUserSystemModels.cs`:
   - Permitir `int? IdSystem` en `MicroIdListUserRequest` para invocar `POST /user/list` con `id_system: null`.
   - Agregar modelos de request/response para `POST /sysusr/delete`, `POST /sysusr/listsys` y `POST /sysusr/oplistsys` si no existen aún.
 
