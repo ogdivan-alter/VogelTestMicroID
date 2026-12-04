@@ -25,6 +25,12 @@ public partial class AdmUserSystemsModal : ComponentBase
     public bool CanModify { get; set; }
 
     [Parameter]
+    public IReadOnlyCollection<int>? PreselectedSystemIds { get; set; }
+
+    [Parameter]
+    public EventCallback<IReadOnlyCollection<int>> OnDraftSelectionConfirmed { get; set; }
+
+    [Parameter]
     public EventCallback OnClose { get; set; }
 
     [Parameter]
@@ -39,7 +45,15 @@ public partial class AdmUserSystemsModal : ComponentBase
 
     private List<UserSystemAssignmentItemDto> _associatedSystems = new();
     private List<UserSystemAssignmentItemDto> _availableSystems = new();
+    private bool _hasLoaded;
     private int _loadedUserId;
+
+    private bool IsCreateDraftMode => IdUser <= 0;
+
+    protected string HeaderSubtitle =>
+        !string.IsNullOrWhiteSpace(Username)
+            ? Username
+            : (IsCreateDraftMode ? "Nuevo usuario" : string.Empty);
 
     protected bool IsLoading { get; private set; }
     protected bool IsSaving { get; private set; }
@@ -103,13 +117,63 @@ public partial class AdmUserSystemsModal : ComponentBase
 
     protected override async Task OnParametersSetAsync()
     {
-        if (IdUser <= 0 || _loadedUserId == IdUser)
+        if (_hasLoaded && _loadedUserId == IdUser)
         {
             return;
         }
 
+        _hasLoaded = true;
         _loadedUserId = IdUser;
-        await LoadSystemsAsync();
+
+        if (IsCreateDraftMode)
+        {
+            await LoadActiveSystemsForDraftAsync();
+        }
+        else
+        {
+            await LoadSystemsAsync();
+        }
+    }
+
+    private async Task LoadActiveSystemsForDraftAsync()
+    {
+        IsLoading = true;
+        ErrorMessage = null;
+        _selectedAssociatedIds.Clear();
+        _selectedAvailableIds.Clear();
+        AssociatedFilter = string.Empty;
+        AvailableFilter = string.Empty;
+
+        try
+        {
+            var result = await AdmUserState.GetActiveSystemsForNewUserAsync();
+            if (!result.Success || result.Data is null)
+            {
+                if (result.StatusCode == (int)HttpStatusCode.Unauthorized)
+                {
+                    await OnUnauthorized.InvokeAsync();
+                    return;
+                }
+
+                _associatedSystems = new List<UserSystemAssignmentItemDto>();
+                _availableSystems = new List<UserSystemAssignmentItemDto>();
+                _initialAssociatedIds.Clear();
+                ErrorMessage = result.ErrorMessage ?? "No fue posible consultar los sistemas activos disponibles.";
+                return;
+            }
+
+            var preselected = PreselectedSystemIds is not null
+                ? new HashSet<int>(PreselectedSystemIds.Where(id => id > 0))
+                : new HashSet<int>();
+
+            var associated = result.Data.Where(s => preselected.Contains(s.IdSystem)).ToList();
+            var available = result.Data.Where(s => !preselected.Contains(s.IdSystem)).ToList();
+            ApplySystemsPayload(associated, available);
+        }
+        finally
+        {
+            IsLoading = false;
+        }
     }
 
     private async Task LoadSystemsAsync()
@@ -275,6 +339,20 @@ public partial class AdmUserSystemsModal : ComponentBase
     {
         if (!CanAcceptChanges)
         {
+            return;
+        }
+
+        if (IsCreateDraftMode)
+        {
+            var finalIds = _associatedSystems
+                .Select(s => s.IdSystem)
+                .Where(id => id > 0)
+                .Distinct()
+                .OrderBy(id => id)
+                .ToList();
+
+            await OnDraftSelectionConfirmed.InvokeAsync(finalIds);
+            await OnClose.InvokeAsync();
             return;
         }
 

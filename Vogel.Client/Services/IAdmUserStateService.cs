@@ -90,6 +90,8 @@ public interface IAdmUserStateService
 
     Task<UserOperationResult<UserSystemsResponseDto>> GetUserSystemsAsync(int idUser, CancellationToken cancellationToken = default);
 
+    Task<UserOperationResult<IReadOnlyList<UserSystemAssignmentItemDto>>> GetActiveSystemsForNewUserAsync(CancellationToken cancellationToken = default);
+
     Task<UserOperationResult<SyncUserSystemsResponseDto>> SyncUserSystemsAsync(int idUser, SyncUserSystemsRequestDto request, CancellationToken cancellationToken = default);
 
     void ClearMessages();

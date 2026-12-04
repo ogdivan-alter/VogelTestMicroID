@@ -49,6 +49,10 @@ public sealed class MockUserAdminService : IUserAdminProviderService
     private readonly string _configuredSystemCode;
     private readonly SemaphoreSlim _syncLock = new(1, 1);
 
+    private bool IsConfiguredAsMicroIdBaseSystem =>
+        string.Equals(_configuredSystemCode, DefaultMockSystemCode, StringComparison.OrdinalIgnoreCase) &&
+        _configuredSystemId == DefaultMockSystemId;
+
     private readonly List<UserAdminItemDto> _users = new();
     private readonly List<SystemAdminItemDto> _systems = new();
     private readonly HashSet<(int IdUser, int IdSystem)> _userSystemLinks = new();
@@ -115,8 +119,9 @@ public sealed class MockUserAdminService : IUserAdminProviderService
         await _syncLock.WaitAsync(cancellationToken);
         try
         {
-            IEnumerable<UserAdminItemDto> query = _users
-                .Where(u => _userSystemLinks.Contains((u.IdUser, effectiveSystemId)));
+            IEnumerable<UserAdminItemDto> query = IsConfiguredAsMicroIdBaseSystem
+                ? _users
+                : _users.Where(u => _userSystemLinks.Contains((u.IdUser, effectiveSystemId)));
 
             if (normalizedStatus is "A" or "I")
             {
@@ -193,7 +198,7 @@ public sealed class MockUserAdminService : IUserAdminProviderService
         await _syncLock.WaitAsync(cancellationToken);
         try
         {
-            if (!_userSystemLinks.Contains((idUser, effectiveSystemId)))
+            if (!IsConfiguredAsMicroIdBaseSystem && !_userSystemLinks.Contains((idUser, effectiveSystemId)))
             {
                 return new UserAdminDetailResult(
                     false,
@@ -265,8 +270,39 @@ public sealed class MockUserAdminService : IUserAdminProviderService
                     new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "El nombre de usuario especificado ya se encuentra registrado."));
             }
 
+            var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
+
+            // En MICROID se asocian únicamente los sistemas activos indicados en request.SystemIds (puede ser vacío);
+            // en sistemas satélite se ignora request.SystemIds y se asocia automáticamente al sistema configurado.
+            List<int> systemIdsToLink;
+            if (IsConfiguredAsMicroIdBaseSystem)
+            {
+                systemIdsToLink = (request.SystemIds ?? new List<int>()).Distinct().ToList();
+                if (systemIdsToLink.Count > 0)
+                {
+                    var activeSystemIds = _systems
+                        .Where(s => string.Equals(s.Status, "A", StringComparison.OrdinalIgnoreCase))
+                        .Select(s => s.IdSystem)
+                        .ToHashSet();
+
+                    if (systemIdsToLink.Any(id => !activeSystemIds.Contains(id)))
+                    {
+                        return new CreateUserResult(
+                            false,
+                            StatusCodes.Status422UnprocessableEntity,
+                            null,
+                            new BackendErrorDto(
+                                StatusCodes.Status422UnprocessableEntity,
+                                "Uno o más sistemas seleccionados no existen o se encuentran inactivos."));
+                    }
+                }
+            }
+            else
+            {
+                systemIdsToLink = new List<int> { effectiveSystemId };
+            }
+
             var newId = _nextUserId++;
-            var newUserSystemId = _nextUserSystemId++;
             var now = DateTimeOffset.UtcNow;
             var externalId = Guid.NewGuid().ToString("D");
 
@@ -287,25 +323,37 @@ public sealed class MockUserAdminService : IUserAdminProviderService
                 UserCreation = executingUser
             };
 
-            var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
             _users.Add(newItem);
-            _userSystemLinks.Add((newId, effectiveSystemId));
+
+            var firstLinkedSystemId = 0;
+            var firstUserSystemId = 0;
+            foreach (var systemId in systemIdsToLink)
+            {
+                _userSystemLinks.Add((newId, systemId));
+                var linkId = _nextUserSystemId++;
+                if (firstLinkedSystemId == 0)
+                {
+                    firstLinkedSystemId = systemId;
+                    firstUserSystemId = linkId;
+                }
+            }
 
             var response = new CreateUserResponseDto
             {
                 IdUser = newId,
                 ExternalId = externalId,
                 Username = trimmedUsername,
-                IdSystem = effectiveSystemId,
-                IdUserSystem = newUserSystemId,
+                IdSystem = firstLinkedSystemId,
+                IdUserSystem = firstUserSystemId,
                 Status = "A",
                 DateCreation = now
             };
 
             _logger.LogInformation(
-                "Usuario {UserId} ('{Username}') creado y vinculado al sistema en proveedor Mock BFF.",
+                "Usuario {UserId} ('{Username}') creado en proveedor Mock BFF (sistemas asociados: {LinkedCount}).",
                 newId,
-                SanitizeForLog(trimmedUsername));
+                SanitizeForLog(trimmedUsername),
+                systemIdsToLink.Count);
 
             return new CreateUserResult(true, StatusCodes.Status201Created, response, null);
         }
@@ -356,7 +404,7 @@ public sealed class MockUserAdminService : IUserAdminProviderService
         await _syncLock.WaitAsync(cancellationToken);
         try
         {
-            if (!_userSystemLinks.Contains((idUser, ResolveEffectiveSystemId(targetSystemId))))
+            if (!IsConfiguredAsMicroIdBaseSystem && !_userSystemLinks.Contains((idUser, ResolveEffectiveSystemId(targetSystemId))))
             {
                 return new UpdateUserResult(
                     false,
@@ -552,7 +600,7 @@ public sealed class MockUserAdminService : IUserAdminProviderService
         await _syncLock.WaitAsync(cancellationToken);
         try
         {
-            if (!_userSystemLinks.Contains((idUser, effectiveSystemId)))
+            if (!IsConfiguredAsMicroIdBaseSystem && !_userSystemLinks.Contains((idUser, effectiveSystemId)))
             {
                 return new ReactivateUserResult(
                     false,
@@ -584,7 +632,10 @@ public sealed class MockUserAdminService : IUserAdminProviderService
             item.Status = "A";
             item.DateModification = now;
             item.UserModification = executingUser;
-            _userSystemLinks.Add((item.IdUser, effectiveSystemId));
+            if (!IsConfiguredAsMicroIdBaseSystem)
+            {
+                _userSystemLinks.Add((item.IdUser, effectiveSystemId));
+            }
 
             var response = new ReactivateUserResponseDto
             {
@@ -1172,6 +1223,19 @@ public sealed class MockUserAdminService : IUserAdminProviderService
         else if (!string.IsNullOrEmpty(request.Password) && request.Password.Length > MaxPasswordLength)
         {
             return $"La contraseña no puede exceder los {MaxPasswordLength} caracteres.";
+        }
+
+        if (request.SystemIds is not null)
+        {
+            if (request.SystemIds.Count > SyncUserSystemsRequestDto.MaxSystemsPerSync)
+            {
+                return $"No se pueden asociar más de {SyncUserSystemsRequestDto.MaxSystemsPerSync} sistemas en una sola operación.";
+            }
+
+            if (request.SystemIds.Any(id => id <= 0))
+            {
+                return "Los sistemas seleccionados para asociar no son válidos.";
+            }
         }
 
         return ValidateCommonFields(

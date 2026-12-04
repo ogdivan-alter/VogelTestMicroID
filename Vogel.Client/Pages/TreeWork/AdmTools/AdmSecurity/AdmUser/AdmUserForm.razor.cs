@@ -89,6 +89,7 @@ public partial class AdmUserForm : ComponentBase, IDisposable
     protected string DelDescription { get; set; } = string.Empty;
 
     private readonly Dictionary<string, string> _fieldErrors = new(StringComparer.Ordinal);
+    private HashSet<int> _pendingCreateSystemIds = new();
     private CancellationTokenSource? _searchCts;
     private string? _lastInitializedRouteKey;
 
@@ -143,9 +144,17 @@ public partial class AdmUserForm : ComponentBase, IDisposable
     protected bool CanShowViewSystemsButton =>
         SessionState.IsMicroIdSystemAdmin &&
         string.Equals(AdmUserState.SystemCode, "MICROID", StringComparison.OrdinalIgnoreCase) &&
-        EffectiveUserId > 0 &&
         !LoadFailed &&
         !IsDeactivated;
+
+    protected bool CanModifySystemsModal => EffectiveUserId > 0 ? CanModify : CanCreate;
+
+    protected IReadOnlyCollection<int> PendingCreateSystemIds => _pendingCreateSystemIds;
+
+    protected string ViewSystemsButtonText =>
+        !IsEditMode && !IsExistingUserSelected && _pendingCreateSystemIds.Count > 0
+            ? $"Ver Sistemas ({_pendingCreateSystemIds.Count})"
+            : "Ver Sistemas";
 
     protected bool IsRouteAuthorized =>
         SessionState.IsAuthenticated &&
@@ -342,6 +351,7 @@ public partial class AdmUserForm : ComponentBase, IDisposable
         PredictiveResults = new List<UserSearchItemDto>();
         IsSearchingUsers = false;
         ShowReactivateConfirm = false;
+        _pendingCreateSystemIds.Clear();
         ErrorMessage = null;
         SuccessMessage = null;
         _fieldErrors.Clear();
@@ -392,7 +402,7 @@ public partial class AdmUserForm : ComponentBase, IDisposable
         IsLoadingInitial = true;
         try
         {
-            if (CanRead && AdmUserState.AllItems.Count == 0)
+            if (CanRead && (AdmUserState.AllItems.Count == 0 || string.IsNullOrWhiteSpace(AdmUserState.SystemCode)))
             {
                 await AdmUserState.LoadAsync();
             }
@@ -469,6 +479,7 @@ public partial class AdmUserForm : ComponentBase, IDisposable
         PredictiveResults = new List<UserSearchItemDto>();
         ShowPredictiveDropdown = false;
         ShowReactivateConfirm = false;
+        _pendingCreateSystemIds.Clear();
         _fieldErrors.Clear();
     }
 
@@ -532,7 +543,10 @@ public partial class AdmUserForm : ComponentBase, IDisposable
                     LastName = trimmedLastName,
                     Email = trimmedEmail,
                     Alias = trimmedAlias,
-                    Avatar = trimmedAvatar
+                    Avatar = trimmedAvatar,
+                    SystemIds = CanShowViewSystemsButton && _pendingCreateSystemIds.Count > 0
+                        ? _pendingCreateSystemIds.OrderBy(id => id).ToList()
+                        : null
                 };
 
                 var result = await AdmUserState.CreateAsync(createRequest);
@@ -696,6 +710,13 @@ public partial class AdmUserForm : ComponentBase, IDisposable
             SuccessMessage = message;
             ErrorMessage = null;
         }
+    }
+
+    protected void HandleDraftSystemsConfirmed(IReadOnlyCollection<int> selectedSystemIds)
+    {
+        _pendingCreateSystemIds = selectedSystemIds is null
+            ? new HashSet<int>()
+            : new HashSet<int>(selectedSystemIds.Where(id => id > 0));
     }
 
     protected void RequestDeactivateConfirmation()

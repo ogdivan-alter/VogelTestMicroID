@@ -91,7 +91,8 @@ public class AdmUserMultisystemTests
             Mfa = "NO",
             FirstName = "Multi",
             LastName = "System",
-            Email = "multisys.disassoc@vogel.test"
+            Email = "multisys.disassoc@vogel.test",
+            SystemIds = new List<int> { 1 }
         });
         Assert.True(created.Success);
         var idUser = created.Data!.IdUser;
@@ -205,6 +206,101 @@ public class AdmUserMultisystemTests
         var obj = Assert.IsType<BadRequestObjectResult>(result);
         Assert.Equal(StatusCodes.Status400BadRequest, obj.StatusCode);
         Assert.Equal(0, provider.Calls);
+    }
+
+    [Fact]
+    public async Task MockUserAdminService_InMicroId_CreateWithoutSystemIds_ShouldNotAssignMicroIdByDefault()
+    {
+        var mockData = new MockDataService();
+        var sessionStore = new MockSessionStore();
+        sessionStore.RegisterSession("tok-admin", "admin");
+        var service = new MockUserAdminService(mockData, sessionStore, NullLogger<MockUserAdminService>.Instance);
+
+        var created = await service.CreateUserAsync("tok-admin", new CreateUserRequestDto
+        {
+            Username = "no.default.microid",
+            Password = "UserPass2026*",
+            Sysauth = "self",
+            Mfa = "NO",
+            FirstName = "Sin",
+            LastName = "Sistema",
+            Email = "no.default.microid@vogel.test",
+            SystemIds = null
+        });
+
+        Assert.True(created.Success);
+        Assert.Equal(0, created.Data!.IdSystem);
+
+        var systems = await service.GetUserSystemsAsync("tok-admin", created.Data.IdUser);
+        Assert.True(systems.Success);
+        Assert.Empty(systems.Data!.Associated);
+
+        // Y sí debe aparecer en el listado global de MICROID (CA-10)
+        var list = await service.ListUsersAsync("tok-admin", status: "A");
+        Assert.True(list.Success);
+        Assert.Contains(list.Data!.Items, u => u.IdUser == created.Data.IdUser);
+    }
+
+    [Fact]
+    public async Task MockUserAdminService_InMicroId_CreateWithExplicitSystemIds_ShouldAssignOnlySelectedSystems()
+    {
+        var mockData = new MockDataService();
+        var sessionStore = new MockSessionStore();
+        sessionStore.RegisterSession("tok-admin", "admin");
+        var service = new MockUserAdminService(mockData, sessionStore, NullLogger<MockUserAdminService>.Instance);
+
+        var created = await service.CreateUserAsync("tok-admin", new CreateUserRequestDto
+        {
+            Username = "only.sys23",
+            Password = "UserPass2026*",
+            Sysauth = "self",
+            Mfa = "NO",
+            FirstName = "Solo",
+            LastName = "Satelites",
+            Email = "only.sys23@vogel.test",
+            SystemIds = new List<int> { 2, 3 }
+        });
+
+        Assert.True(created.Success);
+        var systems = await service.GetUserSystemsAsync("tok-admin", created.Data!.IdUser);
+        Assert.True(systems.Success);
+        Assert.DoesNotContain(systems.Data!.Associated, s => s.IdSystem == 1);
+        Assert.Contains(systems.Data.Associated, s => s.IdSystem == 2);
+        Assert.Contains(systems.Data.Associated, s => s.IdSystem == 3);
+    }
+
+    [Fact]
+    public async Task MockUserAdminService_InSatelliteSystem_ShouldIgnoreSystemIdsAndListOnlyOwnSystemUsers()
+    {
+        var mockData = new MockDataService();
+        var sessionStore = new MockSessionStore();
+        sessionStore.RegisterSession("tok-sat", "non_admin_sys_user");
+        var service = new MockUserAdminService(
+            mockData,
+            sessionStore,
+            NullLogger<MockUserAdminService>.Instance,
+            configuredSystemId: 2,
+            configuredSystemCode: "VOGEL_PORTAL");
+
+        var created = await service.CreateUserAsync("tok-sat", new CreateUserRequestDto
+        {
+            Username = "sat.only.user",
+            Password = "UserPass2026*",
+            Sysauth = "self",
+            Mfa = "NO",
+            FirstName = "Satelite",
+            LastName = "User",
+            Email = "sat.only.user@vogel.test",
+            SystemIds = new List<int> { 1, 3 }
+        });
+
+        Assert.True(created.Success);
+        Assert.Equal(2, created.Data!.IdSystem);
+
+        var systems = await service.GetUserSystemsAsync("tok-sat", created.Data.IdUser);
+        Assert.True(systems.Success);
+        var onlySys = Assert.Single(systems.Data!.Associated);
+        Assert.Equal(2, onlySys.IdSystem);
     }
 
     private sealed class AlwaysAllowPrivilegeAuth : IPrivilegeAuthorizationService

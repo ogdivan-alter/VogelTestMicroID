@@ -451,7 +451,7 @@
                                         @onclick="OpenSystemsModal"
                                         disabled="@(IsSaving || IsDeactivating)">
                                     <img src="icons/systems.svg" alt="" aria-hidden="true" class="vogel-btn-form-secondary__icon" />
-                                    <span>Ver Sistemas</span>
+                                    <span>@ViewSystemsButtonText</span>
                                 </button>
                             }
 
@@ -480,7 +480,9 @@
 {
     <AdmUserSystemsModal IdUser="@EffectiveUserId"
                          Username="@Username"
-                         CanModify="@CanModify"
+                         CanModify="@CanModifySystemsModal"
+                         PreselectedSystemIds="@PendingCreateSystemIds"
+                         OnDraftSelectionConfirmed="HandleDraftSystemsConfirmed"
                          OnClose="CloseSystemsModal"
                          OnUnauthorized="HandleUnauthorizedAsync"
                          OnSaved="HandleSystemsSaved" />

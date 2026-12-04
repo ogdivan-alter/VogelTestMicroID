@@ -153,6 +153,12 @@ public sealed class CreateUserRequestDto : IValidatableObject
     [MaxLength(500, ErrorMessage = "El avatar no puede exceder los 500 caracteres.")]
     public string? Avatar { get; set; }
 
+    /// <summary>
+    /// Lista opcional de sistemas activos a asociar al crear un usuario desde MICROID.
+    /// En sistemas satélite se ignora y se vincula automáticamente al sistema configurado.
+    /// </summary>
+    public List<int>? SystemIds { get; set; }
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         var normalizedSysauth = Sysauth?.Trim() ?? string.Empty;
@@ -183,6 +189,23 @@ public sealed class CreateUserRequestDto : IValidatableObject
             yield return new ValidationResult(
                 UserAvatarValidator.InvalidAvatarMessage,
                 new[] { nameof(Avatar) });
+        }
+
+        if (SystemIds is not null)
+        {
+            if (SystemIds.Count > SyncUserSystemsRequestDto.MaxSystemsPerSync)
+            {
+                yield return new ValidationResult(
+                    $"No se pueden asociar más de {SyncUserSystemsRequestDto.MaxSystemsPerSync} sistemas en una sola operación.",
+                    new[] { nameof(SystemIds) });
+            }
+
+            if (SystemIds.Any(id => id <= 0))
+            {
+                yield return new ValidationResult(
+                    "Los sistemas seleccionados para asociar no son válidos.",
+                    new[] { nameof(SystemIds) });
+            }
         }
     }
 }

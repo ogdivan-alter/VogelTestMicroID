@@ -728,6 +728,79 @@ public sealed class AdmUserStateService : IAdmUserStateService
         }
     }
 
+    public async Task<UserOperationResult<IReadOnlyList<UserSystemAssignmentItemDto>>> GetActiveSystemsForNewUserAsync(
+        CancellationToken cancellationToken = default)
+    {
+        if (!_sessionState.IsMicroIdSystemAdmin)
+        {
+            return new UserOperationResult<IReadOnlyList<UserSystemAssignmentItemDto>>(
+                false,
+                null,
+                (int)HttpStatusCode.Forbidden,
+                "No cuenta con permisos suficientes para consultar los sistemas soportados.");
+        }
+
+        try
+        {
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, "api/systems?status=A");
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorMessage = await ExtractErrorMessageAsync(
+                    response,
+                    "No fue posible consultar los sistemas activos disponibles.");
+
+                await _logger.LogWarningAsync(
+                    $"Consulta a api/systems?status=A rechazada con código {(int)response.StatusCode}.",
+                    nameof(AdmUserStateService));
+
+                return new UserOperationResult<IReadOnlyList<UserSystemAssignmentItemDto>>(
+                    false,
+                    null,
+                    (int)response.StatusCode,
+                    errorMessage);
+            }
+
+            var payload = await response.Content.ReadFromJsonAsync<SystemAdminListResponseDto>(cancellationToken: cancellationToken);
+            var activeSystems = (payload?.Items ?? new List<SystemAdminItemDto>())
+                .Where(s => string.Equals(s.Status, "A", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(s => s.Alias, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(s => new UserSystemAssignmentItemDto
+                {
+                    IdSystem = s.IdSystem,
+                    Alias = s.Alias,
+                    Name = s.Name,
+                    Status = s.Status
+                })
+                .ToList();
+
+            return new UserOperationResult<IReadOnlyList<UserSystemAssignmentItemDto>>(
+                true,
+                activeSystems,
+                (int)response.StatusCode,
+                null);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            await _logger.LogErrorAsync(
+                "Error inesperado al consultar api/systems?status=A.",
+                ex,
+                nameof(AdmUserStateService));
+
+            return new UserOperationResult<IReadOnlyList<UserSystemAssignmentItemDto>>(
+                false,
+                null,
+                (int)HttpStatusCode.InternalServerError,
+                "Ocurrió un error al consultar los sistemas activos disponibles.");
+        }
+    }
+
     public async Task<UserOperationResult<SyncUserSystemsResponseDto>> SyncUserSystemsAsync(
         int idUser,
         SyncUserSystemsRequestDto requestDto,

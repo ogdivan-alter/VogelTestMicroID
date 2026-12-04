@@ -19,7 +19,7 @@
 | **Fase 6** | Pruebas unitarias y de integración (`Vogel.Tests`) | ✅ Completada | Desarrollo |
 | **Fase 7** | Auditoría de Seguridad de la Información (InfoSec) | ✅ Completada | `@vogel-infosec-guardian` |
 | **Fase 8** | Verificación QA End-to-End (Desktop + Mobile, Mock/Api) | ✅ Completada | `@vogel-qa-verifier` |
-| **Fase 8B** | **Ampliación `MICROID` (`CA-09`, `CA-10`):** `"Ver Sistemas"` habilitado en Creación sin asociación por defecto a `MICROID` + listado global de usuarios en `MICROID` (Shared, Backend, Frontend, Tests, Delta InfoSec + QA) | ⬜ Pendiente | Desarrollo + InfoSec + QA |
+| **Fase 8B** | **Ampliación `MICROID` (`CA-09`, `CA-10`):** `"Ver Sistemas"` habilitado en Creación sin asociación por defecto a `MICROID` + listado global de usuarios en `MICROID` (Shared, Backend, Frontend, Tests, Delta InfoSec + QA) | ✅ Completada | Desarrollo + InfoSec + QA |
 | **Pausa** | **Revisión y aprobación explícita del usuario antes del cierre** | 🟡 En revisión | Usuario |
 | **Fase 9** | Archivo en `VogelTestMicroID-Docs`, limpieza de `reqs/` y apertura de Pull Request hacia `main` | ⬜ Pendiente | `@vogel-req-analyst` |
 
@@ -101,15 +101,15 @@
 - [x] **T8.2** Corregir cualquier incidencia visual o funcional reportada hasta obtener veredicto **APROBADO**.
 
 ### Fase 8B: Ampliación Exclusiva `MICROID` (`CA-09` y `CA-10`)
-- [ ] **T8B.1 (`Vogel.Shared`):** Agregar `List<int>? SystemIds` opcional a `CreateUserRequestDto` (validando IDs `> 0` y límite máximo `100` elementos sin duplicados).
-- [ ] **T8B.2 (`Vogel.Server` — `MicroIdUserAdminService` y `MockUserAdminService`):**
+- [x] **T8B.1 (`Vogel.Shared`):** Agregar `List<int>? SystemIds` opcional a `CreateUserRequestDto` (validando IDs `> 0` y límite máximo `100` elementos sin duplicados).
+- [x] **T8B.2 (`Vogel.Server` — `MicroIdUserAdminService` y `MockUserAdminService`):**
   - **Listado global en `MICROID` (`CA-10`):** Cuando el sistema configurado es `MICROID`, `ListUsersAsync` consulta todos los usuarios globales (`POST /user/list` con `id_system: null` en `Api`; todos los usuarios en `Mock`), y `GetUserAsync` / `UpdateUserAsync` / `ReactivateUserAsync` permiten operar sobre cualquier usuario global (en sistemas satélite se mantiene el ownership estricto sobre `_options.SystemNumericId`).
   - **Creación sin asociación por defecto a `MICROID` (`CA-09`):** Cuando el sistema configurado es `MICROID`, `CreateUserAsync` crea el usuario (`POST /user/create`) y solo invoca `POST /sysusr/create` para los IDs explícitamente enviados en `request.SystemIds` (si viene nulo o vacío, no asocia a `MICROID`). En sistemas satélite, ignora `request.SystemIds` y asocia automáticamente al sistema configurado.
-- [ ] **T8B.3 (`Vogel.Client` — `AdmUserForm` y `AdmUserSystemsModal`):**
+- [x] **T8B.3 (`Vogel.Client` — `AdmUserForm` y `AdmUserSystemsModal`):**
   - Habilitar el botón `"Ver Sistemas"` también en modo Creación (`IdUser == 0`) cuando `SessionState.IsMicroIdSystemAdmin && SystemCode == "MICROID"` (mostrando contador si hay sistemas preseleccionados, p. ej. `"Ver Sistemas (N)"`).
   - Soportar modo creación en `AdmUserSystemsModal`: cargar sistemas activos desde `GET /api/systems?status=A` (panel izquierdo inicia vacío o con preseleccionados, panel derecho con los restantes activos) y devolver los IDs elegidos al padre al pulsar `"Aceptar cambios"` sin llamar aún al backend.
   - Enviar `SystemIds` en `CreateUserRequestDto` al pulsar Guardar en `AdmUserForm`.
-- [ ] **T8B.4 (Pruebas Unitarias + Delta InfoSec + QA E2E):**
+- [x] **T8B.4 (Pruebas Unitarias + Delta InfoSec + QA E2E):**
   - Ampliar `Vogel.Tests/AdmUserMultisystemTests.cs` cubriendo listado global en `MICROID` vs aislado en satélite, creación en `MICROID` con `SystemIds` vacío (sin asociar a `MICROID`) y con `SystemIds = [2, 3]`, y bloqueo/ignorado de `SystemIds` en satélite.
   - Verificar `dotnet build` (`0` errores, `0` advertencias), `dotnet test` (`100%` en verde), revisión delta InfoSec y QA E2E (`CA-09` y `CA-10`).
 

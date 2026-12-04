@@ -20,6 +20,7 @@ namespace Vogel.Server.Services.MicroId;
 /// </summary>
 public sealed class MicroIdUserAdminService : IUserAdminProviderService
 {
+    private const string MicroIdBaseSystemAlias = "MICROID";
     private const int MaxUsernameLength = 100;
     private const int MaxPasswordLength = 128;
     private const int MaxAliasLength = 50;
@@ -51,6 +52,9 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
     private readonly IMicroIdApiClient _apiClient;
     private readonly MicroIdOptions _options;
     private readonly ILogger<MicroIdUserAdminService> _logger;
+
+    private bool IsConfiguredAsMicroIdBaseSystem =>
+        string.Equals(_options.SystemId?.Trim(), MicroIdBaseSystemAlias, StringComparison.OrdinalIgnoreCase);
 
     public MicroIdUserAdminService(
         IMicroIdApiClient apiClient,
@@ -94,7 +98,7 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
         var normalizedSysauth = NormalizeSysauthFilter(sysauth);
 
         var request = new MicroIdListUserRequest(
-            IdSystem: effectiveSystemId,
+            IdSystem: IsConfiguredAsMicroIdBaseSystem ? null : effectiveSystemId,
             Filter: new MicroIdListUserFilter(
                 Status: normalizedStatus,
                 Sysauth: normalizedSysauth,
@@ -166,14 +170,17 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
                 new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
         }
 
-        var ownershipError = await VerifyUserSystemLinkAsync(token, idUser, ResolveEffectiveSystemId(targetSystemId), notFoundOnMissing: true, cancellationToken);
-        if (ownershipError is not null)
+        if (!IsConfiguredAsMicroIdBaseSystem)
         {
-            return new UserAdminDetailResult(
-                false,
-                ownershipError.Value.StatusCode,
-                null,
-                ownershipError.Value.Error);
+            var ownershipError = await VerifyUserSystemLinkAsync(token, idUser, ResolveEffectiveSystemId(targetSystemId), notFoundOnMissing: true, cancellationToken);
+            if (ownershipError is not null)
+            {
+                return new UserAdminDetailResult(
+                    false,
+                    ownershipError.Value.StatusCode,
+                    null,
+                    ownershipError.Value.Error);
+            }
         }
 
         var result = await _apiClient.PostAsync<GetUserRequest, UserDetailResponse>(
@@ -282,44 +289,61 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
 
         var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
 
-        // Auto-vinculación obligatoria al sistema objetivo vía POST /sysusr/create
-        var linkPayload = new MicroIdCreateUserSystemRequest(
-            IdSystem: effectiveSystemId,
-            IdUser: createResult.Data.IdUser);
+        // En MICROID se asocian únicamente los sistemas indicados en request.SystemIds (puede ser vacío);
+        // en sistemas satélite se ignora request.SystemIds y se asocia automáticamente al sistema configurado.
+        var systemIdsToLink = IsConfiguredAsMicroIdBaseSystem
+            ? (request.SystemIds ?? new List<int>()).Distinct().ToList()
+            : new List<int> { effectiveSystemId };
 
-        var linkResult = await _apiClient.PostAsync<MicroIdCreateUserSystemRequest, MicroIdCreateUserSystemResponse>(
-            "sysusr/create",
-            linkPayload,
-            bearerToken: token,
-            cancellationToken: cancellationToken);
+        var firstLinkedSystemId = 0;
+        var firstUserSystemId = 0;
 
-        if (!linkResult.IsSuccess || linkResult.Data is null)
+        foreach (var systemId in systemIdsToLink)
         {
-            var (linkStatusCode, linkDetail) = MapOperationError(
-                linkResult.Code,
-                linkResult.StatusCode,
-                linkResult.Message,
-                notFoundOnInactiveMaster: false);
+            var linkPayload = new MicroIdCreateUserSystemRequest(
+                IdSystem: systemId,
+                IdUser: createResult.Data.IdUser);
 
-            _logger.LogWarning(
-                "Usuario {UserId} ('{Username}') fue creado en MicroID pero falló la auto-vinculación /sysusr/create en el sistema {SystemId} (StatusCode: {StatusCode}, Code: {Code}).",
-                createResult.Data.IdUser,
-                SanitizeForLog(trimmedUsername),
-                effectiveSystemId,
-                linkStatusCode,
-                SanitizeForLog(linkResult.Code));
+            var linkResult = await _apiClient.PostAsync<MicroIdCreateUserSystemRequest, MicroIdCreateUserSystemResponse>(
+                "sysusr/create",
+                linkPayload,
+                bearerToken: token,
+                cancellationToken: cancellationToken);
 
-            var effectiveStatus = linkStatusCode is >= 400 and <= 599
-                ? linkStatusCode
-                : StatusCodes.Status422UnprocessableEntity;
+            if (!linkResult.IsSuccess || linkResult.Data is null)
+            {
+                var (linkStatusCode, linkDetail) = MapOperationError(
+                    linkResult.Code,
+                    linkResult.StatusCode,
+                    linkResult.Message,
+                    notFoundOnInactiveMaster: false);
 
-            return new CreateUserResult(
-                false,
-                effectiveStatus,
-                null,
-                new BackendErrorDto(
+                _logger.LogWarning(
+                    "Usuario {UserId} ('{Username}') fue creado en MicroID pero falló la vinculación /sysusr/create en el sistema {SystemId} (StatusCode: {StatusCode}, Code: {Code}).",
+                    createResult.Data.IdUser,
+                    SanitizeForLog(trimmedUsername),
+                    systemId,
+                    linkStatusCode,
+                    SanitizeForLog(linkResult.Code));
+
+                var effectiveStatus = linkStatusCode is >= 400 and <= 599
+                    ? linkStatusCode
+                    : StatusCodes.Status422UnprocessableEntity;
+
+                return new CreateUserResult(
+                    false,
                     effectiveStatus,
-                    $"El usuario '{trimmedUsername}' fue creado (ID: {createResult.Data.IdUser}), pero no fue posible vincularlo automáticamente al sistema seleccionado: {linkDetail}"));
+                    null,
+                    new BackendErrorDto(
+                        effectiveStatus,
+                        $"El usuario '{trimmedUsername}' fue creado (ID: {createResult.Data.IdUser}), pero no fue posible vincularlo al sistema seleccionado: {linkDetail}"));
+            }
+
+            if (firstLinkedSystemId == 0)
+            {
+                firstLinkedSystemId = linkResult.Data.IdSystem;
+                firstUserSystemId = linkResult.Data.IdUserSystem;
+            }
         }
 
         var response = new CreateUserResponseDto
@@ -327,17 +351,18 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
             IdUser = createResult.Data.IdUser,
             ExternalId = createResult.Data.ExternalId,
             Username = createResult.Data.Username,
-            IdSystem = linkResult.Data.IdSystem,
-            IdUserSystem = linkResult.Data.IdUserSystem,
+            IdSystem = firstLinkedSystemId,
+            IdUserSystem = firstUserSystemId,
             Status = createResult.Data.Status,
             DateCreation = createResult.Data.DateCreation
         };
 
         _logger.LogInformation(
-            "Usuario {UserId} ('{Username}') creado y vinculado exitosamente al sistema '{SystemCode}' (IdUserSystem: {IdUserSystem}).",
+            "Usuario {UserId} ('{Username}') creado exitosamente en '{SystemCode}' (sistemas asociados: {LinkedCount}, IdUserSystem: {IdUserSystem}).",
             response.IdUser,
             SanitizeForLog(response.Username),
             SanitizeForLog(_options.SystemId),
+            systemIdsToLink.Count,
             response.IdUserSystem);
 
         return new CreateUserResult(true, StatusCodes.Status201Created, response, null);
@@ -378,14 +403,17 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
                 new BackendErrorDto(StatusCodes.Status400BadRequest, validationError ?? "Solicitud de actualización de usuario inválida."));
         }
 
-        var ownershipError = await VerifyUserSystemLinkAsync(token, idUser, ResolveEffectiveSystemId(targetSystemId), notFoundOnMissing: true, cancellationToken);
-        if (ownershipError is not null)
+        if (!IsConfiguredAsMicroIdBaseSystem)
         {
-            return new UpdateUserResult(
-                false,
-                ownershipError.Value.StatusCode,
-                null,
-                ownershipError.Value.Error);
+            var ownershipError = await VerifyUserSystemLinkAsync(token, idUser, ResolveEffectiveSystemId(targetSystemId), notFoundOnMissing: true, cancellationToken);
+            if (ownershipError is not null)
+            {
+                return new UpdateUserResult(
+                    false,
+                    ownershipError.Value.StatusCode,
+                    null,
+                    ownershipError.Value.Error);
+            }
         }
 
         var normalizedSysauth = NormalizeCanonicalSysauth(request.Sysauth);
@@ -682,28 +710,31 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
                 new BackendErrorDto(statusCode, errorMessage));
         }
 
-        // Re-vincular al sistema objetivo si user_system fue trasladado a _hst durante la inactivación
-        var existingLink = await _apiClient.PostAsync<MicroIdGetUserSystemRequest, MicroIdUserSystemDetailResponse>(
-            "sysusr/get",
-            new MicroIdGetUserSystemRequest(effectiveSystemId, idUser),
-            bearerToken: token,
-            cancellationToken: cancellationToken);
-
-        if (!existingLink.IsSuccess || existingLink.Data is null)
+        // En sistemas satélite, re-vincular al sistema objetivo si user_system fue trasladado a _hst
+        if (!IsConfiguredAsMicroIdBaseSystem)
         {
-            var relinkResult = await _apiClient.PostAsync<MicroIdCreateUserSystemRequest, MicroIdCreateUserSystemResponse>(
-                "sysusr/create",
-                new MicroIdCreateUserSystemRequest(effectiveSystemId, idUser),
+            var existingLink = await _apiClient.PostAsync<MicroIdGetUserSystemRequest, MicroIdUserSystemDetailResponse>(
+                "sysusr/get",
+                new MicroIdGetUserSystemRequest(effectiveSystemId, idUser),
                 bearerToken: token,
                 cancellationToken: cancellationToken);
 
-            if (!relinkResult.IsSuccess)
+            if (!existingLink.IsSuccess || existingLink.Data is null)
             {
-                _logger.LogWarning(
-                    "Usuario {UserId} fue reactivado en MicroID, pero falló la re-vinculación /sysusr/create en el sistema {SystemId} (Code: {Code}).",
-                    idUser,
-                    effectiveSystemId,
-                    SanitizeForLog(relinkResult.Code));
+                var relinkResult = await _apiClient.PostAsync<MicroIdCreateUserSystemRequest, MicroIdCreateUserSystemResponse>(
+                    "sysusr/create",
+                    new MicroIdCreateUserSystemRequest(effectiveSystemId, idUser),
+                    bearerToken: token,
+                    cancellationToken: cancellationToken);
+
+                if (!relinkResult.IsSuccess)
+                {
+                    _logger.LogWarning(
+                        "Usuario {UserId} fue reactivado en MicroID, pero falló la re-vinculación /sysusr/create en el sistema {SystemId} (Code: {Code}).",
+                        idUser,
+                        effectiveSystemId,
+                        SanitizeForLog(relinkResult.Code));
+                }
             }
         }
 
@@ -1482,6 +1513,19 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
         else if (!string.IsNullOrEmpty(request.Password) && request.Password.Length > MaxPasswordLength)
         {
             return $"La contraseña no puede exceder los {MaxPasswordLength} caracteres.";
+        }
+
+        if (request.SystemIds is not null)
+        {
+            if (request.SystemIds.Count > SyncUserSystemsRequestDto.MaxSystemsPerSync)
+            {
+                return $"No se pueden asociar más de {SyncUserSystemsRequestDto.MaxSystemsPerSync} sistemas en una sola operación.";
+            }
+
+            if (request.SystemIds.Any(id => id <= 0))
+            {
+                return "Los sistemas seleccionados para asociar no son válidos.";
+            }
         }
 
         return ValidateCommonFields(
