@@ -406,8 +406,13 @@ public class SystemRoleUserAdminServicesTests
             Email = "mock.qa@vogel.local"
         })).Success);
 
-        Assert.True((await service.DeactivateUserAsync("tok-admin", newId)).Success);
-        Assert.True((await service.ReactivateUserAsync("tok-admin", newId)).Success);
+        var disassociated = await service.DeactivateUserAsync("tok-admin", newId);
+        Assert.True(disassociated.Success);
+        Assert.Equal("A", disassociated.Data!.Status);
+        Assert.False(disassociated.Data.IdpDisabled);
+
+        // El usuario inactivo semilla (IdUser = 8) puede reactivarse en el sistema actual
+        Assert.True((await service.ReactivateUserAsync("tok-admin", 8)).Success);
 
         Assert.DoesNotContain(logger.Entries, msg => msg.Contains(mockSecret, StringComparison.Ordinal));
     }

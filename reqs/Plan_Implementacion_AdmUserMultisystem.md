@@ -12,7 +12,7 @@
 |---|---|---|---|
 | **Fase 0** | Levantamiento, rama y documentación en `reqs/` (aprobación del usuario) | ✅ Completada | `@vogel-req-analyst` |
 | **Fase 1** | Contratos compartidos (`Vogel.Shared`) y modelos internos MicroID (`Vogel.Server`) | ✅ Completada | Desarrollo |
-| **Fase 2** | Proveedores BFF (`IUserAdminProviderService`, `MicroIdUserAdminService`, `MockUserAdminService`) | ⬜ Pendiente | Desarrollo |
+| **Fase 2** | Proveedores BFF (`IUserAdminProviderService`, `MicroIdUserAdminService`, `MockUserAdminService`) | ✅ Completada | Desarrollo |
 | **Fase 3** | Controlador BFF (`UsersController`) con RBAC, rate-limiting y doble barrera `MICROID` | ⬜ Pendiente | Desarrollo |
 | **Fase 4** | Estado Frontend (`IAdmUserStateService`, `AdmUserStateService`) e íconos SVG (`chevron-left`, `chevron-right`) | ⬜ Pendiente | Desarrollo |
 | **Fase 5** | Vistas Frontend (`AdmUserFilter`, `AdmUserForm` predictivo + desasociación, `AdmUserSystemsModal`) y estilos CSS | ⬜ Pendiente | Desarrollo |
@@ -36,18 +36,18 @@
   - Agregar modelos de request/response para `POST /sysusr/delete`, `POST /sysusr/listsys` y `POST /sysusr/oplistsys` si no existen aún.
 
 ### Fase 2: Proveedores BFF (`IUserAdminProviderService`, `Api` y `Mock`)
-- [ ] **T2.1** Extender `Vogel.Server/Services/IUserAdminProviderService.cs` con:
+- [x] **T2.1** Extender `Vogel.Server/Services/IUserAdminProviderService.cs` con:
   - `SearchGlobalUsersAsync(string token, string term, CancellationToken cancellationToken)`
   - `EnrollExistingUserAsync(string token, int idUser, EnrollExistingUserRequestDto request, CancellationToken cancellationToken)`
   - `GetUserSystemsAsync(string token, int idUser, CancellationToken cancellationToken)`
   - `SyncUserSystemsAsync(string token, int idUser, SyncUserSystemsRequestDto request, CancellationToken cancellationToken)`
-- [ ] **T2.2** Actualizar `MicroIdUserAdminService.cs`:
+- [x] **T2.2** Actualizar `MicroIdUserAdminService.cs`:
   - Remover `DeactivatedSystemUsersCache` obsoleto y fijar las operaciones base al sistema configurado (`_options.SystemNumericId`).
   - Implementar `SearchGlobalUsersAsync` consumiendo `POST /user/list` con `id_system: null`, `status: null`, `search: term`, ordenando coincidencias de `username` y limitando a máximo 5 resultados.
   - Implementar `EnrollExistingUserAsync`: si usuario está inactivo exigir `ConfirmReactivate == true` y ejecutar `POST /user/reactivate` → `POST /user/update` → `POST /sysusr/create`; si está activo ejecutar `POST /user/update` → `POST /sysusr/create`.
   - Cambiar `DeactivateUserAsync` para invocar únicamente `POST /sysusr/delete` (`id_system`, `id_user`, `del_description`) conservando ownership check y bloqueo de auto-desasociación (`422`).
   - Implementar `GetUserSystemsAsync` (`POST /sysusr/listsys` + `POST /sysusr/oplistsys`) y `SyncUserSystemsAsync` (`POST /sysusr/create` / `POST /sysusr/delete` con validación anti-auto-desasociación de `MICROID`).
-- [ ] **T2.3** Actualizar `MockUserAdminService.cs`:
+- [x] **T2.3** Actualizar `MockUserAdminService.cs`:
   - Implementar todos los nuevos métodos en memoria (thread-safe), incluyendo datos semilla con usuarios activos en otros sistemas y al menos un usuario inactivo (`Status = "I"`) para pruebas locales.
   - Actualizar `DeactivateUserAsync` en Mock para remover solo el vínculo en `_userSystemLinks` sin cambiar `Status` global del usuario.
 
@@ -115,3 +115,4 @@
 | 2026-12-04 | Fase 0 | Verificación en solo lectura de `F:\LABORATORIO\2026\MICROID`: confirmados `/sysusr/create`, `/sysusr/delete`, `/sysusr/listsys`, `/sysusr/oplistsys`, `/user/reactivate`, `/user/update`; detectado que `/user/list` requiere ajuste `id_system = null` para búsqueda global de activos/inactivos. |
 | 2026-12-04 | Fase 0 | Usuario confirmó: (1) usar `id_system = null` en `POST /user/list` para autocompletado predictivo; (2) Opción A — mantener filtro `Estado` y botón `Reactivar` en `AdmUserFilter`/`AdmUserList`. |
 | 2026-12-04 | Fase 0 | Rama `adm-user-multisystem-ux` creada desde `main` actualizada y documentos generados en `reqs/` para revisión del usuario. |
+| 2026-12-04 | Fase 2 | Completadas `T2.1`, `T2.2` y `T2.3`: extendido `IUserAdminProviderService` e implementados `SearchGlobalUsersAsync`, `EnrollExistingUserAsync`, `GetUserSystemsAsync`, `SyncUserSystemsAsync` y desasociación segura en `MicroIdUserAdminService` (`POST /sysusr/delete`) y `MockUserAdminService`. Build limpio (0 advertencias, 0 errores) y 252/252 pruebas en verde. |

@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.ComponentModel.DataAnnotations;
 using System.Net;
 using System.Text.Json;
@@ -12,9 +11,10 @@ namespace Vogel.Server.Services.MicroId;
 /// <summary>
 /// Implementación de <see cref="IUserAdminProviderService"/> contra los endpoints /user/* y /sysusr/* de MicroID.
 /// Garantiza:
-/// - Auto-vinculación vía POST /sysusr/create tras crear un usuario.
+/// - Auto-vinculación vía POST /sysusr/create tras crear o matricular un usuario.
 /// - Ownership check anti-BOLA/IDOR vía POST /sysusr/get en Get, Update y Delete.
-/// - Bloqueo de auto-inactivación del usuario autenticado (422).
+/// - Desasociación segura multi-sistema vía POST /sysusr/delete (sin inactivar globalmente app_user).
+/// - Bloqueo de auto-desasociación del usuario autenticado (422).
 /// - Re-vinculación automática al sistema configurado tras POST /user/reactivate.
 /// - Cero registro de contraseñas en logs.
 /// </summary>
@@ -28,6 +28,8 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
     private const int MaxEmailLength = 150;
     private const int MaxAvatarLength = 500;
     private const int MaxSearchLength = 150;
+    private const int MaxSearchTermLength = 100;
+    private const int MaxPredictiveSearchResults = 5;
     private const int MaxDelDescriptionLength = 500;
 
     private static readonly EmailAddressAttribute EmailValidator = new();
@@ -45,14 +47,6 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
         "TOTP",
         "EMAIL"
     };
-
-    /// <summary>
-    /// Caché en memoria de usuarios verificados e inactivados a través de esta instancia BFF por sistema.
-    /// Compensa que MicroID traslada user_system hacia user_system_hst al inactivar (/user/delete),
-    /// manteniendo visibilidad en el filtro de Inactivos para permitir su reactivación desde la UI.
-    /// No almacena secretos ni contraseñas.
-    /// </summary>
-    private static readonly ConcurrentDictionary<(int SystemId, int UserId), UserAdminItemDto> DeactivatedSystemUsersCache = new();
 
     private readonly IMicroIdApiClient _apiClient;
     private readonly MicroIdOptions _options;
@@ -129,40 +123,12 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
 
         var items = result.Data.Items
             .Select(MapToAdminItemDto)
+            .OrderBy(u => u.IdUser)
             .ToList();
-
-        // Incorporar usuarios inactivados recientemente en este sistema cuando el filtro incluye inactivos
-        if (normalizedStatus is null or "I")
-        {
-            var existingIds = items.Select(u => u.IdUser).ToHashSet();
-            foreach (var kvp in DeactivatedSystemUsersCache)
-            {
-                if (kvp.Key.SystemId != effectiveSystemId || existingIds.Contains(kvp.Key.UserId))
-                {
-                    continue;
-                }
-
-                var cached = kvp.Value;
-                if (normalizedSysauth is not null &&
-                    !string.Equals(cached.Sysauth, normalizedSysauth, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                if (!string.IsNullOrWhiteSpace(trimmedSearch) && !MatchesSearch(cached, trimmedSearch))
-                {
-                    continue;
-                }
-
-                items.Add(CloneUserItem(cached));
-            }
-        }
-
-        items = items.OrderBy(u => u.IdUser).ToList();
 
         var response = new UserAdminListResponseDto
         {
-            SystemCode = effectiveSystemId == _options.SystemNumericId ? _options.SystemId : $"Sistema #{effectiveSystemId}",
+            SystemCode = _options.SystemId,
             IdSystem = effectiveSystemId,
             Items = items,
             Total = items.Count
@@ -356,8 +322,6 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
                     $"El usuario '{trimmedUsername}' fue creado (ID: {createResult.Data.IdUser}), pero no fue posible vincularlo automáticamente al sistema seleccionado: {linkDetail}"));
         }
 
-        DeactivatedSystemUsersCache.TryRemove((effectiveSystemId, createResult.Data.IdUser), out _);
-
         var response = new CreateUserResponseDto
         {
             IdUser = createResult.Data.IdUser,
@@ -519,7 +483,9 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
                 new BackendErrorDto(StatusCodes.Status400BadRequest, $"El motivo de inactivación no puede exceder los {MaxDelDescriptionLength} caracteres."));
         }
 
-        var ownershipError = await VerifyUserSystemLinkAsync(token, idUser, ResolveEffectiveSystemId(targetSystemId), notFoundOnMissing: true, cancellationToken);
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
+
+        var ownershipError = await VerifyUserSystemLinkAsync(token, idUser, effectiveSystemId, notFoundOnMissing: true, cancellationToken);
         if (ownershipError is not null)
         {
             return new DeactivateUserResult(
@@ -554,7 +520,7 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
         if (string.IsNullOrWhiteSpace(jwtUsername))
         {
             _logger.LogWarning(
-                "Inactivación de usuario {UserId} rechazada (401 fail-closed): no fue posible extraer el usuario autenticado desde el token.",
+                "Desasociación de usuario {UserId} rechazada (401 fail-closed): no fue posible extraer el usuario autenticado desde el token.",
                 idUser);
 
             return new DeactivateUserResult(
@@ -567,23 +533,25 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
         if (string.Equals(userDetailResult.Data.Username, jwtUsername, StringComparison.OrdinalIgnoreCase))
         {
             _logger.LogWarning(
-                "Intento bloqueado de auto-inactivación del usuario autenticado '{Username}' (UserId: {UserId}).",
+                "Intento bloqueado de auto-desasociación del usuario autenticado '{Username}' (UserId: {UserId}, SystemId: {SystemId}).",
                 SanitizeForLog(jwtUsername),
-                idUser);
+                idUser,
+                effectiveSystemId);
 
             return new DeactivateUserResult(
                 false,
                 StatusCodes.Status422UnprocessableEntity,
                 null,
-                new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "No está permitido inactivar su propia cuenta de usuario."));
+                new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "No está permitido desasociar su propia cuenta de usuario del sistema actual."));
         }
 
-        var payload = new MicroIdDeleteUserRequest(
+        var payload = new MicroIdDeleteUserSystemRequest(
+            IdSystem: effectiveSystemId,
             IdUser: idUser,
             DelDescription: trimmedDescription);
 
-        var result = await _apiClient.PostAsync<MicroIdDeleteUserRequest, MicroIdDeleteUserResponse>(
-            "user/delete",
+        var result = await _apiClient.PostAsync<MicroIdDeleteUserSystemRequest, MicroIdDeleteUserSystemResponse>(
+            "sysusr/delete",
             payload,
             bearerToken: token,
             cancellationToken: cancellationToken);
@@ -597,8 +565,9 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
                 notFoundOnInactiveMaster: false);
 
             _logger.LogWarning(
-                "Inactivación de usuario {UserId} en MicroID (/user/delete) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                "Desasociación de usuario {UserId} en MicroID (/sysusr/delete) para el sistema {SystemId} rechazada (StatusCode: {StatusCode}, Code: {Code}).",
                 idUser,
+                effectiveSystemId,
                 statusCode,
                 SanitizeForLog(result.Code));
 
@@ -609,26 +578,19 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
                 new BackendErrorDto(statusCode, errorMessage));
         }
 
-        var cachedInactiveItem = MapToAdminItemDto(userDetailResult.Data);
-        cachedInactiveItem.Status = "I";
-        cachedInactiveItem.DateModification = DateTimeOffset.UtcNow;
-        cachedInactiveItem.UserModification = jwtUsername;
-        DeactivatedSystemUsersCache[(ResolveEffectiveSystemId(targetSystemId), idUser)] = cachedInactiveItem;
-
         var response = new DeactivateUserResponseDto
         {
-            IdUser = result.Data.IdUser,
-            Status = result.Data.Status,
-            IdpDisabled = result.Data.IdpDisabled,
-            CascadedSystems = result.Data.CascadedSystems,
+            IdUser = idUser,
+            Status = "A",
+            IdpDisabled = false,
+            CascadedSystems = 1,
             CascadedRoles = result.Data.CascadedRoles
         };
 
         _logger.LogInformation(
-            "Usuario {UserId} inactivado exitosamente en MicroID (IdpDisabled: {IdpDisabled}, sistemas: {CascadedSystems}, roles: {CascadedRoles}).",
+            "Usuario {UserId} desasociado exitosamente del sistema {SystemId} en MicroID (roles revocados: {CascadedRoles}).",
             response.IdUser,
-            response.IdpDisabled,
-            response.CascadedSystems,
+            effectiveSystemId,
             response.CascadedRoles);
 
         return new DeactivateUserResult(true, StatusCodes.Status200OK, response, null);
@@ -745,8 +707,6 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
             }
         }
 
-        DeactivatedSystemUsersCache.TryRemove((effectiveSystemId, idUser), out _);
-
         var response = new ReactivateUserResponseDto
         {
             IdUser = reactivateResult.Data.IdUser,
@@ -761,6 +721,611 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
             response.IdpEnabled);
 
         return new ReactivateUserResult(true, StatusCodes.Status200OK, response, null);
+    }
+
+    public async Task<UserAdminSearchResult> SearchGlobalUsersAsync(
+        string token,
+        string term,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new UserAdminSearchResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        var trimmedTerm = term?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(trimmedTerm))
+        {
+            return new UserAdminSearchResult(
+                true,
+                StatusCodes.Status200OK,
+                new UserSearchResponseDto { Items = new List<UserSearchItemDto>(), Total = 0 },
+                null);
+        }
+
+        if (trimmedTerm.Length > MaxSearchTermLength)
+        {
+            return new UserAdminSearchResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, $"El término de búsqueda no puede exceder los {MaxSearchTermLength} caracteres."));
+        }
+
+        var request = new MicroIdListUserRequest(
+            IdSystem: null,
+            Filter: new MicroIdListUserFilter(
+                Status: null,
+                Sysauth: null,
+                Search: trimmedTerm));
+
+        var result = await _apiClient.PostAsync<MicroIdListUserRequest, MicroIdListUserResponse>(
+            "user/list",
+            request,
+            bearerToken: token,
+            cancellationToken: cancellationToken);
+
+        if (!result.IsSuccess || result.Data is null)
+        {
+            var (statusCode, errorMessage) = MapListError(result.Code, result.StatusCode);
+            _logger.LogWarning(
+                "Búsqueda predictiva global de usuarios en MicroID (/user/list) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                statusCode,
+                SanitizeForLog(result.Code));
+
+            return new UserAdminSearchResult(
+                false,
+                statusCode,
+                null,
+                new BackendErrorDto(statusCode, errorMessage));
+        }
+
+        var items = result.Data.Items
+            .Where(u => !string.IsNullOrWhiteSpace(u.Username) &&
+                        u.Username.Contains(trimmedTerm, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(u => u.Username.StartsWith(trimmedTerm, StringComparison.OrdinalIgnoreCase))
+            .ThenBy(u => u.Username, StringComparer.OrdinalIgnoreCase)
+            .Take(MaxPredictiveSearchResults)
+            .Select(MapToSearchItemDto)
+            .ToList();
+
+        return new UserAdminSearchResult(
+            true,
+            StatusCodes.Status200OK,
+            new UserSearchResponseDto
+            {
+                Items = items,
+                Total = items.Count
+            },
+            null);
+    }
+
+    public async Task<UserAdminEnrollResult> EnrollExistingUserAsync(
+        string token,
+        int idUser,
+        EnrollExistingUserRequestDto request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new UserAdminEnrollResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        if (idUser <= 0)
+        {
+            return new UserAdminEnrollResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
+        }
+
+        var validationError = ValidateEnrollPayload(request);
+        if (validationError is not null || request is null)
+        {
+            return new UserAdminEnrollResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, validationError ?? "Solicitud de asociación de usuario inválida."));
+        }
+
+        // Consultar globalmente en app_user para conocer el estado real ('A' o 'I') sin filtrar por sistema
+        var globalListResult = await _apiClient.PostAsync<MicroIdListUserRequest, MicroIdListUserResponse>(
+            "user/list",
+            new MicroIdListUserRequest(
+                IdSystem: null,
+                Filter: new MicroIdListUserFilter(Status: null, Sysauth: null, Search: null)),
+            bearerToken: token,
+            cancellationToken: cancellationToken);
+
+        if (!globalListResult.IsSuccess || globalListResult.Data is null)
+        {
+            var (statusCode, errorMessage) = MapListError(globalListResult.Code, globalListResult.StatusCode);
+            _logger.LogWarning(
+                "Consulta global previa a asociación de usuario {UserId} en MicroID (/user/list) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                idUser,
+                statusCode,
+                SanitizeForLog(globalListResult.Code));
+
+            return new UserAdminEnrollResult(
+                false,
+                statusCode,
+                null,
+                new BackendErrorDto(statusCode, errorMessage));
+        }
+
+        var existingUser = globalListResult.Data.Items.FirstOrDefault(u => u.IdUser == idUser);
+        if (existingUser is null)
+        {
+            return new UserAdminEnrollResult(
+                false,
+                StatusCodes.Status404NotFound,
+                null,
+                new BackendErrorDto(StatusCodes.Status404NotFound, "El usuario solicitado no existe."));
+        }
+
+        var isInactive = !string.Equals(existingUser.Status, "A", StringComparison.OrdinalIgnoreCase);
+        var reactivated = false;
+
+        if (isInactive)
+        {
+            if (!request.ConfirmReactivate)
+            {
+                return new UserAdminEnrollResult(
+                    false,
+                    StatusCodes.Status409Conflict,
+                    null,
+                    new BackendErrorDto(
+                        StatusCodes.Status409Conflict,
+                        "Este usuario estaba desactivado previamente, por favor confirmar que desea activarlo"));
+            }
+
+            var reactivateResult = await _apiClient.PostAsync<MicroIdReactivateUserRequest, MicroIdReactivateUserResponse>(
+                "user/reactivate",
+                new MicroIdReactivateUserRequest(IdUser: idUser),
+                bearerToken: token,
+                cancellationToken: cancellationToken);
+
+            if (!reactivateResult.IsSuccess || reactivateResult.Data is null)
+            {
+                var (statusCode, errorMessage) = MapOperationError(
+                    reactivateResult.Code,
+                    reactivateResult.StatusCode,
+                    reactivateResult.Message,
+                    notFoundOnInactiveMaster: false);
+
+                _logger.LogWarning(
+                    "Reactivación previa a asociación de usuario {UserId} en MicroID (/user/reactivate) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                    idUser,
+                    statusCode,
+                    SanitizeForLog(reactivateResult.Code));
+
+                return new UserAdminEnrollResult(
+                    false,
+                    statusCode,
+                    null,
+                    new BackendErrorDto(statusCode, errorMessage));
+            }
+
+            reactivated = true;
+        }
+
+        var normalizedSysauth = NormalizeCanonicalSysauth(request.Sysauth);
+        var normalizedMfa = request.Mfa.Trim().ToUpperInvariant();
+
+        var updatePayload = new MicroIdUpdateUserRequest(
+            IdUser: idUser,
+            Sysauth: normalizedSysauth,
+            Mfa: normalizedMfa,
+            Alias: string.IsNullOrWhiteSpace(request.Alias) ? null : request.Alias.Trim(),
+            FirstName: request.FirstName.Trim(),
+            LastName: request.LastName is null ? null : request.LastName.Trim(),
+            Email: request.Email.Trim(),
+            Avatar: request.Avatar is null ? string.Empty : request.Avatar.Trim());
+
+        var updateResult = await _apiClient.PostAsync<MicroIdUpdateUserRequest, MicroIdUpdateUserResponse>(
+            "user/update",
+            updatePayload,
+            bearerToken: token,
+            cancellationToken: cancellationToken);
+
+        if (!updateResult.IsSuccess || updateResult.Data is null)
+        {
+            var (statusCode, errorMessage) = MapOperationError(
+                updateResult.Code,
+                updateResult.StatusCode,
+                updateResult.Message,
+                notFoundOnInactiveMaster: false);
+
+            _logger.LogWarning(
+                "Actualización durante asociación de usuario {UserId} en MicroID (/user/update) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                idUser,
+                statusCode,
+                SanitizeForLog(updateResult.Code));
+
+            return new UserAdminEnrollResult(
+                false,
+                statusCode,
+                null,
+                new BackendErrorDto(statusCode, errorMessage));
+        }
+
+        var effectiveSystemId = _options.SystemNumericId;
+        var linkResult = await _apiClient.PostAsync<MicroIdCreateUserSystemRequest, MicroIdCreateUserSystemResponse>(
+            "sysusr/create",
+            new MicroIdCreateUserSystemRequest(IdSystem: effectiveSystemId, IdUser: idUser),
+            bearerToken: token,
+            cancellationToken: cancellationToken);
+
+        if (!linkResult.IsSuccess || linkResult.Data is null)
+        {
+            var (statusCode, errorMessage) = MapOperationError(
+                linkResult.Code,
+                linkResult.StatusCode,
+                linkResult.Message,
+                notFoundOnInactiveMaster: false);
+
+            _logger.LogWarning(
+                "Vinculación de usuario existente {UserId} al sistema {SystemId} en MicroID (/sysusr/create) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                idUser,
+                effectiveSystemId,
+                statusCode,
+                SanitizeForLog(linkResult.Code));
+
+            return new UserAdminEnrollResult(
+                false,
+                statusCode,
+                null,
+                new BackendErrorDto(statusCode, errorMessage));
+        }
+
+        var response = new EnrollExistingUserResponseDto
+        {
+            IdUser = idUser,
+            IdSystem = effectiveSystemId,
+            IdUserSystem = linkResult.Data.IdUserSystem,
+            Reactivated = reactivated,
+            Updated = true,
+            Status = "A"
+        };
+
+        _logger.LogInformation(
+            "Usuario existente {UserId} asociado exitosamente al sistema {SystemId} en MicroID (Reactivated: {Reactivated}, IdUserSystem: {IdUserSystem}).",
+            response.IdUser,
+            response.IdSystem,
+            response.Reactivated,
+            response.IdUserSystem);
+
+        return new UserAdminEnrollResult(true, StatusCodes.Status200OK, response, null);
+    }
+
+    public async Task<UserAdminSystemsResult> GetUserSystemsAsync(
+        string token,
+        int idUser,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new UserAdminSystemsResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        if (idUser <= 0)
+        {
+            return new UserAdminSystemsResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
+        }
+
+        var associatedTask = _apiClient.PostAsync<MicroIdListUserSystemsRequest, MicroIdListUserSystemsResponse>(
+            "sysusr/listsys",
+            new MicroIdListUserSystemsRequest(
+                IdUser: idUser,
+                Filter: new MicroIdListUserSystemsFilter(Status: "A")),
+            bearerToken: token,
+            cancellationToken: cancellationToken);
+
+        var availableTask = _apiClient.PostAsync<MicroIdOpListUserSystemsRequest, MicroIdOpListUserSystemsResponse>(
+            "sysusr/oplistsys",
+            new MicroIdOpListUserSystemsRequest(IdUser: idUser),
+            bearerToken: token,
+            cancellationToken: cancellationToken);
+
+        await Task.WhenAll(associatedTask, availableTask);
+
+        var associatedResult = await associatedTask;
+        if (!associatedResult.IsSuccess || associatedResult.Data is null)
+        {
+            var (statusCode, errorMessage) = MapOperationError(
+                associatedResult.Code,
+                associatedResult.StatusCode,
+                associatedResult.Message,
+                notFoundOnInactiveMaster: true);
+
+            _logger.LogWarning(
+                "Consulta de sistemas asociados para usuario {UserId} en MicroID (/sysusr/listsys) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                idUser,
+                statusCode,
+                SanitizeForLog(associatedResult.Code));
+
+            return new UserAdminSystemsResult(
+                false,
+                statusCode,
+                null,
+                new BackendErrorDto(statusCode, errorMessage));
+        }
+
+        var availableResult = await availableTask;
+        if (!availableResult.IsSuccess || availableResult.Data is null)
+        {
+            var (statusCode, errorMessage) = MapOperationError(
+                availableResult.Code,
+                availableResult.StatusCode,
+                availableResult.Message,
+                notFoundOnInactiveMaster: true);
+
+            _logger.LogWarning(
+                "Consulta de sistemas disponibles para usuario {UserId} en MicroID (/sysusr/oplistsys) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                idUser,
+                statusCode,
+                SanitizeForLog(availableResult.Code));
+
+            return new UserAdminSystemsResult(
+                false,
+                statusCode,
+                null,
+                new BackendErrorDto(statusCode, errorMessage));
+        }
+
+        var associated = associatedResult.Data.Systems
+            .Select(MapToSystemAssignmentDto)
+            .OrderBy(s => s.Alias, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var available = availableResult.Data.AvailableSystems
+            .Select(MapToSystemAssignmentDto)
+            .OrderBy(s => s.Alias, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var response = new UserSystemsResponseDto
+        {
+            IdUser = idUser,
+            Associated = associated,
+            Available = available
+        };
+
+        return new UserAdminSystemsResult(true, StatusCodes.Status200OK, response, null);
+    }
+
+    public async Task<UserAdminSyncSystemsResult> SyncUserSystemsAsync(
+        string token,
+        int idUser,
+        SyncUserSystemsRequestDto request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new UserAdminSyncSystemsResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        if (idUser <= 0)
+        {
+            return new UserAdminSyncSystemsResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
+        }
+
+        if (request is null)
+        {
+            return new UserAdminSyncSystemsResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "La solicitud de sincronización de sistemas es obligatoria."));
+        }
+
+        var associateIds = (request.AssociateSystemIds ?? new List<int>()).Distinct().ToList();
+        var disassociateIds = (request.DisassociateSystemIds ?? new List<int>()).Distinct().ToList();
+
+        if (associateIds.Any(id => id <= 0))
+        {
+            return new UserAdminSyncSystemsResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "Los sistemas seleccionados para asociar no son válidos."));
+        }
+
+        if (disassociateIds.Any(id => id <= 0))
+        {
+            return new UserAdminSyncSystemsResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "Los sistemas seleccionados para desasociar no son válidos."));
+        }
+
+        if (associateIds.Intersect(disassociateIds).Any())
+        {
+            return new UserAdminSyncSystemsResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "No es posible asociar y desasociar el mismo sistema en la misma operación."));
+        }
+
+        // Anti-self-lockout: impedir que el administrador autenticado se desasocie a sí mismo del sistema actual
+        if (disassociateIds.Contains(_options.SystemNumericId))
+        {
+            var jwtUsername = ExtractUsernameFromJwt(token);
+            if (string.IsNullOrWhiteSpace(jwtUsername))
+            {
+                _logger.LogWarning(
+                    "Sincronización de sistemas de usuario {UserId} rechazada (401 fail-closed): no fue posible extraer el usuario autenticado desde el token.",
+                    idUser);
+
+                return new UserAdminSyncSystemsResult(
+                    false,
+                    StatusCodes.Status401Unauthorized,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status401Unauthorized, "No fue posible identificar al usuario autenticado desde el token de sesión."));
+            }
+
+            var userDetailResult = await _apiClient.PostAsync<GetUserRequest, UserDetailResponse>(
+                "user/get",
+                new GetUserRequest(IdUser: idUser),
+                bearerToken: token,
+                cancellationToken: cancellationToken);
+
+            if (!userDetailResult.IsSuccess || userDetailResult.Data is null)
+            {
+                var (detailStatus, detailMessage) = MapOperationError(
+                    userDetailResult.Code,
+                    userDetailResult.StatusCode,
+                    userDetailResult.Message,
+                    notFoundOnInactiveMaster: true);
+
+                return new UserAdminSyncSystemsResult(
+                    false,
+                    detailStatus,
+                    null,
+                    new BackendErrorDto(detailStatus, detailMessage));
+            }
+
+            if (string.Equals(userDetailResult.Data.Username, jwtUsername, StringComparison.OrdinalIgnoreCase))
+            {
+                _logger.LogWarning(
+                    "Intento bloqueado de auto-desasociación del sistema actual {SystemId} en SyncUserSystemsAsync para usuario '{Username}' (UserId: {UserId}).",
+                    _options.SystemNumericId,
+                    SanitizeForLog(jwtUsername),
+                    idUser);
+
+                return new UserAdminSyncSystemsResult(
+                    false,
+                    StatusCodes.Status422UnprocessableEntity,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "No puede desasociarse a sí mismo del sistema actual."));
+            }
+        }
+
+        var associatedCount = 0;
+        foreach (var systemId in associateIds)
+        {
+            var createResult = await _apiClient.PostAsync<MicroIdCreateUserSystemRequest, MicroIdCreateUserSystemResponse>(
+                "sysusr/create",
+                new MicroIdCreateUserSystemRequest(IdSystem: systemId, IdUser: idUser),
+                bearerToken: token,
+                cancellationToken: cancellationToken);
+
+            if (!createResult.IsSuccess || createResult.Data is null)
+            {
+                var (statusCode, errorMessage) = MapOperationError(
+                    createResult.Code,
+                    createResult.StatusCode,
+                    createResult.Message,
+                    notFoundOnInactiveMaster: false);
+
+                _logger.LogWarning(
+                    "Error al asociar usuario {UserId} al sistema {SystemId} en MicroID (/sysusr/create) (StatusCode: {StatusCode}, Code: {Code}).",
+                    idUser,
+                    systemId,
+                    statusCode,
+                    SanitizeForLog(createResult.Code));
+
+                return new UserAdminSyncSystemsResult(
+                    false,
+                    statusCode,
+                    null,
+                    new BackendErrorDto(statusCode, errorMessage));
+            }
+
+            associatedCount++;
+        }
+
+        var disassociatedCount = 0;
+        foreach (var systemId in disassociateIds)
+        {
+            var deleteResult = await _apiClient.PostAsync<MicroIdDeleteUserSystemRequest, MicroIdDeleteUserSystemResponse>(
+                "sysusr/delete",
+                new MicroIdDeleteUserSystemRequest(IdSystem: systemId, IdUser: idUser, DelDescription: null),
+                bearerToken: token,
+                cancellationToken: cancellationToken);
+
+            if (!deleteResult.IsSuccess || deleteResult.Data is null)
+            {
+                var (statusCode, errorMessage) = MapOperationError(
+                    deleteResult.Code,
+                    deleteResult.StatusCode,
+                    deleteResult.Message,
+                    notFoundOnInactiveMaster: false);
+
+                _logger.LogWarning(
+                    "Error al desasociar usuario {UserId} del sistema {SystemId} en MicroID (/sysusr/delete) (StatusCode: {StatusCode}, Code: {Code}).",
+                    idUser,
+                    systemId,
+                    statusCode,
+                    SanitizeForLog(deleteResult.Code));
+
+                return new UserAdminSyncSystemsResult(
+                    false,
+                    statusCode,
+                    null,
+                    new BackendErrorDto(statusCode, errorMessage));
+            }
+
+            disassociatedCount++;
+        }
+
+        var updatedSystemsResult = await GetUserSystemsAsync(token, idUser, cancellationToken);
+        if (!updatedSystemsResult.Success || updatedSystemsResult.Data is null)
+        {
+            return new UserAdminSyncSystemsResult(
+                false,
+                updatedSystemsResult.StatusCode,
+                null,
+                updatedSystemsResult.Error ?? new BackendErrorDto(
+                    updatedSystemsResult.StatusCode,
+                    "Los cambios fueron aplicados, pero no fue posible recargar los sistemas del usuario."));
+        }
+
+        var response = new SyncUserSystemsResponseDto
+        {
+            IdUser = idUser,
+            AssociatedCount = associatedCount,
+            DisassociatedCount = disassociatedCount,
+            Associated = updatedSystemsResult.Data.Associated,
+            Available = updatedSystemsResult.Data.Available
+        };
+
+        _logger.LogInformation(
+            "Sincronización de sistemas exitosa para usuario {UserId} en MicroID (asociados: {AssociatedCount}, desasociados: {DisassociatedCount}).",
+            idUser,
+            associatedCount,
+            disassociatedCount);
+
+        return new UserAdminSyncSystemsResult(true, StatusCodes.Status200OK, response, null);
     }
 
     private async Task<(int StatusCode, BackendErrorDto Error)?> VerifyUserSystemLinkAsync(
@@ -811,8 +1376,7 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
             new BackendErrorDto(statusCode, "El usuario solicitado no existe o no se encuentra vinculado al sistema seleccionado."));
     }
 
-    private int ResolveEffectiveSystemId(int? targetSystemId) =>
-        targetSystemId is > 0 ? targetSystemId.Value : _options.SystemNumericId;
+    private int ResolveEffectiveSystemId(int? _) => _options.SystemNumericId;
 
     private static UserAdminItemDto MapToAdminItemDto(UserDetailResponse item)
     {
@@ -836,35 +1400,32 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
         };
     }
 
-    private static UserAdminItemDto CloneUserItem(UserAdminItemDto item)
+    private static UserSearchItemDto MapToSearchItemDto(UserDetailResponse item)
     {
-        return new UserAdminItemDto
+        return new UserSearchItemDto
         {
             IdUser = item.IdUser,
-            ExternalId = item.ExternalId,
             Username = item.Username,
-            Sysauth = item.Sysauth,
-            Mfa = item.Mfa,
-            Alias = item.Alias,
             FirstName = item.FirstName,
             LastName = item.LastName,
             Email = item.Email,
+            Alias = item.Alias,
+            Sysauth = item.Sysauth,
+            Mfa = item.Mfa,
             Avatar = item.Avatar,
-            Status = item.Status,
-            DateCreation = item.DateCreation,
-            UserCreation = item.UserCreation,
-            DateModification = item.DateModification,
-            UserModification = item.UserModification
+            Status = item.Status
         };
     }
 
-    private static bool MatchesSearch(UserAdminItemDto item, string search)
+    private static UserSystemAssignmentItemDto MapToSystemAssignmentDto(MicroIdUserSystemItemResponse item)
     {
-        return item.Username.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-               item.FirstName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-               (!string.IsNullOrEmpty(item.LastName) && item.LastName.Contains(search, StringComparison.OrdinalIgnoreCase)) ||
-               item.Email.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-               (!string.IsNullOrEmpty(item.Alias) && item.Alias.Contains(search, StringComparison.OrdinalIgnoreCase));
+        return new UserSystemAssignmentItemDto
+        {
+            IdSystem = item.IdSystem,
+            Alias = item.Alias,
+            Name = item.Name,
+            Status = item.Status
+        };
     }
 
     private static string NormalizeCanonicalSysauth(string sysauth)
@@ -933,6 +1494,28 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
     }
 
     private static string? ValidateUpdatePayload(UpdateUserRequestDto? request)
+    {
+        if (request is null)
+        {
+            return "Los datos del usuario son obligatorios.";
+        }
+
+        var normalizedSysauth = request.Sysauth?.Trim() ?? string.Empty;
+        if (!AllowedSysauthMethods.Contains(normalizedSysauth))
+        {
+            return "Seleccione un método de autenticación válido (Interna, Directorio Activo o Proveedor Externo).";
+        }
+
+        return ValidateCommonFields(
+            request.Mfa,
+            request.Alias,
+            request.FirstName,
+            request.LastName,
+            request.Email,
+            request.Avatar);
+    }
+
+    private static string? ValidateEnrollPayload(EnrollExistingUserRequestDto? request)
     {
         if (request is null)
         {

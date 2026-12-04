@@ -57,6 +57,42 @@ public sealed record ReactivateUserResult(
     BackendErrorDto? Error);
 
 /// <summary>
+/// Resultado normalizado de la búsqueda predictiva global de usuarios en el BFF.
+/// </summary>
+public sealed record UserAdminSearchResult(
+    bool Success,
+    int StatusCode,
+    UserSearchResponseDto? Data,
+    BackendErrorDto? Error);
+
+/// <summary>
+/// Resultado normalizado de la asociación, actualización y reactivación opcional de un usuario existente en el BFF.
+/// </summary>
+public sealed record UserAdminEnrollResult(
+    bool Success,
+    int StatusCode,
+    EnrollExistingUserResponseDto? Data,
+    BackendErrorDto? Error);
+
+/// <summary>
+/// Resultado normalizado de la consulta de sistemas asociados y disponibles para un usuario en el BFF.
+/// </summary>
+public sealed record UserAdminSystemsResult(
+    bool Success,
+    int StatusCode,
+    UserSystemsResponseDto? Data,
+    BackendErrorDto? Error);
+
+/// <summary>
+/// Resultado normalizado de la sincronización de sistemas asociados y disponibles de un usuario en el BFF.
+/// </summary>
+public sealed record UserAdminSyncSystemsResult(
+    bool Success,
+    int StatusCode,
+    SyncUserSystemsResponseDto? Data,
+    BackendErrorDto? Error);
+
+/// <summary>
 /// Abstracción genérica de proveedor para administración de usuarios del sistema configurado en el BFF.
 /// Permite intercambiar la fuente de datos (MicroID Api, Mock) sin acoplar el controlador.
 /// </summary>
@@ -101,4 +137,26 @@ public interface IUserAdminProviderService
         int idUser,
         CancellationToken cancellationToken = default,
         int? targetSystemId = null);
+
+    Task<UserAdminSearchResult> SearchGlobalUsersAsync(
+        string token,
+        string term,
+        CancellationToken cancellationToken = default);
+
+    Task<UserAdminEnrollResult> EnrollExistingUserAsync(
+        string token,
+        int idUser,
+        EnrollExistingUserRequestDto request,
+        CancellationToken cancellationToken = default);
+
+    Task<UserAdminSystemsResult> GetUserSystemsAsync(
+        string token,
+        int idUser,
+        CancellationToken cancellationToken = default);
+
+    Task<UserAdminSyncSystemsResult> SyncUserSystemsAsync(
+        string token,
+        int idUser,
+        SyncUserSystemsRequestDto request,
+        CancellationToken cancellationToken = default);
 }
