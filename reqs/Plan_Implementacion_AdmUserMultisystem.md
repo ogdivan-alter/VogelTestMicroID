@@ -18,8 +18,8 @@
 | **Fase 5** | Vistas Frontend (`AdmUserFilter`, `AdmUserForm` predictivo + desasociación, `AdmUserSystemsModal`) y estilos CSS | ✅ Completada | Desarrollo |
 | **Fase 6** | Pruebas unitarias y de integración (`Vogel.Tests`) | ✅ Completada | Desarrollo |
 | **Fase 7** | Auditoría de Seguridad de la Información (InfoSec) | ✅ Completada | `@vogel-infosec-guardian` |
-| **Fase 8** | Verificación QA End-to-End (Desktop + Mobile, Mock/Api) | ⬜ Pendiente | `@vogel-qa-verifier` |
-| **Pausa** | **Revisión y aprobación explícita del usuario antes del cierre** | ⬜ Pendiente | Usuario |
+| **Fase 8** | Verificación QA End-to-End (Desktop + Mobile, Mock/Api) | ✅ Completada | `@vogel-qa-verifier` |
+| **Pausa** | **Revisión y aprobación explícita del usuario antes del cierre** | 🟡 En revisión | Usuario |
 | **Fase 9** | Archivo en `VogelTestMicroID-Docs`, limpieza de `reqs/` y apertura de Pull Request hacia `main` | ⬜ Pendiente | `@vogel-req-analyst` |
 
 ---
@@ -96,8 +96,8 @@
 - [x] **T7.2** Resolver cualquier hallazgo Bloqueante/Alto/Medio y obtener dictamen **APROBADO**.
 
 ### Fase 8: Verificación QA End-to-End (`@vogel-qa-verifier`)
-- [ ] **T8.1** Invocar `@vogel-qa-verifier` para validar todos los Criterios de Aceptación (`CA-01` a `CA-08`) en Desktop y Mobile (autocompletado con inactivo en rojo, confirmación de reactivación, desasociación sin inactivar globalmente, diálogo `"Ver Sistemas"` en `MICROID`, verificación negativa fuera de `MICROID`).
-- [ ] **T8.2** Corregir cualquier incidencia visual o funcional reportada hasta obtener veredicto **APROBADO**.
+- [x] **T8.1** Invocar `@vogel-qa-verifier` para validar todos los Criterios de Aceptación (`CA-01` a `CA-08`) en Desktop y Mobile (autocompletado con inactivo en rojo, confirmación de reactivación, desasociación sin inactivar globalmente, diálogo `"Ver Sistemas"` en `MICROID`, verificación negativa fuera de `MICROID`).
+- [x] **T8.2** Corregir cualquier incidencia visual o funcional reportada hasta obtener veredicto **APROBADO**.
 
 ### Pausa Obligatoria de Revisión del Usuario
 - [ ] **P1** Presentar al usuario el resumen completo de implementación, resultados de pruebas, dictamen InfoSec y evidencia QA, y **esperar aprobación explícita** antes de ejecutar la Fase 9.

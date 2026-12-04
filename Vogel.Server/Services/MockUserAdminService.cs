@@ -11,8 +11,8 @@ namespace Vogel.Server.Services;
 /// </summary>
 public sealed class MockUserAdminService : IUserAdminProviderService
 {
-    private const string MockSystemCode = "MICROID";
-    private const int MockSystemId = 1;
+    private const string DefaultMockSystemCode = "MICROID";
+    private const int DefaultMockSystemId = 1;
 
     private const int MaxUsernameLength = 100;
     private const int MaxPasswordLength = 128;
@@ -45,6 +45,8 @@ public sealed class MockUserAdminService : IUserAdminProviderService
     private readonly IMockDataService _mockDataService;
     private readonly MockSessionStore _sessionStore;
     private readonly ILogger<MockUserAdminService> _logger;
+    private readonly int _configuredSystemId;
+    private readonly string _configuredSystemCode;
     private readonly SemaphoreSlim _syncLock = new(1, 1);
 
     private readonly List<UserAdminItemDto> _users = new();
@@ -57,11 +59,17 @@ public sealed class MockUserAdminService : IUserAdminProviderService
     public MockUserAdminService(
         IMockDataService mockDataService,
         MockSessionStore sessionStore,
-        ILogger<MockUserAdminService> logger)
+        ILogger<MockUserAdminService> logger,
+        int configuredSystemId = DefaultMockSystemId,
+        string configuredSystemCode = DefaultMockSystemCode)
     {
         _mockDataService = mockDataService;
         _sessionStore = sessionStore;
         _logger = logger;
+        _configuredSystemId = configuredSystemId > 0 ? configuredSystemId : DefaultMockSystemId;
+        _configuredSystemCode = !string.IsNullOrWhiteSpace(configuredSystemCode)
+            ? configuredSystemCode.Trim()
+            : DefaultMockSystemCode;
     }
 
     public async Task<UserAdminListResult> ListUsersAsync(
@@ -142,7 +150,7 @@ public sealed class MockUserAdminService : IUserAdminProviderService
 
         var response = new UserAdminListResponseDto
         {
-            SystemCode = effectiveSystemId == MockSystemId ? MockSystemCode : $"Sistema #{effectiveSystemId}",
+            SystemCode = effectiveSystemId == _configuredSystemId ? _configuredSystemCode : $"Sistema #{effectiveSystemId}",
             IdSystem = effectiveSystemId,
             Items = snapshot,
             Total = snapshot.Count
@@ -747,7 +755,7 @@ public sealed class MockUserAdminService : IUserAdminProviderService
             item.DateModification = now;
             item.UserModification = executingUser;
 
-            var effectiveSystemId = MockSystemId;
+            var effectiveSystemId = _configuredSystemId;
             _userSystemLinks.Add((item.IdUser, effectiveSystemId));
             var idUserSystem = _nextUserSystemId++;
 
@@ -900,7 +908,7 @@ public sealed class MockUserAdminService : IUserAdminProviderService
                     new BackendErrorDto(StatusCodes.Status404NotFound, "El usuario solicitado no existe."));
             }
 
-            if (disassociateIds.Contains(MockSystemId))
+            if (disassociateIds.Contains(_configuredSystemId))
             {
                 if (!_sessionStore.TryGetUsername(token, out var sessionUsername) ||
                     string.IsNullOrWhiteSpace(sessionUsername))
@@ -1015,7 +1023,7 @@ public sealed class MockUserAdminService : IUserAdminProviderService
         };
     }
 
-    private static int ResolveEffectiveSystemId(int? _) => MockSystemId;
+    private int ResolveEffectiveSystemId(int? _) => _configuredSystemId;
 
     private async Task EnsureInitializedAsync(CancellationToken cancellationToken)
     {
