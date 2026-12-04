@@ -6,7 +6,7 @@
 | **Rama Git** | `auth-user-locked` |
 | **Requerimiento** | [Requerimiento_AuthUserLocked.md](file:///f:/LABORATORIO/2026/VogelTestMicroID/reqs/Requerimiento_AuthUserLocked.md) |
 | **Fecha** | 2026-12-04 |
-| **Estado General** | En ejecución (Fase 3 completada) |
+| **Estado General** | En ejecución (Fase 4 completada) |
 
 ---
 
@@ -18,8 +18,8 @@
 | **Fase 1** | Contratos compartidos (`Vogel.Shared`) y datos Mock (`MockDataService`) | `vogel-bff-integration` | Completada |
 | **Fase 2** | Integración BFF (`Vogel.Server`): `MicroIdAuthService`, `MockAuthProviderService`, modelos MicroID y `SessionController` | `vogel-bff-integration` | Completada |
 | **Fase 3** | Frontend Blazor (`Vogel.Client`): `SessionState`, `AuthenticationService`, `LoginView`, `AuthGuard`, `MainLayout`, `ChangePasswordView` y `SessionExpirationHttpHandler` | `vogel-blazor-client` | Completada |
-| **Fase 4** | Pruebas automatizadas unitarias, BFF y bUnit (`Vogel.Tests`) | `vogel-bff-integration` / `vogel-blazor-client` | En progreso |
-| **Fase 5** | Auditoría de Seguridad de la Información (InfoSec) | `vogel-infosec-guardian` | Pendiente |
+| **Fase 4** | Pruebas automatizadas unitarias, BFF y bUnit (`Vogel.Tests`) | `vogel-bff-integration` / `vogel-blazor-client` | Completada |
+| **Fase 5** | Auditoría de Seguridad de la Información (InfoSec) | `vogel-infosec-guardian` | En progreso |
 | **Fase 6** | Verificación QA End-to-End (compilación, tests, flujo real con MicroID y modo Mock) | `vogel-qa-verifier` | Pendiente |
 | **Fase 7** | Archivo en `VogelTestMicroID-Docs`, limpieza de `reqs/` y apertura de PR hacia `main` | `vogel-req-analyst` | Pendiente |
 
@@ -79,15 +79,15 @@
 - [x] **T3.8** Verificar que ningún archivo de `AdmUser` (`AdmUserForm`, `AdmUserCapture`, `AdmUserList`, `AdmUserFilter`, `AdmUserInfo`) haya sido modificado ni exponga `locked`.
 
 ### Fase 4: Pruebas Automatizadas (`Vogel.Tests`)
-- [ ] **T4.1** Agregar pruebas unitarias de `MicroIdAuthService` (`Api`) cubriendo:
+- [x] **T4.1** Agregar pruebas unitarias de `MicroIdAuthService` (`Api`) cubriendo:
   - Login con `locked = 'S'` → `403` con mensaje esperado.
   - Login con `locked = 'P'` → `200` con `User.Locked = "P"`, `Privileges = []`, sin invocar `/user/get` ni servicios admin.
   - Login con `locked = 'N'` → comportamiento normal sin regresión.
   - `ChangePasswordAsync` enviando `username` (derivado del JWT) directamente a `POST /user/changepw` sin llamar a `POST /user/get`, incluyendo errores `ERR_USER_LOCKED`, `ERR_AUTH_FAILED` y `ERR_PASSWORD_POLICY`.
   - `GetPrivilegesAsync` con `ERR_USER_LOCKED` → `403`.
-- [ ] **T4.2** Agregar pruebas unitarias de `MockAuthProviderService` y `MockDataService` cubriendo `'S'`, `'P'` (login restringido, bloqueo de `GetPrivilegesAsync`, cambio de clave exitoso y transición `'P' -> 'N'`, y re-login posterior con privilegios) y `'N'`.
-- [ ] **T4.3** Agregar pruebas de cliente (`Vogel.Client` — `SessionState`, `AuthGuard`, `LoginView`, `ChangePasswordView`, `MainLayout`, `SessionExpirationHttpHandler`) cubriendo `CA-01` a `CA-08`.
-- [ ] **T4.4** Ejecutar `dotnet build` y `dotnet test` asegurando 100% de pruebas en verde y cero regresiones.
+- [x] **T4.2** Agregar pruebas unitarias de `MockAuthProviderService` y `MockDataService` cubriendo `'S'`, `'P'` (login restringido, bloqueo de `GetPrivilegesAsync`, cambio de clave exitoso y transición `'P' -> 'N'`, y re-login posterior con privilegios) y `'N'`.
+- [x] **T4.3** Agregar pruebas de cliente (`Vogel.Client` — `SessionState`, `AuthGuard`, `LoginView`, `ChangePasswordView`, `MainLayout`, `SessionExpirationHttpHandler`) cubriendo `CA-01` a `CA-08`.
+- [x] **T4.4** Ejecutar `dotnet build` y `dotnet test` asegurando 100% de pruebas en verde y cero regresiones.
 
 ### Fase 5: Auditoría InfoSec (`vogel-infosec-guardian`)
 - [ ] **T5.1** Ejecutar revisión exhaustiva de seguridad sobre todos los cambios de la rama `auth-user-locked` (fail-closed en `'P'` y `'S'`, anti-BOLA/IDOR en `/change-password`, manejo de tokens y logs, ausencia de URLs hardcodeadas, `AuthGuard` y cierre limpio de sesión).
@@ -111,3 +111,4 @@
 | 2026-12-04 | Fase 1 | Completada (`Vogel.Shared`): `UserLockStatus`, `User.Locked`, `IMockDataService`/`MockDataService` (`pending_pw_user`, `locked_user`, `ChangePasswordAsync`). Build 0 errores, 262/262 tests OK. |
 | 2026-12-04 | Fase 2 | Completada (`Vogel.Server`): `ERR_USER_LOCKED`, modelos MicroID (`locked`, `username` en `MicroIdChangePasswordRequest`), `MicroIdAuthService` y `MockAuthProviderService` con estados `'N'`/`'P'`/`'S'`. Build 0 errores, 262/262 tests OK. |
 | 2026-12-04 | Fase 3 | Completada (`Vogel.Client`): `SessionState`, `SessionValidationService`, `AuthenticationService`, `SessionExpirationHttpHandler`, `LoginView`, `AuthGuard`, `MainLayout`, `ChangePasswordView`. `AdmUser` intacto. Build 0 errores, 262/262 tests OK. |
+| 2026-12-04 | Fase 4 | Completada (`Vogel.Tests`): +45 pruebas nuevas (`MicroIdAuthServiceLockedTests`, `MockAuthProviderLockedTests`, `AuthUserLockedClientTests`). Build 0 errores, 307/307 tests OK. |
