@@ -16,7 +16,7 @@
 | **Fase 3** | Controlador BFF (`UsersController`) con RBAC, rate-limiting y doble barrera `MICROID` | ✅ Completada | Desarrollo |
 | **Fase 4** | Estado Frontend (`IAdmUserStateService`, `AdmUserStateService`) e íconos SVG (`chevron-left`, `chevron-right`) | ✅ Completada | Desarrollo |
 | **Fase 5** | Vistas Frontend (`AdmUserFilter`, `AdmUserForm` predictivo + desasociación, `AdmUserSystemsModal`) y estilos CSS | ✅ Completada | Desarrollo |
-| **Fase 6** | Pruebas unitarias y de integración (`Vogel.Tests`) | ⬜ Pendiente | Desarrollo |
+| **Fase 6** | Pruebas unitarias y de integración (`Vogel.Tests`) | ✅ Completada | Desarrollo |
 | **Fase 7** | Auditoría de Seguridad de la Información (InfoSec) | ⬜ Pendiente | `@vogel-infosec-guardian` |
 | **Fase 8** | Verificación QA End-to-End (Desktop + Mobile, Mock/Api) | ⬜ Pendiente | `@vogel-qa-verifier` |
 | **Pausa** | **Revisión y aprobación explícita del usuario antes del cierre** | ⬜ Pendiente | Usuario |
@@ -85,11 +85,11 @@
 - [x] **T5.4** Agregar estilos CSS en `Vogel.Client/wwwroot/css/` (dropdown predictivo con clase roja para inactivos, barra de acciones izquierda/derecha, modal flotante de 2 paneles responsivo Desktop/Mobile).
 
 ### Fase 6: Pruebas Unitarias y de Integración (`Vogel.Tests`)
-- [ ] **T6.1** Agregar pruebas en `Vogel.Tests/` cubriendo:
+- [x] **T6.1** Agregar pruebas en `Vogel.Tests/` cubriendo:
   - `MicroIdUserAdminService`: `SearchGlobalUsersAsync` (`id_system = null`, máx. 5, activos + inactivos), `EnrollExistingUserAsync` (activo vs inactivo con y sin `ConfirmReactivate`), `DeactivateUserAsync` (solo `POST /sysusr/delete`, bloqueo auto-desasociación), `GetUserSystemsAsync` y `SyncUserSystemsAsync`.
   - `MockUserAdminService`: paridad completa de búsqueda global, matrícula/reactivación, desasociación y sincronización de sistemas.
   - `UsersController`: autorización RBAC granular y doble barrera `403 Forbidden` en `/api/users/{id}/systems` cuando `SystemId != "MICROID"` o usuario no es `IsMicroIdSystemAdmin`.
-- [ ] **T6.2** Ejecutar `dotnet build` y `dotnet test` con 0 errores y 100% de pruebas en verde.
+- [x] **T6.2** Ejecutar `dotnet build` y `dotnet test` con 0 errores y 100% de pruebas en verde.
 
 ### Fase 7: Auditoría InfoSec (`@vogel-infosec-guardian`)
 - [ ] **T7.1** Invocar `@vogel-infosec-guardian` sobre los cambios de la rama `adm-user-multisystem-ux` (OWASP A01, anti-BOLA, CWE-209, exclusión estricta DOM, anti-self-lockout, cero URLs/secretos).
