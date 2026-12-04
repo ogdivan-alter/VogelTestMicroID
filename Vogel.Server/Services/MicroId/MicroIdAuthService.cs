@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Vogel.Server.Configuration;
 using Vogel.Server.Models.MicroId;
 using Vogel.Shared.DTOs;
+using Vogel.Shared.Enums;
 using Vogel.Shared.Models;
 
 namespace Vogel.Server.Services.MicroId;
@@ -16,6 +17,7 @@ namespace Vogel.Server.Services.MicroId;
 public sealed class MicroIdAuthService : IAuthProviderService
 {
     private const string SystemAdminModuleAction = "admsec/system";
+    private const string SecurityLockedMessage = "El usuario se encuentra bloqueado por seguridad. Contacte al administrador del sistema.";
     private static readonly string[] AdminOnlySecurityModuleActions =
     [
         "admsec/priv",
@@ -123,6 +125,59 @@ public sealed class MicroIdAuthService : IAuthProviderService
         }
 
         var token = loginResult.Data.Token;
+        var normalizedLock = UserLockStatus.Normalize(loginResult.Data.Locked);
+
+        if (UserLockStatus.IsSecurityLocked(normalizedLock))
+        {
+            _logger.LogWarning(
+                "Autenticación MicroID rechazada para usuario '{Username}': usuario bloqueado por seguridad (locked = S).",
+                safeUsername);
+
+            return new AuthLoginResult(
+                false,
+                StatusCodes.Status403Forbidden,
+                SecurityLockedMessage,
+                null,
+                null);
+        }
+
+        if (UserLockStatus.IsPendingPasswordChange(normalizedLock))
+        {
+            var restrictedUser = new User
+            {
+                Username = trimmedUsername,
+                Name = trimmedUsername,
+                Avatar = string.Empty,
+                TypeAuthentication = "INTERNA",
+                AllowPasswordChange = true,
+                BaseRole = "Único",
+                IsMicroIdSystemAdmin = false,
+                IsSystemAdmin = false,
+                Locked = UserLockStatus.PendingPasswordChange,
+                Privileges = new List<Privilege>()
+            };
+
+            _logger.LogInformation(
+                "Autenticación MicroID en modo restringido (locked = P) para usuario '{Username}': requiere cambio obligatorio de contraseña.",
+                safeUsername);
+
+            return new AuthLoginResult(true, StatusCodes.Status200OK, string.Empty, restrictedUser, token);
+        }
+
+        if (!string.Equals(normalizedLock, UserLockStatus.None, StringComparison.Ordinal))
+        {
+            _logger.LogWarning(
+                "Autenticación MicroID rechazada (fail-closed) para usuario '{Username}': estado de bloqueo no reconocido '{Locked}'.",
+                safeUsername,
+                SanitizeForLog(normalizedLock));
+
+            return new AuthLoginResult(
+                false,
+                StatusCodes.Status403Forbidden,
+                SecurityLockedMessage,
+                null,
+                null);
+        }
 
         if (loginResult.Data.Privileges is null || loginResult.Data.Privileges.Count == 0)
         {
@@ -186,6 +241,7 @@ public sealed class MicroIdAuthService : IAuthProviderService
             BaseRole = "Único",
             IsMicroIdSystemAdmin = isMicroIdSystemAdmin,
             IsSystemAdmin = isSystemAdmin,
+            Locked = UserLockStatus.None,
             Privileges = privileges
         };
 
@@ -342,34 +398,10 @@ public sealed class MicroIdAuthService : IAuthProviderService
 
         var safeUsername = SanitizeForLog(username);
 
-        // Anti-BOLA/IDOR: resolver id_user exclusivamente desde el perfil del token Bearer autenticado
-        var userResult = await _apiClient.PostAsync<GetUserRequest, UserDetailResponse>(
-            "user/get",
-            new GetUserRequest(Username: username),
-            bearerToken: bearerToken,
-            cancellationToken: cancellationToken);
-
-        if (!userResult.IsSuccess || userResult.Data is null || userResult.Data.IdUser <= 0)
-        {
-            var (statusCode, errorMessage) = MapError(userResult.Code, userResult.StatusCode, userResult.Message);
-            _logger.LogWarning(
-                "No se pudo resolver id_user vía /user/get para cambio de contraseña de '{Username}' (StatusCode: {StatusCode}, Code: {Code}).",
-                safeUsername,
-                statusCode,
-                userResult.Code);
-
-            return new AuthChangePasswordResult(
-                false,
-                statusCode,
-                new ChangePasswordResponseDto
-                {
-                    Success = false,
-                    Message = errorMessage
-                });
-        }
-
+        // Anti-BOLA/IDOR: enviar username derivado exclusivamente del token Bearer autenticado,
+        // sin invocar /user/get (que MicroID bloquea con 403 ERR_USER_LOCKED cuando locked = 'P').
         var changePayload = new MicroIdChangePasswordRequest(
-            IdUser: userResult.Data.IdUser,
+            Username: username,
             CurrentPassword: request.CurrentPassword,
             VerificationCode: request.VerificationCode,
             NewPassword: request.NewPassword);
@@ -528,6 +560,7 @@ public sealed class MicroIdAuthService : IAuthProviderService
         return code switch
         {
             MicroIdResponseCodes.AuthFailed => (StatusCodes.Status401Unauthorized, "Usuario o Clave incorrectos"),
+            MicroIdResponseCodes.UserLocked => (StatusCodes.Status403Forbidden, SecurityLockedMessage),
             MicroIdResponseCodes.InactiveMaster or MicroIdResponseCodes.SystemMismatch =>
                 ((int)httpStatus is >= 400 and < 500 ? (int)httpStatus : StatusCodes.Status403Forbidden, rawMessage),
             MicroIdResponseCodes.EmptyEffectiveList =>
@@ -548,8 +581,12 @@ public sealed class MicroIdAuthService : IAuthProviderService
         {
             MicroIdResponseCodes.PasswordPolicy =>
                 (StatusCodes.Status400BadRequest, string.IsNullOrWhiteSpace(rawMessage) ? "La nueva contraseña no cumple la política de seguridad." : rawMessage),
+            MicroIdResponseCodes.IncompatibleSysauth =>
+                (StatusCodes.Status400BadRequest, string.IsNullOrWhiteSpace(rawMessage) ? "El usuario no tiene habilitado el cambio de contraseña local." : rawMessage),
             MicroIdResponseCodes.AuthFailed =>
                 (StatusCodes.Status401Unauthorized, string.IsNullOrWhiteSpace(rawMessage) ? "Credenciales actuales inválidas o sesión expirada." : rawMessage),
+            MicroIdResponseCodes.UserLocked =>
+                (StatusCodes.Status403Forbidden, SecurityLockedMessage),
             MicroIdResponseCodes.IdpCommunication or MicroIdResponseCodes.InternalServer =>
                 (StatusCodes.Status502BadGateway, "Error de comunicación con el servicio de identidad."),
             _ => ((int)httpStatus >= 400 ? (int)httpStatus : StatusCodes.Status400BadRequest, rawMessage)
@@ -565,6 +602,8 @@ public sealed class MicroIdAuthService : IAuthProviderService
         {
             MicroIdResponseCodes.AuthFailed =>
                 (StatusCodes.Status401Unauthorized, string.IsNullOrWhiteSpace(rawMessage) ? "Sesión inválida o expirada." : rawMessage),
+            MicroIdResponseCodes.UserLocked =>
+                (StatusCodes.Status403Forbidden, "El usuario se encuentra bloqueado y no puede acceder a este recurso."),
             MicroIdResponseCodes.InactiveMaster or MicroIdResponseCodes.SystemMismatch or MicroIdResponseCodes.EmptyEffectiveList =>
                 (StatusCodes.Status403Forbidden, rawMessage),
             MicroIdResponseCodes.IdpCommunication or MicroIdResponseCodes.InternalServer =>

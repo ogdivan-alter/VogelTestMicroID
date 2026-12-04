@@ -46,6 +46,7 @@ public static class MicroIdResponseCodes
     public const string InvalidSystemKey = "ERR_INVALID_SYSTEM_KEY";
     public const string TimestampOutOfRange = "ERR_TIMESTAMP_OUT_OF_RANGE";
     public const string AuthFailed = "ERR_AUTH_FAILED";
+    public const string UserLocked = "ERR_USER_LOCKED";
     public const string IpNotAllowed = "ERR_IP_NOT_ALLOWED";
     public const string SelfRegDisabled = "ERR_SELF_REG_DISABLED";
     public const string InactiveMaster = "ERR_INACTIVE_MASTER";

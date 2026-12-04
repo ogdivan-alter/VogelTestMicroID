@@ -1,4 +1,5 @@
 using Vogel.Shared.DTOs;
+using Vogel.Shared.Enums;
 using Vogel.Shared.Models;
 
 namespace Vogel.Shared.Services;
@@ -11,8 +12,16 @@ public class MockDataService : IMockDataService
 {
     public const int MicroIdBaseSystemId = 1;
     public const string MicroIdBaseSystemAlias = "MICROID";
+    public const string SecurityLockedMessage = "El usuario se encuentra bloqueado por seguridad. Contacte al administrador del sistema.";
 
-    private readonly List<(User User, string Password)> _mockUsers;
+    private sealed class MockUserRecord(User user, string password)
+    {
+        public User User { get; } = user;
+        public string Password { get; set; } = password;
+    }
+
+    private readonly object _usersLock = new();
+    private readonly List<MockUserRecord> _mockUsers;
     private readonly List<Privilege> _mockPrivileges;
     private readonly List<Privilege> _defaultSecurityPrivileges;
     private readonly List<BlockWork> _mockBlockWorks;
@@ -152,10 +161,10 @@ public class MockDataService : IMockDataService
         };
 
         // 2. Definición de Usuarios simulados (autenticación y matriz RBAC por perfil)
-        _mockUsers = new List<(User User, string Password)>
+        _mockUsers = new List<MockUserRecord>
         {
             // Usuario jdoe: administrador de MICROID con CRUD completo en todos los módulos de Seguridad
-            (
+            new(
                 new User
                 {
                     Username = "jdoe",
@@ -164,12 +173,13 @@ public class MockDataService : IMockDataService
                     TypeAuthentication = "INTERNA",
                     AllowPasswordChange = true,
                     BaseRole = "Único",
+                    Locked = UserLockStatus.None,
                     Privileges = BuildSecurityUserPrivileges(read: true, create: true, modify: true, delete: true)
                 },
                 "SecurePassword123!"
             ),
             // Usuario admin: administrador de MICROID con CRUD completo en todos los módulos de Seguridad
-            (
+            new(
                 new User
                 {
                     Username = "admin",
@@ -178,12 +188,13 @@ public class MockDataService : IMockDataService
                     TypeAuthentication = "INTERNA",
                     AllowPasswordChange = true,
                     BaseRole = "Único",
+                    Locked = UserLockStatus.None,
                     Privileges = BuildSecurityUserPrivileges(read: true, create: true, modify: true, delete: true)
                 },
                 "Vogel2026*"
             ),
             // Usuario con autenticación externa y cambio de clave deshabilitado
-            (
+            new(
                 new User
                 {
                     Username = "external_user",
@@ -192,12 +203,13 @@ public class MockDataService : IMockDataService
                     TypeAuthentication = "EXTERNAL",
                     AllowPasswordChange = false,
                     BaseRole = "Único",
+                    Locked = UserLockStatus.None,
                     Privileges = _mockPrivileges.Where(p => p.Id != 2014).Select(ClonePrivilege).ToList()
                 },
                 "External2026*"
             ),
             // Usuario RBAC de prueba: solo lectura sobre adm_priv, adm_system, adm_role y adm_user
-            (
+            new(
                 new User
                 {
                     Username = "readonly_user",
@@ -206,12 +218,13 @@ public class MockDataService : IMockDataService
                     TypeAuthentication = "INTERNA",
                     AllowPasswordChange = true,
                     BaseRole = "Único",
+                    Locked = UserLockStatus.None,
                     Privileges = BuildSecurityUserPrivileges(read: true, create: false, modify: false, delete: false)
                 },
                 "ReadOnly2026*"
             ),
             // Usuario RBAC de prueba: lectura e inactivación sobre adm_priv, adm_system, adm_role y adm_user
-            (
+            new(
                 new User
                 {
                     Username = "read_delete_user",
@@ -220,12 +233,13 @@ public class MockDataService : IMockDataService
                     TypeAuthentication = "INTERNA",
                     AllowPasswordChange = true,
                     BaseRole = "Único",
+                    Locked = UserLockStatus.None,
                     Privileges = BuildSecurityUserPrivileges(read: true, create: false, modify: false, delete: true)
                 },
                 "ReadDelete2026*"
             ),
             // Usuario RBAC de prueba: solo creación (sin lectura) sobre adm_priv, adm_system, adm_role y adm_user
-            (
+            new(
                 new User
                 {
                     Username = "create_only_user",
@@ -234,6 +248,7 @@ public class MockDataService : IMockDataService
                     TypeAuthentication = "INTERNA",
                     AllowPasswordChange = true,
                     BaseRole = "Único",
+                    Locked = UserLockStatus.None,
                     Privileges = BuildSecurityUserPrivileges(read: false, create: true, modify: false, delete: false)
                 },
                 "CreateOnly2026*"
@@ -241,7 +256,7 @@ public class MockDataService : IMockDataService
             // Usuario de prueba para CA-01 / CA-02:
             // Posee explícitamente el privilegio /admsec/system con Read/Create/Modify/Delete = true,
             // pero NO tiene rol con is_admin = true en el sistema MICROID (IdSystem = 1).
-            (
+            new(
                 new User
                 {
                     Username = "non_admin_sys_user",
@@ -250,9 +265,40 @@ public class MockDataService : IMockDataService
                     TypeAuthentication = "INTERNA",
                     AllowPasswordChange = true,
                     BaseRole = "Único",
+                    Locked = UserLockStatus.None,
                     Privileges = BuildSecurityUserPrivileges(read: true, create: true, modify: true, delete: true)
                 },
                 "NonAdminSys2026*"
+            ),
+            // Usuario de prueba en estado locked = 'P' (cambio obligatorio de contraseña inicial pendiente)
+            new(
+                new User
+                {
+                    Username = "pending_pw_user",
+                    Name = "Usuario Cambio Clave Pendiente",
+                    Avatar = null,
+                    TypeAuthentication = "INTERNA",
+                    AllowPasswordChange = true,
+                    BaseRole = "Único",
+                    Locked = UserLockStatus.PendingPasswordChange,
+                    Privileges = _mockPrivileges.Select(ClonePrivilege).ToList()
+                },
+                "TempPass2026*"
+            ),
+            // Usuario de prueba en estado locked = 'S' (bloqueado por seguridad)
+            new(
+                new User
+                {
+                    Username = "locked_user",
+                    Name = "Usuario Bloqueado Seguridad",
+                    Avatar = null,
+                    TypeAuthentication = "INTERNA",
+                    AllowPasswordChange = true,
+                    BaseRole = "Único",
+                    Locked = UserLockStatus.Security,
+                    Privileges = _mockPrivileges.Select(ClonePrivilege).ToList()
+                },
+                "Locked2026*"
             )
         };
 
@@ -636,33 +682,146 @@ public class MockDataService : IMockDataService
 
     public Task<LoginResponseDto> AuthenticateAsync(LoginRequestDto request)
     {
-        var found = _mockUsers.FirstOrDefault(u =>
-            string.Equals(u.User.Username, request.Username, StringComparison.OrdinalIgnoreCase));
-
-        if (found.User == null || found.Password != request.Password)
+        lock (_usersLock)
         {
+            var found = _mockUsers.FirstOrDefault(u =>
+                string.Equals(u.User.Username, request.Username, StringComparison.OrdinalIgnoreCase));
+
+            if (found is null || !string.Equals(found.Password, request.Password, StringComparison.Ordinal))
+            {
+                return Task.FromResult(new LoginResponseDto
+                {
+                    Success = false,
+                    Message = "Usuario o Clave incorrectos",
+                    User = null
+                });
+            }
+
+            if (found.User.IsSecurityLocked)
+            {
+                return Task.FromResult(new LoginResponseDto
+                {
+                    Success = false,
+                    Message = SecurityLockedMessage,
+                    User = null
+                });
+            }
+
+            var clonedUser = CloneUser(found.User);
+            if (clonedUser.IsPendingPasswordChange)
+            {
+                // Fail-closed: sesión restringida únicamente para cambio obligatorio de contraseña.
+                clonedUser.Privileges = new List<Privilege>();
+                clonedUser.IsMicroIdSystemAdmin = false;
+                clonedUser.IsSystemAdmin = false;
+                clonedUser.AllowPasswordChange = true;
+                clonedUser.TypeAuthentication = "INTERNA";
+            }
+
             return Task.FromResult(new LoginResponseDto
             {
-                Success = false,
-                Message = "Usuario o Clave incorrectos",
-                User = null
+                Success = true,
+                Message = "Autenticación exitosa",
+                User = clonedUser
             });
         }
-
-        return Task.FromResult(new LoginResponseDto
-        {
-            Success = true,
-            Message = "Autenticación exitosa",
-            User = CloneUser(found.User)
-        });
     }
 
     public Task<User?> GetUserByUsernameAsync(string username)
     {
-        var user = _mockUsers.FirstOrDefault(u =>
-            string.Equals(u.User.Username, username, StringComparison.OrdinalIgnoreCase)).User;
+        lock (_usersLock)
+        {
+            var user = _mockUsers.FirstOrDefault(u =>
+                string.Equals(u.User.Username, username, StringComparison.OrdinalIgnoreCase))?.User;
 
-        return Task.FromResult(user is null ? null : CloneUser(user));
+            return Task.FromResult(user is null ? null : CloneUser(user));
+        }
+    }
+
+    public Task<MockChangePasswordResult> ChangePasswordAsync(
+        string username,
+        string currentPassword,
+        string newPassword)
+    {
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            return Task.FromResult(new MockChangePasswordResult(
+                false,
+                401,
+                "Sesión no válida o usuario no encontrado."));
+        }
+
+        if (string.IsNullOrWhiteSpace(currentPassword) || string.IsNullOrWhiteSpace(newPassword))
+        {
+            return Task.FromResult(new MockChangePasswordResult(
+                false,
+                400,
+                "Debe proporcionar la contraseña actual y la nueva contraseña."));
+        }
+
+        lock (_usersLock)
+        {
+            var record = _mockUsers.FirstOrDefault(u =>
+                string.Equals(u.User.Username, username.Trim(), StringComparison.OrdinalIgnoreCase));
+
+            if (record is null)
+            {
+                return Task.FromResult(new MockChangePasswordResult(
+                    false,
+                    401,
+                    "Sesión no válida o usuario no encontrado."));
+            }
+
+            var normalizedLock = UserLockStatus.Normalize(record.User.Locked);
+
+            if (record.User.IsSecurityLocked)
+            {
+                return Task.FromResult(new MockChangePasswordResult(
+                    false,
+                    403,
+                    SecurityLockedMessage,
+                    UserLockStatus.Security));
+            }
+
+            if (!record.User.AllowPasswordChange)
+            {
+                return Task.FromResult(new MockChangePasswordResult(
+                    false,
+                    400,
+                    "El usuario no tiene habilitado el cambio de contraseña local.",
+                    normalizedLock));
+            }
+
+            if (!string.Equals(record.Password, currentPassword, StringComparison.Ordinal))
+            {
+                return Task.FromResult(new MockChangePasswordResult(
+                    false,
+                    401,
+                    "La contraseña actual es incorrecta.",
+                    normalizedLock));
+            }
+
+            if (newPassword.Length < 8)
+            {
+                return Task.FromResult(new MockChangePasswordResult(
+                    false,
+                    400,
+                    "La nueva contraseña debe tener al menos 8 caracteres.",
+                    normalizedLock));
+            }
+
+            record.Password = newPassword;
+            if (record.User.IsPendingPasswordChange)
+            {
+                record.User.Locked = UserLockStatus.None;
+            }
+
+            return Task.FromResult(new MockChangePasswordResult(
+                true,
+                200,
+                "Contraseña actualizada exitosamente.",
+                UserLockStatus.Normalize(record.User.Locked)));
+        }
     }
 
     public Task<List<Privilege>> GetRootPrivilegesAsync()
@@ -960,6 +1119,8 @@ public class MockDataService : IMockDataService
         AllowPasswordChange = source.AllowPasswordChange,
         BaseRole = source.BaseRole,
         IsMicroIdSystemAdmin = source.IsMicroIdSystemAdmin,
+        IsSystemAdmin = source.IsSystemAdmin,
+        Locked = UserLockStatus.Normalize(source.Locked),
         Privileges = source.Privileges?.Select(ClonePrivilege).ToList() ?? new List<Privilege>()
     };
 

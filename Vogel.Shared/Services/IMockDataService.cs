@@ -1,7 +1,17 @@
 using Vogel.Shared.DTOs;
+using Vogel.Shared.Enums;
 using Vogel.Shared.Models;
 
 namespace Vogel.Shared.Services;
+
+/// <summary>
+/// Resultado de la operación simulada de cambio de contraseña en modo Mock.
+/// </summary>
+public sealed record MockChangePasswordResult(
+    bool Success,
+    int StatusCode,
+    string Message,
+    string Locked = UserLockStatus.None);
 
 /// <summary>
 /// Contrato del servicio de datos simulados (Mock) para usuarios, privilegios, sistemas, roles y bloques de trabajo.
@@ -87,4 +97,11 @@ public interface IMockDataService
     /// especificado (activo) y posee al menos un rol activo de administrador en dicho sistema.
     /// </summary>
     Task<bool> HasActiveSystemAdminRoleAsync(string username, int idSystem);
+
+    /// <summary>
+    /// Simula el cambio de contraseña de un usuario en memoria: valida la contraseña actual,
+    /// rechaza usuarios bloqueados por seguridad (<c>locked = 'S'</c>) o con autenticación externa,
+    /// actualiza la contraseña y transiciona <c>locked</c> de <c>'P'</c> a <c>'N'</c>.
+    /// </summary>
+    Task<MockChangePasswordResult> ChangePasswordAsync(string username, string currentPassword, string newPassword);
 }

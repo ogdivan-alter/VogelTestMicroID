@@ -20,6 +20,17 @@
         <h2>Iniciar Sesión</h2>
         <p class="login-subtitle">Ingrese sus credenciales para acceder al sistema.</p>
 
+        @if (!string.IsNullOrEmpty(SuccessMessage))
+        {
+            <div id="login-success-alert"
+                 class="alert alert-success"
+                 role="status"
+                 aria-live="polite"
+                 style="background: rgba(46, 204, 113, 0.15); border: 1px solid var(--vogel-success); color: var(--vogel-success); padding: 0.75rem 1rem; border-radius: var(--radius-sm); margin-bottom: 1.25rem;">
+                @SuccessMessage
+            </div>
+        }
+
         <!-- ===== Componente Login ===== -->
         <Login @ref="LoginComponent"
                IsLoading="@IsLoading"

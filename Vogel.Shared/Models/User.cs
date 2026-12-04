@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using Vogel.Shared.Enums;
+
 namespace Vogel.Shared.Models;
 
 /// <summary>
@@ -54,4 +57,21 @@ public class User
     /// en el cual inició sesión. Calculado exclusivamente en el servidor (BFF); por defecto false (fail-closed).
     /// </summary>
     public bool IsSystemAdmin { get; set; }
+
+    /// <summary>
+    /// Estado de bloqueo de autenticación del usuario ('N' = Sin bloqueo, 'P' = Pendiente de cambio de clave, 'S' = Bloqueado por seguridad).
+    /// </summary>
+    public string Locked { get; set; } = UserLockStatus.None;
+
+    /// <summary>
+    /// Indica si el usuario tiene pendiente el cambio obligatorio de contraseña inicial (<c>locked = 'P'</c>).
+    /// </summary>
+    [JsonIgnore]
+    public bool IsPendingPasswordChange => UserLockStatus.IsPendingPasswordChange(Locked);
+
+    /// <summary>
+    /// Indica si el usuario se encuentra bloqueado por seguridad (<c>locked = 'S'</c>).
+    /// </summary>
+    [JsonIgnore]
+    public bool IsSecurityLocked => UserLockStatus.IsSecurityLocked(Locked);
 }

@@ -79,6 +79,8 @@ public sealed class SessionExpirationHttpHandler : DelegatingHandler
                normalized.Equals("api/v1/auth/login", StringComparison.OrdinalIgnoreCase) ||
                normalized.Equals("api/auth/logout", StringComparison.OrdinalIgnoreCase) ||
                normalized.Equals("api/v1/auth/logout", StringComparison.OrdinalIgnoreCase) ||
+               normalized.Equals("api/auth/change-password", StringComparison.OrdinalIgnoreCase) ||
+               normalized.Equals("api/v1/auth/change-password", StringComparison.OrdinalIgnoreCase) ||
                normalized.Equals("api/session/validate", StringComparison.OrdinalIgnoreCase) ||
                normalized.Equals("api/logs", StringComparison.OrdinalIgnoreCase);
     }

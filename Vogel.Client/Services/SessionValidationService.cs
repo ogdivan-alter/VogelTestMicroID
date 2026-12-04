@@ -94,16 +94,20 @@ public class SessionValidationService : ISessionValidationService, IDisposable
         }
     }
 
-    public async Task<bool> EstablishSessionAsync()
+    public Task<bool> EstablishSessionAsync() => EstablishSessionAsync(skipTokenValidation: false);
+
+    public async Task<bool> EstablishSessionAsync(bool skipTokenValidation)
     {
         try
         {
-            var token = await _sessionStorage.GetItemDecryptedAsync(BackendTokenKey);
-
             using var request = new HttpRequestMessage(HttpMethod.Get, "api/session/validate");
-            if (!string.IsNullOrWhiteSpace(token))
+            if (!skipTokenValidation)
             {
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                var token = await _sessionStorage.GetItemDecryptedAsync(BackendTokenKey);
+                if (!string.IsNullOrWhiteSpace(token))
+                {
+                    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                }
             }
 
             var response = await _httpClient.SendAsync(request);
@@ -129,8 +133,18 @@ public class SessionValidationService : ISessionValidationService, IDisposable
             var newMarker = $"{validationResponse.ServerStartUtc.Ticks}:{validationResponse.InstanceId}";
             await _sessionStorage.SetItemEncryptedAsync(ServerMarkerKey, newMarker);
 
-            _lastResult = true;
-            _lastCheckedUtc = DateTime.UtcNow;
+            // Si se omitió la validación del token (p. ej. locked = 'P'), no poblar caché positiva de TTL
+            // para garantizar que cualquier llamada futura a EnsureValidAsync() valide contra el BFF.
+            if (skipTokenValidation)
+            {
+                _lastResult = false;
+                _lastCheckedUtc = DateTime.MinValue;
+            }
+            else
+            {
+                _lastResult = true;
+                _lastCheckedUtc = DateTime.UtcNow;
+            }
 
             Console.WriteLine($"[SessionValidation] Marcador establecido en BFF: '{newMarker}' | ttl: {validationResponse.TtlSeconds}s");
             return true;

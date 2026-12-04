@@ -1,4 +1,5 @@
 using Vogel.Shared.DTOs;
+using Vogel.Shared.Enums;
 using Vogel.Shared.Services;
 
 namespace Vogel.Server.Services;
@@ -57,6 +58,15 @@ public sealed class MockSystemAdminAuthorizationService : ISystemAdminAuthorizat
             return false;
         }
 
+        var user = await _mockDataService.GetUserByUsernameAsync(sessionUsername);
+        if (user is null ||
+            user.IsSecurityLocked ||
+            user.IsPendingPasswordChange ||
+            !string.Equals(UserLockStatus.Normalize(user.Locked), UserLockStatus.None, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
         return await _mockDataService.HasActiveMicroIdAdminRoleAsync(sessionUsername);
     }
 
@@ -83,6 +93,15 @@ public sealed class MockSystemAdminAuthorizationService : ISystemAdminAuthorizat
         {
             _logger.LogWarning(
                 "Discrepancia entre usuario de sesión Mock y username informado en IsConfiguredSystemAdminAsync. Acceso denegado (fail-closed).");
+            return false;
+        }
+
+        var user = await _mockDataService.GetUserByUsernameAsync(sessionUsername);
+        if (user is null ||
+            user.IsSecurityLocked ||
+            user.IsPendingPasswordChange ||
+            !string.Equals(UserLockStatus.Normalize(user.Locked), UserLockStatus.None, StringComparison.Ordinal))
+        {
             return false;
         }
 
@@ -212,6 +231,26 @@ public sealed class MockSystemAdminAuthorizationService : ISystemAdminAuthorizat
                 false,
                 StatusCodes.Status401Unauthorized,
                 new BackendErrorDto(StatusCodes.Status401Unauthorized, "Sesión no válida o expirada."));
+        }
+
+        if (user.IsSecurityLocked ||
+            user.IsPendingPasswordChange ||
+            !string.Equals(UserLockStatus.Normalize(user.Locked), UserLockStatus.None, StringComparison.Ordinal))
+        {
+            var normalizedLock = UserLockStatus.Normalize(user.Locked);
+            _logger.LogWarning(
+                "Autorización administrativa (Mock BFF) rechazada (403) para usuario '{Username}': estado de bloqueo '{Locked}'.",
+                safeUsername,
+                SanitizeForLog(normalizedLock));
+
+            var lockMessage = user.IsSecurityLocked
+                ? MockDataService.SecurityLockedMessage
+                : "El usuario se encuentra bloqueado y no puede acceder a módulos administrativos.";
+
+            return new SystemAdminAuthorizationResult(
+                false,
+                StatusCodes.Status403Forbidden,
+                new BackendErrorDto(StatusCodes.Status403Forbidden, lockMessage));
         }
 
         var isAuthorized = requireBaseMicroIdSystem
