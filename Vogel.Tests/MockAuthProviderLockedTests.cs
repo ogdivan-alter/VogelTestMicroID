@@ -355,5 +355,17 @@ public class MockAuthProviderLockedTests
         public Task<bool> HasActiveMicroIdAdminRoleAsync(string username) => inner.HasActiveMicroIdAdminRoleAsync(username);
         public Task<bool> HasActiveSystemAdminRoleAsync(string username, int idSystem) => inner.HasActiveSystemAdminRoleAsync(username, idSystem);
         public Task<MockChangePasswordResult> ChangePasswordAsync(string username, string currentPassword, string newPassword) => inner.ChangePasswordAsync(username, currentPassword, newPassword);
+        public Task<List<PrivilegeAdminItemDto>> GetAdminPrivilegesAsync(int? idSystem = null) => inner.GetAdminPrivilegesAsync(idSystem);
+        public Task<List<(int IdRole, int IdPrivilege, PrivilegeAccessDto Access)>> GetRolePrivilegeLinksAsync(int? idRole = null) => inner.GetRolePrivilegeLinksAsync(idRole);
+        public Task<MockDataOperationResult<List<UserRoleAssignmentItemDto>>> GetAssignableRolesAsync(int idSystem) => inner.GetAssignableRolesAsync(idSystem);
+        public Task<MockDataOperationResult<UserRolesResponseDto>> GetUserRolesAsync(int idUser, int idSystem) => inner.GetUserRolesAsync(idUser, idSystem);
+        public Task<MockDataOperationResult<SyncUserRolesResponseDto>> SyncUserRolesAsync(int idUser, int idSystem, SyncUserRolesRequestDto request) => inner.SyncUserRolesAsync(idUser, idSystem, request);
+        public Task<MockDataOperationResult<RolePrivilegesTreeResponseDto>> GetRolePrivilegesTreeAsync(int idRole, int? expectedIdSystem = null) => inner.GetRolePrivilegesTreeAsync(idRole, expectedIdSystem);
+        public Task<MockDataOperationResult<SyncRolePrivilegesResponseDto>> SyncRolePrivilegesAsync(int idRole, SyncRolePrivilegesRequestDto request, int? expectedIdSystem = null) => inner.SyncRolePrivilegesAsync(idRole, request, expectedIdSystem);
+        public Task<MockDataOperationResult<int>> ReparentPrivilegesAsync(int idSystem, IReadOnlyList<PrivilegeReparentItemDto> reparentChanges) => inner.ReparentPrivilegesAsync(idSystem, reparentChanges);
+        public Task UpsertAdminUserAsync(UserAdminItemDto user, IEnumerable<int>? linkedSystemIds = null) => inner.UpsertAdminUserAsync(user, linkedSystemIds);
+        public Task SetUserSystemLinkAsync(int idUser, int idSystem, bool isLinked) => inner.SetUserSystemLinkAsync(idUser, idSystem, isLinked);
+        public Task UpsertRoleAsync(RoleAdminItemDto role) => inner.UpsertRoleAsync(role);
+        public Task UpsertAdminPrivilegeAsync(PrivilegeAdminItemDto privilege) => inner.UpsertAdminPrivilegeAsync(privilege);
     }
 }

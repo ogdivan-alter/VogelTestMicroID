@@ -14,6 +14,22 @@ public sealed record MockChangePasswordResult(
     string Locked = UserLockStatus.None);
 
 /// <summary>
+/// Resultado tipado genérico para operaciones administrativas en memoria sobre <see cref="IMockDataService"/>.
+/// </summary>
+public sealed record MockDataOperationResult<T>(
+    bool Success,
+    int StatusCode,
+    T? Data,
+    string? ErrorMessage = null)
+{
+    public static MockDataOperationResult<T> Ok(T data, int statusCode = 200) =>
+        new(true, statusCode, data, null);
+
+    public static MockDataOperationResult<T> Fail(int statusCode, string errorMessage) =>
+        new(false, statusCode, default, errorMessage);
+}
+
+/// <summary>
 /// Contrato del servicio de datos simulados (Mock) para usuarios, privilegios, sistemas, roles y bloques de trabajo.
 /// Requerido para el modo AuthProvider = "Mock".
 /// </summary>
@@ -104,4 +120,79 @@ public interface IMockDataService
     /// actualiza la contraseña y transiciona <c>locked</c> de <c>'P'</c> a <c>'N'</c>.
     /// </summary>
     Task<MockChangePasswordResult> ChangePasswordAsync(string username, string currentPassword, string newPassword);
+
+    /// <summary>
+    /// Obtiene una copia del catálogo administrativo de privilegios en memoria (opcionalmente filtrado por sistema).
+    /// </summary>
+    Task<List<PrivilegeAdminItemDto>> GetAdminPrivilegesAsync(int? idSystem = null);
+
+    /// <summary>
+    /// Obtiene una copia de las asociaciones rol-privilegio (<c>role_privilege</c>) con su matriz <see cref="PrivilegeAccessDto"/>.
+    /// </summary>
+    Task<List<(int IdRole, int IdPrivilege, PrivilegeAccessDto Access)>> GetRolePrivilegeLinksAsync(int? idRole = null);
+
+    /// <summary>
+    /// Consulta todos los roles activos (<c>Status == "A"</c>) asignables pertenecientes al sistema indicado.
+    /// </summary>
+    Task<MockDataOperationResult<List<UserRoleAssignmentItemDto>>> GetAssignableRolesAsync(int idSystem);
+
+    /// <summary>
+    /// Consulta los roles activos asignados y disponibles de un usuario activo en el sistema indicado.
+    /// </summary>
+    Task<MockDataOperationResult<UserRolesResponseDto>> GetUserRolesAsync(int idUser, int idSystem);
+
+    /// <summary>
+    /// Sincroniza de forma atómica las asignaciones <c>user_role</c> de un usuario en un sistema,
+    /// validando usuario activo, sistema activo, pertenencia de roles activos al sistema y auto-asociación
+    /// en <c>user_system</c> con verificación de compatibilidad de <c>sysauth</c>.
+    /// </summary>
+    Task<MockDataOperationResult<SyncUserRolesResponseDto>> SyncUserRolesAsync(
+        int idUser,
+        int idSystem,
+        SyncUserRolesRequestDto request);
+
+    /// <summary>
+    /// Obtiene todos los privilegios activos del sistema al que pertenece el rol junto con su estado de asociación
+    /// y matriz <see cref="PrivilegeAccessDto"/>.
+    /// </summary>
+    Task<MockDataOperationResult<RolePrivilegesTreeResponseDto>> GetRolePrivilegesTreeAsync(
+        int idRole,
+        int? expectedIdSystem = null);
+
+    /// <summary>
+    /// Sincroniza de forma atómica los cambios de jerarquía (<c>ReparentChanges</c>) y las altas, modificaciones
+    /// y bajas en <c>role_privilege</c> para un rol activo, previniendo ciclos en el grafo resultante.
+    /// </summary>
+    Task<MockDataOperationResult<SyncRolePrivilegesResponseDto>> SyncRolePrivilegesAsync(
+        int idRole,
+        SyncRolePrivilegesRequestDto request,
+        int? expectedIdSystem = null);
+
+    /// <summary>
+    /// Reasigna en lote el <c>IdParent</c> de privilegios activos de un sistema (<c>0</c> = raíz),
+    /// validando existencia, estado activo, pertenencia al mismo <c>idSystem</c>, no auto-referencia y ausencia de ciclos.
+    /// </summary>
+    Task<MockDataOperationResult<int>> ReparentPrivilegesAsync(
+        int idSystem,
+        IReadOnlyList<PrivilegeReparentItemDto> reparentChanges);
+
+    /// <summary>
+    /// Inserta o actualiza un usuario administrativo en el almacén Mock compartido y opcionalmente vincula sistemas.
+    /// </summary>
+    Task UpsertAdminUserAsync(UserAdminItemDto user, IEnumerable<int>? linkedSystemIds = null);
+
+    /// <summary>
+    /// Agrega o elimina el vínculo <c>user_system</c> en el almacén Mock compartido.
+    /// </summary>
+    Task SetUserSystemLinkAsync(int idUser, int idSystem, bool isLinked);
+
+    /// <summary>
+    /// Inserta o actualiza un rol en el almacén Mock compartido.
+    /// </summary>
+    Task UpsertRoleAsync(RoleAdminItemDto role);
+
+    /// <summary>
+    /// Inserta o actualiza un privilegio administrativo en el almacén Mock compartido.
+    /// </summary>
+    Task UpsertAdminPrivilegeAsync(PrivilegeAdminItemDto privilege);
 }

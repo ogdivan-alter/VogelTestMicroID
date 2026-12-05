@@ -11,8 +11,8 @@
 | Fase | Descripción | Estado | Responsable |
 |---|---|---|---|
 | **Fase 0** | Levantamiento, rama Git y documentación en `reqs/` | Completada | Analista de Requerimientos |
-| **Fase 1** | Contratos compartidos en `Vogel.Shared` y soporte en `MockDataService` | En progreso | Backend / Shared |
-| **Fase 2** | BFF Backend (`Vogel.Server`): Interfaces, Controladores, Proveedores `Api` (MicroID) y `Mock` | Pendiente | Backend |
+| **Fase 1** | Contratos compartidos en `Vogel.Shared` y soporte en `MockDataService` | Completada | Backend / Shared |
+| **Fase 2** | BFF Backend (`Vogel.Server`): Interfaces, Controladores, Proveedores `Api` (MicroID) y `Mock` | En progreso | Backend |
 | **Fase 3** | Frontend Blazor (`Vogel.Client`): Estado, `AdmUserRolesModal` y botón `"Ver Roles"` en `AdmUserForm` | Pendiente | Frontend |
 | **Fase 4** | Frontend Blazor (`Vogel.Client`): Estado, `AdmRolePrivilegesModal` (Árbol + Drag & Drop + Panel Granular) y botón `"Ver Privilegios"` en `AdmRoleForm` | Pendiente | Frontend |
 | **Fase 5** | Pruebas automatizadas en `Vogel.Tests` (Backend `Api`/`Mock`, Controladores/RBAC y bUnit Frontend) | Pendiente | Desarrollo / QA |
@@ -34,15 +34,15 @@
 ---
 
 ### Fase 1: Contratos Compartidos (`Vogel.Shared`) y Datos Mock
-- [ ] **T1.1** Extender `Vogel.Shared/DTOs/UserAdminDtos.cs` con:
+- [x] **T1.1** Extender `Vogel.Shared/DTOs/UserAdminDtos.cs` con:
   - `UserRoleAssignmentItemDto`, `UserRolesResponseDto`, `SyncUserRolesRequestDto` (con `IValidatableObject` y `MaxRolesPerSync = 200`), `SyncUserRolesResponseDto`.
-- [ ] **T1.2** Extender `Vogel.Shared/DTOs/RoleAdminDtos.cs` con:
+- [x] **T1.2** Extender `Vogel.Shared/DTOs/RoleAdminDtos.cs` con:
   - `PrivilegeAccessDto` (7 permisos booleanos), `RolePrivilegeNodeDto`, `RolePrivilegesTreeResponseDto`, `RolePrivilegeMutationItemDto`, `PrivilegeReparentItemDto`, `SyncRolePrivilegesRequestDto` (con `IValidatableObject` y `MaxPrivilegesPerSync = 200`), `SyncRolePrivilegesResponseDto`.
-- [ ] **T1.3** Extender `IMockDataService` y `MockDataService` para persistir en memoria:
+- [x] **T1.3** Extender `IMockDataService` y `MockDataService` para persistir en memoria:
   - Asignaciones `user_role` por sistema (consulta de roles activos asignados/disponibles y sincronización).
   - Asignaciones `role_privilege` con matriz `PrivilegeAccessDto` (consulta de todos los privilegios activos del sistema + estado de asociación y `Access`, sincronización de altas/actualizaciones/bajas).
   - Reasignación de `IdParent` de privilegios con validación estricta de existencia, estado activo, mismo `idSystem` y detección de ciclos.
-- [ ] **T1.4** Verificar compilación de `Vogel.Shared`.
+- [x] **T1.4** Verificar compilación de `Vogel.Shared`.
 
 ---
 
@@ -134,3 +134,4 @@
 |---|---|---|
 | 2026-12-04 | Fase 0 | Rama `adm-user-roles-privs` creada desde `main` (`07ad56a`). Contratos MicroID verificados en solo lectura y definiciones acordadas con el usuario. Documentos generados en `reqs/` pendientes de aprobación. |
 | 2026-12-05 | Fase 0 | Aprobación explícita del usuario recibida. Commit inicial de `reqs/` realizado. |
+| 2026-12-05 | Fase 1 | Contratos compartidos en `Vogel.Shared` (`UserAdminDtos.cs`, `RoleAdminDtos.cs`) y soporte completo thread-safe en `IMockDataService` / `MockDataService` implementados. `dotnet build` (0 errores, 0 advertencias) y `dotnet test` (315/315 en verde). |
