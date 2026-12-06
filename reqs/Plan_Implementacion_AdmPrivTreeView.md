@@ -6,7 +6,7 @@
 |---|---|---|
 | Fase 1 | Contratos compartidos (`Vogel.Shared`) y `MockDataService` | `[x]` Completada |
 | Fase 2 | Backend BFF (`Vogel.Server`: `IPrivilegeAdminProviderService`, `Api`/`Mock`, `PrivilegesController`) | `[x]` Completada |
-| Fase 3 | Frontend Blazor Code-Behind (`Vogel.Client`: `AdmPrivStateService`, `AdmPrivTreeNode`, `AdmPrivList`) | `[ ]` Pendiente |
+| Fase 3 | Frontend Blazor Code-Behind (`Vogel.Client`: `AdmPrivStateService`, `AdmPrivTreeNode`, `AdmPrivList`) | `[x]` Completada |
 | Fase 4 | Pruebas Unitarias (`Vogel.Tests`) y compilación limpia | `[ ]` Pendiente |
 | Fase 5 | Auditoría InfoSec (`vogel-infosec-guardian`) | `[ ]` Pendiente |
 | Fase 6 | Verificación QA End-to-End contra MicroID y Mock (`vogel-qa-verifier`) | `[ ]` Pendiente |
@@ -24,9 +24,9 @@
 - `[x]` **T2.4:** Agregar `PUT /api/privileges/hierarchy` en `PrivilegesController` con `[EnableRateLimiting("AdminMutation")]` y autorización fail-closed (`PrivilegeAction.Modify` sobre `/admsec/priv`).
 
 ## Fase 3: Frontend Blazor Code-Behind (`Vogel.Client`)
-- `[ ]` **T3.1:** Extender `IAdmPrivStateService` y `AdmPrivStateService` con `SyncHierarchyAsync(...)` y ordenamiento por `SortOrder`.
-- `[ ]` **T3.2:** Crear componente recursivo `AdmPrivTreeNode` (`.razor`, `.razor.cs`, `.razor.css`) con soporte de selección, badges (`Inactivo`, `Raíz`) y Drag & Drop condicional (`CanModify`, solo activos).
-- `[ ]` **T3.3:** Rediseñar `AdmPrivList` (`.razor`, `.razor.cs`, `.razor.css`) en esquema de árbol con columna central Subir/Bajar solo-ícono (`chevron-up.svg`/`chevron-down.svg`), panel derecho de detalle + botones Editar/Ver/Reactivar según RBAC y guardado inmediato ante Subir/Bajar/Drag & Drop.
+- `[x]` **T3.1:** Extender `IAdmPrivStateService` y `AdmPrivStateService` con `SyncHierarchyAsync(...)` y ordenamiento por `SortOrder`.
+- `[x]` **T3.2:** Crear componente recursivo `AdmPrivTreeNode` (`.razor`, `.razor.cs`, `.razor.css`) con soporte de selección, badges (`Inactivo`, `Raíz`) y Drag & Drop condicional (`CanModify`, solo activos).
+- `[x]` **T3.3:** Rediseñar `AdmPrivList` (`.razor`, `.razor.cs`, `.razor.css`) en esquema de árbol con columna central Subir/Bajar solo-ícono (`chevron-up.svg`/`chevron-down.svg`), panel derecho de detalle + botones Editar/Ver/Reactivar según RBAC y guardado inmediato ante Subir/Bajar/Drag & Drop.
 
 ## Fase 4: Pruebas Unitarias (`Vogel.Tests`)
 - `[ ]` **T4.1:** Agregar pruebas en `PrivilegesControllerTests` y `PrivilegeAdminServicesTests` para `PUT /api/privileges/hierarchy` (`401`, `403`, `400`, `422` ciclo/BOLA, `200` `Api` y `Mock`) y mapeo/ordenamiento de `SortOrder`.
@@ -47,3 +47,4 @@
 - *2026-12-06:* Creación de rama `adm-priv-tree-view` desde `origin/main` y generación de documentos de requerimiento y plan para aprobación.
 - *2026-12-06:* Fase 1 completada (`Vogel.Shared`: `SyncPrivilegesHierarchyRequestDto`/`ResponseDto`, `IMockDataService`, `MockDataService` + `SortOrder` en `CloneAdminPrivilegeItem`).
 - *2026-12-06:* Fase 2 completada (`Vogel.Server`: `IPrivilegeAdminProviderService`, `MicroIdPrivilegeAdminService`, `MockPrivilegeAdminService`, `PrivilegesController` `PUT /api/privileges/hierarchy`).
+- *2026-12-06:* Fase 3 completada (`Vogel.Client`: `AdmPrivStateService.SyncHierarchyAsync`, `AdmPrivTreeNodeViewModel`, `AdmPrivTreeNode`, `AdmPrivList` en esquema de árbol con guardado inmediato).

@@ -1,0 +1,72 @@
+@namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmPriv
+
+<li class="adm-priv-tree-item">
+    @if (CanOrganizeNode)
+    {
+        <div class="adm-priv-tree-drop-slot @(IsDropBeforeOver ? "adm-priv-tree-drop-slot--active" : string.Empty) @(IsDraggingAny ? "adm-priv-tree-drop-slot--visible" : string.Empty)"
+             data-drop-before-privilege-id="@Node.IdPrivilege"
+             @ondragover="HandleDropBeforeDragOver"
+             @ondragover:preventDefault="true"
+             @ondragleave="HandleDropBeforeDragLeave"
+             @ondrop="HandleDropBeforeAsync"
+             @ondrop:stopPropagation="true"></div>
+    }
+
+    <div class="adm-priv-tree-row @(IsSelected ? "adm-priv-tree-row--selected" : string.Empty) @(IsDragOver ? "adm-priv-tree-row--dragover" : string.Empty) @(CanOrganizeNode ? "adm-priv-tree-row--draggable" : string.Empty) @(Node.IsInactive ? "adm-priv-tree-row--inactive" : string.Empty)"
+         data-privilege-id="@Node.IdPrivilege"
+         draggable="@(CanOrganizeNode && !IsBusy ? "true" : "false")"
+         @ondragstart="HandleDragStart"
+         @ondragend="HandleDragEnd"
+         @ondragover="HandleDragOver"
+         @ondragover:preventDefault="@CanOrganizeNode"
+         @ondragleave="HandleDragLeave"
+         @ondrop="HandleDropAsync"
+         @ondrop:stopPropagation="true">
+        <button type="button"
+                id="@($"btnSelectAdmPriv_{Node.IdPrivilege}")"
+                class="adm-priv-tree-row__select"
+                @onclick="HandleSelectAsync">
+            <span class="adm-priv-tree-row__title">@Node.Title</span>
+            @if (Node.IsInactive)
+            {
+                <span class="adm-priv-tree-row__badge adm-priv-tree-row__badge--inactive" title="Privilegio inactivo">Inactivo</span>
+            }
+            @if (Node.IsOrphaned)
+            {
+                <span class="adm-priv-tree-row__badge adm-priv-tree-row__badge--orphan" title="Privilegio ubicado en raíz por padre no disponible">Raíz</span>
+            }
+        </button>
+    </div>
+
+    @if (Node.Children.Count > 0)
+    {
+        <ul class="adm-priv-tree-children" role="group">
+            @for (var i = 0; i < Node.Children.Count; i++)
+            {
+                var child = Node.Children[i];
+                <AdmPrivTreeNode Node="@child"
+                                 SelectedPrivilegeId="@SelectedPrivilegeId"
+                                 DraggedPrivilegeId="@DraggedPrivilegeId"
+                                 CanModify="@CanModify"
+                                 IsBusy="@IsBusy"
+                                 IsLastSibling="@(i == Node.Children.Count - 1)"
+                                 OnSelectNode="OnSelectNode"
+                                 OnDragStartNode="OnDragStartNode"
+                                 OnDragEndNode="OnDragEndNode"
+                                 OnDropOnNode="OnDropOnNode"
+                                 OnDropReorderNode="OnDropReorderNode" />
+            }
+        </ul>
+    }
+
+    @if (CanOrganizeNode && IsLastSibling)
+    {
+        <div class="adm-priv-tree-drop-slot @(IsDropAfterOver ? "adm-priv-tree-drop-slot--active" : string.Empty) @(IsDraggingAny ? "adm-priv-tree-drop-slot--visible" : string.Empty)"
+             data-drop-after-privilege-id="@Node.IdPrivilege"
+             @ondragover="HandleDropAfterDragOver"
+             @ondragover:preventDefault="true"
+             @ondragleave="HandleDropAfterDragLeave"
+             @ondrop="HandleDropAfterAsync"
+             @ondrop:stopPropagation="true"></div>
+    }
+</li>
