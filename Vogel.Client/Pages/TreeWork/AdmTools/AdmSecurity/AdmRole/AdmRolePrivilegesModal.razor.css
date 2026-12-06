@@ -96,6 +96,25 @@
     min-height: 360px;
 }
 
+.adm-role-privs-grid--with-order {
+    grid-template-columns: 1.25fr auto 0.95fr;
+}
+
+.adm-role-privs-order-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+}
+
+.adm-role-privs-order-btn:hover:not(:disabled) {
+    background: #2563eb;
+    border-color: #1d4ed8;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35);
+}
+
 .adm-role-privs-panel {
     border: 1px solid #cbd5e1;
     border-radius: 10px;
@@ -334,8 +353,13 @@
 }
 
 @media (max-width: 768px) {
-    .adm-role-privs-grid {
+    .adm-role-privs-grid,
+    .adm-role-privs-grid--with-order {
         grid-template-columns: 1fr;
+    }
+
+    .adm-role-privs-order-col {
+        flex-direction: row;
     }
 
     .adm-role-privs-permissions {

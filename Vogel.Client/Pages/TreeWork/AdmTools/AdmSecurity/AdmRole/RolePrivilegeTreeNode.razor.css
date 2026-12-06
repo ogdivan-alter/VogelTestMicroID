@@ -1,0 +1,17 @@
+.adm-role-tree-drop-slot {
+    height: 6px;
+    margin: 1px 0;
+    border-radius: 4px;
+    background: transparent;
+    transition: background-color 0.12s ease, height 0.12s ease;
+}
+
+.adm-role-tree-drop-slot--visible {
+    height: 8px;
+    background: rgba(148, 163, 184, 0.25);
+}
+
+.adm-role-tree-drop-slot--active {
+    height: 10px;
+    background: #2563eb;
+}

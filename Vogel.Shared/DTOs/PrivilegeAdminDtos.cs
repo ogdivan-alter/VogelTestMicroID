@@ -23,6 +23,8 @@ public sealed class PrivilegeAdminItemDto
 
     public string? Icon { get; set; }
 
+    public int SortOrder { get; set; }
+
     public string Status { get; set; } = "A";
 }
 

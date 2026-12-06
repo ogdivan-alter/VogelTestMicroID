@@ -220,6 +220,8 @@ public sealed class RolePrivilegeNodeDto
 
     public string? Icon { get; set; }
 
+    public int SortOrder { get; set; }
+
     public string Status { get; set; } = "A";
 
     public bool IsAssigned { get; set; }
@@ -264,6 +266,18 @@ public sealed class PrivilegeReparentItemDto
 }
 
 /// <summary>
+/// Operación de reordenamiento de un privilegio dentro de su nivel jerárquico (sort_order >= 0).
+/// </summary>
+public sealed class PrivilegeSortOrderItemDto
+{
+    [Range(1, int.MaxValue, ErrorMessage = "El identificador del privilegio debe ser mayor a 0.")]
+    public int IdPrivilege { get; set; }
+
+    [Range(0, int.MaxValue, ErrorMessage = "El orden del privilegio debe ser mayor o igual a 0.")]
+    public int NewSortOrder { get; set; }
+}
+
+/// <summary>
 /// Solicitud consolidada para sincronizar asociaciones de privilegios, permisos granulares y jerarquía desde "Ver Privilegios".
 /// </summary>
 public sealed class SyncRolePrivilegesRequestDto : IValidatableObject
@@ -278,26 +292,31 @@ public sealed class SyncRolePrivilegesRequestDto : IValidatableObject
 
     public List<PrivilegeReparentItemDto> ReparentChanges { get; set; } = new();
 
+    public List<PrivilegeSortOrderItemDto> SortOrderChanges { get; set; } = new();
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         var addList = AddPrivileges ?? new List<RolePrivilegeMutationItemDto>();
         var updateList = UpdatePrivileges ?? new List<RolePrivilegeMutationItemDto>();
         var removeList = RemovePrivilegeIds ?? new List<int>();
         var reparentList = ReparentChanges ?? new List<PrivilegeReparentItemDto>();
+        var sortOrderList = SortOrderChanges ?? new List<PrivilegeSortOrderItemDto>();
 
         if (addList.Count == 0 &&
             updateList.Count == 0 &&
             removeList.Count == 0 &&
-            reparentList.Count == 0)
+            reparentList.Count == 0 &&
+            sortOrderList.Count == 0)
         {
             yield return new ValidationResult(
-                "Debe especificar al menos un cambio de privilegios o jerarquía para sincronizar.",
+                "Debe especificar al menos un cambio de privilegios, jerarquía u orden para sincronizar.",
                 new[]
                 {
                     nameof(AddPrivileges),
                     nameof(UpdatePrivileges),
                     nameof(RemovePrivilegeIds),
-                    nameof(ReparentChanges)
+                    nameof(ReparentChanges),
+                    nameof(SortOrderChanges)
                 });
         }
 
@@ -313,6 +332,13 @@ public sealed class SyncRolePrivilegesRequestDto : IValidatableObject
             yield return new ValidationResult(
                 $"No se pueden sincronizar más de {MaxPrivilegesPerSync} cambios de jerarquía en una sola operación.",
                 new[] { nameof(ReparentChanges) });
+        }
+
+        if (sortOrderList.Count > MaxPrivilegesPerSync)
+        {
+            yield return new ValidationResult(
+                $"No se pueden sincronizar más de {MaxPrivilegesPerSync} cambios de orden en una sola operación.",
+                new[] { nameof(SortOrderChanges) });
         }
 
         if (addList.Any(item => item is null || item.IdPrivilege <= 0))
@@ -371,6 +397,20 @@ public sealed class SyncRolePrivilegesRequestDto : IValidatableObject
                 new[] { nameof(ReparentChanges) });
         }
 
+        if (sortOrderList.Any(item => item is null || item.IdPrivilege <= 0))
+        {
+            yield return new ValidationResult(
+                "Los privilegios con cambio de orden deben tener un identificador mayor a 0.",
+                new[] { nameof(SortOrderChanges) });
+        }
+
+        if (sortOrderList.Any(item => item is not null && item.NewSortOrder < 0))
+        {
+            yield return new ValidationResult(
+                "El orden del privilegio debe ser mayor o igual a 0.",
+                new[] { nameof(SortOrderChanges) });
+        }
+
         var addIds = new HashSet<int>();
         foreach (var item in addList)
         {
@@ -419,6 +459,18 @@ public sealed class SyncRolePrivilegesRequestDto : IValidatableObject
             }
         }
 
+        var sortOrderIds = new HashSet<int>();
+        foreach (var item in sortOrderList)
+        {
+            if (item is not null && item.IdPrivilege > 0 && !sortOrderIds.Add(item.IdPrivilege))
+            {
+                yield return new ValidationResult(
+                    "Existen privilegios duplicados en la lista de cambios de orden.",
+                    new[] { nameof(SortOrderChanges) });
+                break;
+            }
+        }
+
         if (addIds.Overlaps(updateIds) ||
             addIds.Overlaps(removeIds) ||
             updateIds.Overlaps(removeIds))
@@ -448,4 +500,6 @@ public sealed class SyncRolePrivilegesResponseDto
     public int RemovedCount { get; set; }
 
     public int ReparentedCount { get; set; }
+
+    public int ReorderedCount { get; set; }
 }

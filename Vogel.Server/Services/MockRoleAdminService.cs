@@ -673,12 +673,13 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
         }
 
         _logger.LogInformation(
-            "Sincronización de privilegios exitosa para rol {RoleId} en proveedor Mock BFF (agregados: {AddedCount}, actualizados: {UpdatedCount}, removidos: {RemovedCount}, reasignados: {ReparentedCount}).",
+            "Sincronización de privilegios exitosa para rol {RoleId} en proveedor Mock BFF (agregados: {AddedCount}, actualizados: {UpdatedCount}, removidos: {RemovedCount}, reasignados: {ReparentedCount}, reordenados: {ReorderedCount}).",
             idRole,
             result.Data.AddedCount,
             result.Data.UpdatedCount,
             result.Data.RemovedCount,
-            result.Data.ReparentedCount);
+            result.Data.ReparentedCount,
+            result.Data.ReorderedCount);
 
         return new SyncRolePrivilegesResult(true, StatusCodes.Status200OK, result.Data, null);
     }

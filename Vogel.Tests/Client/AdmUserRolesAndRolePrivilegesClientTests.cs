@@ -281,6 +281,89 @@ public class AdmUserRolesAndRolePrivilegesClientTests
         Assert.Contains(req.ReparentChanges, r => r.IdPrivilege == 300 && r.NewIdParent == 100);
     }
 
+    [Fact]
+    public async Task AdmRolePrivilegesModal_SortOrderButtonsAndDragDropReorder_ShouldOrderTreeAndPersistSortOrderChanges()
+    {
+        var roleState = new StubAdmRoleStateService
+        {
+            TreeResult = new RoleOperationResult<RolePrivilegesTreeResponseDto>(
+                true,
+                new RolePrivilegesTreeResponseDto
+                {
+                    IdRole = 1,
+                    IdSystem = 1,
+                    Items =
+                    [
+                        new RolePrivilegeNodeDto { IdPrivilege = 10, IdSystem = 1, IdParent = 0, Codename = "p_c", GroupName = "G", Title = "C", Action = "/c", SortOrder = 2, Status = "A", IsAssigned = true, Access = PrivilegeAccessDto.DefaultAssociated() },
+                        new RolePrivilegeNodeDto { IdPrivilege = 11, IdSystem = 1, IdParent = 0, Codename = "p_a", GroupName = "G", Title = "A", Action = "/a", SortOrder = 0, Status = "A", IsAssigned = true, Access = PrivilegeAccessDto.DefaultAssociated() },
+                        new RolePrivilegeNodeDto { IdPrivilege = 12, IdSystem = 1, IdParent = 0, Codename = "p_b", GroupName = "G", Title = "B", Action = "/b", SortOrder = 1, Status = "A", IsAssigned = true, Access = PrivilegeAccessDto.DefaultAssociated() },
+                        new RolePrivilegeNodeDto { IdPrivilege = 13, IdSystem = 1, IdParent = 11, Codename = "p_child", GroupName = "G", Title = "Hijo", Action = "/child", SortOrder = 0, Status = "A", IsAssigned = false, Access = PrivilegeAccessDto.None() }
+                    ]
+                },
+                200,
+                null)
+        };
+
+        var session = BuildAdminSession(privAccess: new PrivilegeAccess { Read = true, Modify = true });
+        var modal = new InspectableAdmRolePrivilegesModal(roleState, session)
+        {
+            IdRole = 1,
+            TargetSystemId = 1,
+            CanModify = true
+        };
+
+        await modal.LoadAsync();
+
+        // Orden inicial por sort_order ascendente: 11 (0), 12 (1), 10 (2)
+        Assert.Equal([11, 12, 10], modal.RootNodesPublic.Select(n => n.IdPrivilege).ToArray());
+
+        // Subir el primero no hace nada; subir 12 lo pone primero -> [12, 11, 10]
+        Assert.False(modal.TryMovePrivilegeUp(11));
+        Assert.True(modal.TryMovePrivilegeUp(12));
+        Assert.Equal([12, 11, 10], modal.RootNodesPublic.Select(n => n.IdPrivilege).ToArray());
+
+        // Bajar el último no hace nada; bajar 11 lo pone último -> [12, 10, 11]
+        Assert.False(modal.TryMovePrivilegeDown(10));
+        Assert.True(modal.TryMovePrivilegeDown(11));
+        Assert.Equal([12, 10, 11], modal.RootNodesPublic.Select(n => n.IdPrivilege).ToArray());
+
+        // Drag & drop reorder: mover 10 antes de 12 -> [10, 12, 11]
+        Assert.True(modal.TryReorderDrop(10, 12, insertAfter: false));
+        Assert.Equal([10, 12, 11], modal.RootNodesPublic.Select(n => n.IdPrivilege).ToArray());
+
+        // Prevención de ciclo en drag & drop reorder: no se puede mover padre 11 al nivel de su hijo 13
+        Assert.False(modal.TryReorderDrop(11, 13, insertAfter: false));
+        Assert.Contains("padre de sí mismo", modal.ErrorMessagePublic ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+
+        await modal.TriggerAcceptAsync();
+        Assert.NotNull(roleState.LastSyncRequest);
+        var req = roleState.LastSyncRequest!;
+        Assert.Contains(req.SortOrderChanges, s => s.IdPrivilege == 10 && s.NewSortOrder == 0);
+        Assert.Contains(req.SortOrderChanges, s => s.IdPrivilege == 11 && s.NewSortOrder == 2);
+        Assert.DoesNotContain(req.SortOrderChanges, s => s.IdPrivilege == 12);
+    }
+
+    [Fact]
+    public async Task AdmRolePrivilegesModal_RenderOrderButtons_ShouldRespectCanReparentInDom()
+    {
+        var roleState = CreateSampleRoleState();
+
+        var htmlAllowed = await RenderRolePrivilegesModalAsync(roleState, new PrivilegeAccess { Read = true, Modify = true });
+        Assert.Contains("btnMoveSelectedPrivilegeUp", htmlAllowed);
+        Assert.Contains("btnMoveSelectedPrivilegeDown", htmlAllowed);
+        Assert.DoesNotContain("btnMoveUpPriv_", htmlAllowed);
+        Assert.DoesNotContain("btnMoveDownPriv_", htmlAllowed);
+        Assert.DoesNotContain("sort_order", htmlAllowed, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("icons/chevron-up.svg", htmlAllowed);
+        Assert.Contains("icons/chevron-down.svg", htmlAllowed);
+        Assert.Contains("data-drop-before-privilege-id=\"100\"", htmlAllowed);
+
+        var htmlDenied = await RenderRolePrivilegesModalAsync(roleState, new PrivilegeAccess { Read = true, Modify = false });
+        Assert.DoesNotContain("btnMoveSelectedPrivilegeUp", htmlDenied);
+        Assert.DoesNotContain("btnMoveSelectedPrivilegeDown", htmlDenied);
+        Assert.DoesNotContain("data-drop-before-privilege-id=", htmlDenied);
+    }
+
     // =========================================================================
     // Helpers & Stubs
     // =========================================================================

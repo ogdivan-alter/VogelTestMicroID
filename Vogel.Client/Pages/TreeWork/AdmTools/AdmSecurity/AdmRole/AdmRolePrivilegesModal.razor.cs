@@ -89,6 +89,36 @@ public partial class AdmRolePrivilegesModal : ComponentBase
     protected bool CanEditSelectedPermissions =>
         CanModify && !IsLoading && !IsSaving && SelectedNode is { IsAssigned: true };
 
+    protected bool CanMoveSelectedUp
+    {
+        get
+        {
+            if (!CanReparent || IsLoading || IsSaving || SelectedNode is null)
+            {
+                return false;
+            }
+
+            var siblings = GetOrderedSiblings(SelectedNode.IdParent);
+            var index = siblings.FindIndex(n => n.IdPrivilege == SelectedNode.IdPrivilege);
+            return index > 0;
+        }
+    }
+
+    protected bool CanMoveSelectedDown
+    {
+        get
+        {
+            if (!CanReparent || IsLoading || IsSaving || SelectedNode is null)
+            {
+                return false;
+            }
+
+            var siblings = GetOrderedSiblings(SelectedNode.IdParent);
+            var index = siblings.FindIndex(n => n.IdPrivilege == SelectedNode.IdPrivilege);
+            return index >= 0 && index < siblings.Count - 1;
+        }
+    }
+
     private List<RolePrivilegeMutationItemDto> PendingAddPrivileges =>
         _nodesById.Values
             .Where(n => !n.InitialIsAssigned && n.IsAssigned)
@@ -125,26 +155,39 @@ public partial class AdmRolePrivilegesModal : ComponentBase
             })
             .ToList();
 
+    private List<PrivilegeSortOrderItemDto> PendingSortOrderChanges =>
+        _nodesById.Values
+            .Where(n => n.SortOrder != n.InitialSortOrder)
+            .Select(n => new PrivilegeSortOrderItemDto
+            {
+                IdPrivilege = n.IdPrivilege,
+                NewSortOrder = n.SortOrder
+            })
+            .ToList();
+
     protected bool HasPendingChanges =>
         PendingAddPrivileges.Count > 0 ||
         PendingUpdatePrivileges.Count > 0 ||
         PendingRemovePrivilegeIds.Count > 0 ||
-        PendingReparentChanges.Count > 0;
+        PendingReparentChanges.Count > 0 ||
+        PendingSortOrderChanges.Count > 0;
 
     protected string PendingSummaryText
     {
         get
         {
-            var parts = new List<string>(4);
+            var parts = new List<string>(5);
             var addCount = PendingAddPrivileges.Count;
             var updCount = PendingUpdatePrivileges.Count;
             var remCount = PendingRemovePrivilegeIds.Count;
             var repCount = PendingReparentChanges.Count;
+            var sortCount = PendingSortOrderChanges.Count;
 
             if (addCount > 0) parts.Add($"+{addCount} asociados");
             if (updCount > 0) parts.Add($"~{updCount} actualizados");
             if (remCount > 0) parts.Add($"-{remCount} removidos");
             if (repCount > 0) parts.Add($"{repCount} reubicados");
+            if (sortCount > 0) parts.Add($"{sortCount} reordenados");
 
             return string.Join(" / ", parts);
         }
@@ -218,9 +261,11 @@ public partial class AdmRolePrivilegesModal : ComponentBase
                 Action = item.Action,
                 Icon = item.Icon,
                 InitialIdParent = normalizedParent,
+                InitialSortOrder = item.SortOrder >= 0 ? item.SortOrder : 0,
                 InitialIsAssigned = item.IsAssigned,
                 InitialAccess = initialAccess,
                 IdParent = normalizedParent,
+                SortOrder = item.SortOrder >= 0 ? item.SortOrder : 0,
                 IsAssigned = item.IsAssigned,
                 Access = initialAccess.Copy()
             };
@@ -247,9 +292,11 @@ public partial class AdmRolePrivilegesModal : ComponentBase
 
         foreach (var node in _nodesById.Values
                      .Where(n => visibleIds.Contains(n.IdPrivilege))
-                     .OrderBy(n => n.GroupName, StringComparer.OrdinalIgnoreCase)
+                     .OrderBy(n => n.SortOrder)
+                     .ThenBy(n => n.GroupName, StringComparer.OrdinalIgnoreCase)
                      .ThenBy(n => n.Title, StringComparer.OrdinalIgnoreCase)
-                     .ThenBy(n => n.Codename, StringComparer.OrdinalIgnoreCase))
+                     .ThenBy(n => n.Codename, StringComparer.OrdinalIgnoreCase)
+                     .ThenBy(n => n.IdPrivilege))
         {
             RolePrivilegeNodeViewModel? parentNode = null;
             var hasActiveParent =
@@ -427,6 +474,138 @@ public partial class AdmRolePrivilegesModal : ComponentBase
         TryReparentNode(draggedId, 0);
     }
 
+    protected void HandleMoveSelectedUp()
+    {
+        if (SelectedNode is not null)
+        {
+            TryMovePrivilegeUp(SelectedNode.IdPrivilege);
+        }
+    }
+
+    protected void HandleMoveSelectedDown()
+    {
+        if (SelectedNode is not null)
+        {
+            TryMovePrivilegeDown(SelectedNode.IdPrivilege);
+        }
+    }
+
+    protected void HandleDropReorderNode((int TargetPrivilegeId, bool InsertAfter) args)
+    {
+        IsRootDragOver = false;
+        if (!CanReparent || IsSaving || DraggedPrivilegeId is not { } draggedId)
+        {
+            DraggedPrivilegeId = null;
+            return;
+        }
+
+        DraggedPrivilegeId = null;
+        TryReorderDrop(draggedId, args.TargetPrivilegeId, args.InsertAfter);
+    }
+
+    /// <summary>
+    /// Sube un privilegio una posición dentro de su nivel jerárquico (decrementa su posición / sort_order).
+    /// </summary>
+    public bool TryMovePrivilegeUp(int idPrivilege) => TryMovePrivilege(idPrivilege, -1);
+
+    /// <summary>
+    /// Baja un privilegio una posición dentro de su nivel jerárquico (incrementa su posición / sort_order).
+    /// </summary>
+    public bool TryMovePrivilegeDown(int idPrivilege) => TryMovePrivilege(idPrivilege, 1);
+
+    private bool TryMovePrivilege(int idPrivilege, int direction)
+    {
+        if (!CanReparent || IsSaving || !_nodesById.TryGetValue(idPrivilege, out var node))
+        {
+            return false;
+        }
+
+        var siblings = GetOrderedSiblings(node.IdParent);
+        var currentIndex = siblings.FindIndex(n => n.IdPrivilege == idPrivilege);
+        var targetIndex = currentIndex + direction;
+        if (currentIndex < 0 || targetIndex < 0 || targetIndex >= siblings.Count)
+        {
+            return false;
+        }
+
+        (siblings[currentIndex], siblings[targetIndex]) = (siblings[targetIndex], siblings[currentIndex]);
+        ReindexSiblingSortOrders(siblings);
+
+        ErrorMessage = null;
+        RebuildTree();
+        SelectedPrivilegeId = idPrivilege;
+        return true;
+    }
+
+    /// <summary>
+    /// Reubica un nodo mediante Drag &amp; Drop antes o después de un nodo destino,
+    /// actualizando su sort_order (y su IdParent si cambia de nivel jerárquico) con validación anti-ciclos.
+    /// </summary>
+    public bool TryReorderDrop(int draggedId, int targetPrivilegeId, bool insertAfter)
+    {
+        if (!CanReparent || IsSaving ||
+            draggedId == targetPrivilegeId ||
+            !_nodesById.TryGetValue(draggedId, out var draggedNode) ||
+            !_nodesById.TryGetValue(targetPrivilegeId, out var targetNode))
+        {
+            return false;
+        }
+
+        var targetParentId = targetNode.IdParent > 0 ? targetNode.IdParent : 0;
+        if (targetParentId == draggedId)
+        {
+            ErrorMessage = "No es posible asignar un privilegio como padre de sí mismo.";
+            return false;
+        }
+
+        if (targetParentId > 0 && IsDescendantOf(candidateId: targetParentId, ancestorId: draggedId))
+        {
+            ErrorMessage = "No es posible mover un privilegio dentro de uno de sus propios descendientes.";
+            return false;
+        }
+
+        var siblings = GetOrderedSiblings(targetParentId)
+            .Where(n => n.IdPrivilege != draggedId)
+            .ToList();
+
+        var targetIndex = siblings.FindIndex(n => n.IdPrivilege == targetPrivilegeId);
+        if (targetIndex < 0)
+        {
+            return false;
+        }
+
+        var insertIndex = insertAfter ? targetIndex + 1 : targetIndex;
+        siblings.Insert(insertIndex, draggedNode);
+        draggedNode.IdParent = targetParentId;
+        ReindexSiblingSortOrders(siblings);
+
+        ErrorMessage = null;
+        RebuildTree();
+        SelectedPrivilegeId = draggedId;
+        return true;
+    }
+
+    private List<RolePrivilegeNodeViewModel> GetOrderedSiblings(int idParent)
+    {
+        var normalizedParent = idParent > 0 ? idParent : 0;
+        return _nodesById.Values
+            .Where(n => (n.IdParent > 0 ? n.IdParent : 0) == normalizedParent)
+            .OrderBy(n => n.SortOrder)
+            .ThenBy(n => n.GroupName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(n => n.Title, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(n => n.Codename, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(n => n.IdPrivilege)
+            .ToList();
+    }
+
+    private static void ReindexSiblingSortOrders(List<RolePrivilegeNodeViewModel> siblings)
+    {
+        for (var i = 0; i < siblings.Count; i++)
+        {
+            siblings[i].SortOrder = i;
+        }
+    }
+
     /// <summary>
     /// Reubica un nodo en memoria validando prevención de ciclos (mismo nodo o descendiente).
     /// </summary>
@@ -517,7 +696,8 @@ public partial class AdmRolePrivilegesModal : ComponentBase
                 AddPrivileges = PendingAddPrivileges,
                 UpdatePrivileges = PendingUpdatePrivileges,
                 RemovePrivilegeIds = PendingRemovePrivilegeIds,
-                ReparentChanges = PendingReparentChanges
+                ReparentChanges = PendingReparentChanges,
+                SortOrderChanges = PendingSortOrderChanges
             };
 
             var result = await AdmRoleState.SyncRolePrivilegesAsync(IdRole, request, TargetSystemId);

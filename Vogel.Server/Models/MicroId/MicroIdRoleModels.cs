@@ -143,7 +143,8 @@ public sealed record MicroIdRolePrivilegeItemResponse(
     [property: JsonPropertyName("status")] string Status,
     [property: JsonPropertyName("access")] MicroIdPrivilegeAccess Access,
     [property: JsonPropertyName("date_creation")] DateTimeOffset DateCreation,
-    [property: JsonPropertyName("user_creation")] string UserCreation);
+    [property: JsonPropertyName("user_creation")] string UserCreation,
+    [property: JsonPropertyName("sort_order")] int SortOrder = 0);
 
 /// <summary>
 /// Respuesta de POST /role/listpriv en MicroID.
