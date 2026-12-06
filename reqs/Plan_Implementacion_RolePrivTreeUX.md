@@ -12,7 +12,7 @@
 | --- | --- | --- | --- |
 | Fase 1 | Corrección de aislamiento CSS y paridad visual/interactiva del árbol en `AdmRole` | `[x]` Completada | Desarrollo Frontend (`Vogel.Client`) |
 | Fase 2 | Pruebas unitarias y de regresión de componentes (`Vogel.Tests`) | `[x]` Completada | Desarrollo / Testing |
-| Fase 3 | Auditoría de Seguridad de la Información (InfoSec) | `[ ]` Pendiente | `vogel-infosec-guardian` |
+| Fase 3 | Auditoría de Seguridad de la Información (InfoSec) | `[x]` Completada | `vogel-infosec-guardian` |
 | Fase 4 | Verificación QA End-to-End (funcional y visual comparativa en navegador) | `[ ]` Pendiente | `vogel-qa-verifier` |
 
 ---
@@ -37,8 +37,8 @@
 
 ## Fase 3: Auditoría de Seguridad de la Información (`vogel-infosec-guardian`)
 
-- `[ ]` **T3.1** Ejecutar revisión obligatoria con `vogel-infosec-guardian` validando que las restricciones RBAC (`CanModify`, `CanReparent`), aislamiento en DOM, ausencia de fuga de nombres técnicos y superficie de ataque permanezcan intactas.
-- `[ ]` **T3.2** Resolver cualquier hallazgo reportado (si existiera) hasta obtener dictamen aprobatorio.
+- `[x]` **T3.1** Ejecutar revisión obligatoria con `vogel-infosec-guardian` validando que las restricciones RBAC (`CanModify`, `CanReparent`), aislamiento en DOM, ausencia de fuga de nombres técnicos y superficie de ataque permanezcan intactas.
+- `[x]` **T3.2** Resolver cualquier hallazgo reportado (si existiera) hasta obtener dictamen aprobatorio.
 
 ---
 
@@ -59,3 +59,4 @@
 | 2026-12-06 | Levantamiento | Issue #25 analizado, rama `role-priv-tree-ux` creada desde `origin/main` y documentación formalizada en `reqs/`. |
 | 2026-12-06 | Fase 1 | Reglas CSS del nodo movidas a `RolePrivilegeTreeNode.razor.css` en paridad con `AdmPrivTreeNode.razor.css`, eliminadas reglas huérfanas de `AdmRolePrivilegesModal.razor.css` y agregada guarda no-op en `TryReparentNode`. |
 | 2026-12-06 | Fase 2 | Agregadas 2 pruebas de regresión en `AdmUserRolesAndRolePrivilegesClientTests.cs` (`dotnet build -c Release` 0 errores/0 advertencias; `dotnet test` 381/381 en verde). |
+| 2026-12-06 | Fase 3 | `vogel-infosec-guardian`: **APROBADO** (0 Críticos, 0 Altos, 0 Medios, 0 Bajos; restricciones RBAC en DOM, ausencia de XSS/estilos inline e integridad de `MICROID` verificados). |
