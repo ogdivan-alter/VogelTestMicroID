@@ -60,7 +60,7 @@ public class HeaderWorkAndIconsTests
             Assert.True(File.Exists(fullPath), $"Falta el archivo SVG referenciado en código: icons/{iconFileName}");
         }
 
-        var forbiddenAttrRegex = new Regex(@"\bon[a-z]+\s*=", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        var forbiddenAttrRegex = new Regex(@"\b(on[a-z]+|href|xlink:href)\s*=", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         foreach (var svgPath in Directory.EnumerateFiles(iconsDir, "*.svg", SearchOption.TopDirectoryOnly))
         {
             var svgText = File.ReadAllText(svgPath);
@@ -69,7 +69,8 @@ public class HeaderWorkAndIconsTests
             Assert.DoesNotContain("<script", svgText, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("foreignObject", svgText, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("javascript:", svgText, StringComparison.OrdinalIgnoreCase);
-            Assert.False(forbiddenAttrRegex.IsMatch(svgText), $"Evento inline prohibido detectado en {Path.GetFileName(svgPath)}");
+            Assert.DoesNotContain("data:", svgText, StringComparison.OrdinalIgnoreCase);
+            Assert.False(forbiddenAttrRegex.IsMatch(svgText), $"Atributo prohibido detectado en {Path.GetFileName(svgPath)}");
         }
     }
 
