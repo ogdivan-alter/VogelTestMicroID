@@ -260,19 +260,34 @@
                         </section>
                     }
 
-                    @if (CanSubmitForm)
+                    @if (CanSubmitForm || CanShowViewPrivilegesButton)
                     {
-                        <div class="vogel-form-actions">
-                            <button type="button"
-                                    class="vogel-btn-form-save"
-                                    @onclick="HandleSubmitAsync"
-                                    disabled="@(IsSaving || IsDeactivating)">
-                                @if (IsSaving)
-                                {
-                                    <span class="vogel-spinner-small"></span>
-                                }
-                                <span>@SubmitButtonText</span>
-                            </button>
+                        <div class="vogel-form-actions @(CanShowViewPrivilegesButton ? "vogel-form-actions--split" : string.Empty)">
+                            @if (CanShowViewPrivilegesButton)
+                            {
+                                <button type="button"
+                                        id="btnViewRolePrivileges"
+                                        class="vogel-btn-form-secondary"
+                                        @onclick="OpenPrivilegesModal"
+                                        disabled="@(IsSaving || IsDeactivating)">
+                                    <img src="icons/privileges.svg" alt="" aria-hidden="true" class="vogel-btn-form-secondary__icon" />
+                                    <span>Ver Privilegios</span>
+                                </button>
+                            }
+
+                            @if (CanSubmitForm)
+                            {
+                                <button type="button"
+                                        class="vogel-btn-form-save"
+                                        @onclick="HandleSubmitAsync"
+                                        disabled="@(IsSaving || IsDeactivating)">
+                                    @if (IsSaving)
+                                    {
+                                        <span class="vogel-spinner-small"></span>
+                                    }
+                                    <span>@SubmitButtonText</span>
+                                </button>
+                            }
                         </div>
                     }
                 }
@@ -280,4 +295,16 @@
         </div>
     </main>
 </div>
+
+@if (IsPrivilegesModalOpen && CanShowViewPrivilegesButton)
+{
+    <AdmRolePrivilegesModal IdRole="@IdRole"
+                            TargetSystemId="@TargetSystemIdForPrivileges"
+                            RoleName="@Name"
+                            RoleCodename="@Codename"
+                            CanModify="@CanModify"
+                            OnClose="ClosePrivilegesModal"
+                            OnUnauthorized="HandleUnauthorizedAsync"
+                            OnSaved="HandlePrivilegesSaved" />
+}
 }

@@ -14,8 +14,8 @@
 | **Fase 1** | Contratos compartidos en `Vogel.Shared` y soporte en `MockDataService` | Completada | Backend / Shared |
 | **Fase 2** | BFF Backend (`Vogel.Server`): Interfaces, Controladores, Proveedores `Api` (MicroID) y `Mock` | Completada | Backend |
 | **Fase 3** | Frontend Blazor (`Vogel.Client`): Estado, `AdmUserRolesModal` y botón `"Ver Roles"` en `AdmUserForm` | Completada | Frontend |
-| **Fase 4** | Frontend Blazor (`Vogel.Client`): Estado, `AdmRolePrivilegesModal` (Árbol + Drag & Drop + Panel Granular) y botón `"Ver Privilegios"` en `AdmRoleForm` | En progreso | Frontend |
-| **Fase 5** | Pruebas automatizadas en `Vogel.Tests` (Backend `Api`/`Mock`, Controladores/RBAC y bUnit Frontend) | Pendiente | Desarrollo / QA |
+| **Fase 4** | Frontend Blazor (`Vogel.Client`): Estado, `AdmRolePrivilegesModal` (Árbol + Drag & Drop + Panel Granular) y botón `"Ver Privilegios"` en `AdmRoleForm` | Completada | Frontend |
+| **Fase 5** | Pruebas automatizadas en `Vogel.Tests` (Backend `Api`/`Mock`, Controladores/RBAC y bUnit Frontend) | En progreso | Desarrollo / QA |
 | **Fase 6** | Auditoría de Seguridad de la Información (`vogel-infosec-guardian`) y remediación | Pendiente | `vogel-infosec-guardian` |
 | **Fase 7** | Verificación QA End-to-End (`vogel-qa-verifier`) en modo `Mock` y `Api` | Pendiente | `vogel-qa-verifier` |
 | **Fase 8** | Archivo en `VogelTestMicroID-Docs`, limpieza de `reqs/` y Pull Request hacia `main` | Pendiente | Gestor de Flujo |
@@ -88,15 +88,15 @@
 ---
 
 ### Fase 4: Frontend Blazor (`Vogel.Client`) — `"Ver Privilegios"` en `AdmRole`
-- [ ] **T4.1** Extender `IAdmRoleStateService` y `AdmRoleStateService` con `GetRolePrivilegesAsync(idRole, idSystem)` y `SyncRolePrivilegesAsync(idRole, request, idSystem)`.
-- [ ] **T4.2** Crear componente de nodo recursivo `RolePrivilegeTreeNode.razor` + `RolePrivilegeTreeNode.razor.cs` y modal `AdmRolePrivilegesModal.razor` + `AdmRolePrivilegesModal.razor.cs` + `AdmRolePrivilegesModal.razor.css` (Code-Behind):
+- [x] **T4.1** Extender `IAdmRoleStateService` y `AdmRoleStateService` con `GetRolePrivilegesAsync(idRole, idSystem)` y `SyncRolePrivilegesAsync(idRole, request, idSystem)`.
+- [x] **T4.2** Crear componente de nodo recursivo `RolePrivilegeTreeNode.razor` + `RolePrivilegeTreeNode.razor.cs` y modal `AdmRolePrivilegesModal.razor` + `AdmRolePrivilegesModal.razor.cs` + `AdmRolePrivilegesModal.razor.css` (Code-Behind):
   - Construcción del árbol en memoria con todos los privilegios activos del sistema del rol, ubicando huérfanos en la raíz.
   - Checkbox independiente por nodo (sin cascada); al marcar un privilegio nuevo inicializa `Read = true` y los otros 6 en `false`.
   - Panel derecho con los 7 permisos granulares (`Read`, `Create`, `Modify`, `Delete`, `Validate`, `Execute`, `Approve`) habilitados cuando el nodo seleccionado está asociado.
   - Drag & Drop habilitado únicamente si el usuario tiene `Modify` sobre `/admsec/priv`, con zona de soltado a raíz (`id_parent = 0`), nota informativa de impacto global y bloqueo de ciclos (mismo nodo o descendientes).
   - Cálculo de delta (`AddPrivileges`, `UpdatePrivileges`, `RemovePrivilegeIds`, `ReparentChanges`), resumen de cambios pendientes, descarte con `"Cancelar"` / `Esc` y persistencia diferida al pulsar `"Aceptar cambios"`.
-- [ ] **T4.3** Integrar el botón `"Ver Privilegios"` (`#btnViewRolePrivileges`, `icons/privileges.svg`) en `AdmRoleForm.razor` y `AdmRoleForm.razor.cs`, visible únicamente en edición de rol activo con permiso `Modify` sobre `/admsec/role`.
-- [ ] **T4.4** Verificar compilación completa de la solución (`dotnet build`).
+- [x] **T4.3** Integrar el botón `"Ver Privilegios"` (`#btnViewRolePrivileges`, `icons/privileges.svg`) en `AdmRoleForm.razor` y `AdmRoleForm.razor.cs`, visible únicamente en edición de rol activo con permiso `Modify` sobre `/admsec/role`.
+- [x] **T4.4** Verificar compilación completa de la solución (`dotnet build`).
 
 ---
 
@@ -137,4 +137,5 @@
 | 2026-12-05 | Fase 1 | Completada (`Vogel.Shared`): DTOs para roles de usuario y privilegios de rol (`PrivilegeAccessDto`, `IValidatableObject`, `Max*=200`) y soporte thread-safe en `MockDataService`. Build 0 errores, 315/315 tests OK. |
 | 2026-12-05 | Fase 2 | Completada (`Vogel.Server`): proveedores `MicroId*` y `Mock*` para roles de usuario y árbol/permisos/reparent de privilegios de rol, endpoints RBAC en `UsersController` y `RolesController`, stubs de pruebas actualizados. Build 0 errores, 315/315 tests OK. |
 | 2026-12-05 | Fase 3 | Completada (`Vogel.Client` — `AdmUser`): `AdmUserStateService`, `AdmUserRolesModal` (edición + borrador en creación) y botón `"Ver Roles"` en `AdmUserForm` con persistencia post-creación. Build 0 errores, 315/315 tests OK. |
+| 2026-12-05 | Fase 4 | Completada (`Vogel.Client` — `AdmRole`): `AdmRoleStateService`, `RolePrivilegeTreeNode`, `AdmRolePrivilegesModal` (árbol con huérfanos en raíz, 7 permisos granulares, Drag & Drop condicional con prevención de ciclos y guardado diferido) y botón `"Ver Privilegios"` en `AdmRoleForm`. Build 0 errores, 315/315 tests OK. |
 | 2026-12-05 | Fase 1 | Contratos compartidos en `Vogel.Shared` (`UserAdminDtos.cs`, `RoleAdminDtos.cs`) y soporte completo thread-safe en `IMockDataService` / `MockDataService` implementados. `dotnet build` (0 errores, 0 advertencias) y `dotnet test` (315/315 en verde). |

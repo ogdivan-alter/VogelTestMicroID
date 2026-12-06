@@ -94,6 +94,10 @@ public interface IAdmRoleStateService
 
     Task<RoleOperationResult<ReactivateRoleResponseDto>> ReactivateAsync(int id, int? targetSystemId = null);
 
+    Task<RoleOperationResult<RolePrivilegesTreeResponseDto>> GetRolePrivilegesAsync(int idRole, int? targetSystemId = null, CancellationToken cancellationToken = default);
+
+    Task<RoleOperationResult<SyncRolePrivilegesResponseDto>> SyncRolePrivilegesAsync(int idRole, SyncRolePrivilegesRequestDto request, int? targetSystemId = null, CancellationToken cancellationToken = default);
+
     void ClearMessages();
 
     void SetErrorMessage(string message);

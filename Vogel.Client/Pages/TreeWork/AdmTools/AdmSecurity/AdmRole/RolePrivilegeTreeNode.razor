@@ -1,0 +1,54 @@
+@namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmRole
+
+<li class="adm-role-tree-item">
+    <div class="adm-role-tree-row @(IsSelected ? "adm-role-tree-row--selected" : string.Empty) @(IsDragOver ? "adm-role-tree-row--dragover" : string.Empty) @(CanReparent ? "adm-role-tree-row--draggable" : string.Empty)"
+         data-privilege-id="@Node.IdPrivilege"
+         draggable="@(CanReparent && !IsSaving ? "true" : "false")"
+         @ondragstart="HandleDragStart"
+         @ondragend="HandleDragEnd"
+         @ondragover="HandleDragOver"
+         @ondragover:preventDefault="@CanReparent"
+         @ondragleave="HandleDragLeave"
+         @ondrop="HandleDropAsync"
+         @ondrop:stopPropagation="true">
+        <input type="checkbox"
+               id="@($"chkPriv_{Node.IdPrivilege}")"
+               class="adm-role-tree-row__checkbox"
+               checked="@Node.IsAssigned"
+               disabled="@(!CanModify || IsSaving)"
+               @onchange="HandleCheckboxChangedAsync"
+               @onclick:stopPropagation="true" />
+
+        <button type="button"
+                id="@($"btnSelectPriv_{Node.IdPrivilege}")"
+                class="adm-role-tree-row__select"
+                @onclick="HandleSelectAsync">
+            <span class="adm-role-tree-row__title">@Node.Title</span>
+            <span class="adm-role-tree-row__meta">@Node.Codename</span>
+            @if (Node.IsOrphaned)
+            {
+                <span class="adm-role-tree-row__badge" title="Privilegio huérfano ubicado en raíz">Raíz</span>
+            }
+        </button>
+    </div>
+
+    @if (Node.Children.Count > 0)
+    {
+        <ul class="adm-role-tree-children" role="group">
+            @foreach (var child in Node.Children)
+            {
+                <RolePrivilegeTreeNode Node="@child"
+                                       SelectedPrivilegeId="@SelectedPrivilegeId"
+                                       DraggedPrivilegeId="@DraggedPrivilegeId"
+                                       CanModify="@CanModify"
+                                       CanReparent="@CanReparent"
+                                       IsSaving="@IsSaving"
+                                       OnToggleAssign="OnToggleAssign"
+                                       OnSelectNode="OnSelectNode"
+                                       OnDragStartNode="OnDragStartNode"
+                                       OnDragEndNode="OnDragEndNode"
+                                       OnDropOnNode="OnDropOnNode" />
+            }
+        </ul>
+    }
+</li>
