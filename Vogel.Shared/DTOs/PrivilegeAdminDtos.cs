@@ -161,3 +161,116 @@ public sealed class ReactivatePrivilegeResponseDto
 
     public DateTimeOffset DateModification { get; set; }
 }
+
+/// <summary>
+/// Solicitud consolidada para actualizar la jerarquía (IdParent) y/o el orden (SortOrder)
+/// de privilegios activos desde Administración de Privilegios.
+/// </summary>
+public sealed class SyncPrivilegesHierarchyRequestDto : IValidatableObject
+{
+    public const int MaxChangesPerSync = SyncRolePrivilegesRequestDto.MaxPrivilegesPerSync;
+
+    public List<PrivilegeReparentItemDto> ReparentChanges { get; set; } = new();
+
+    public List<PrivilegeSortOrderItemDto> SortOrderChanges { get; set; } = new();
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        var reparentList = ReparentChanges ?? new List<PrivilegeReparentItemDto>();
+        var sortOrderList = SortOrderChanges ?? new List<PrivilegeSortOrderItemDto>();
+
+        if (reparentList.Count == 0 && sortOrderList.Count == 0)
+        {
+            yield return new ValidationResult(
+                "Debe especificar al menos un cambio de jerarquía u orden para actualizar.",
+                new[] { nameof(ReparentChanges), nameof(SortOrderChanges) });
+        }
+
+        if (reparentList.Count > MaxChangesPerSync)
+        {
+            yield return new ValidationResult(
+                $"No se pueden procesar más de {MaxChangesPerSync} cambios de jerarquía en una sola operación.",
+                new[] { nameof(ReparentChanges) });
+        }
+
+        if (sortOrderList.Count > MaxChangesPerSync)
+        {
+            yield return new ValidationResult(
+                $"No se pueden procesar más de {MaxChangesPerSync} cambios de orden en una sola operación.",
+                new[] { nameof(SortOrderChanges) });
+        }
+
+        if (reparentList.Any(item => item is null || item.IdPrivilege <= 0))
+        {
+            yield return new ValidationResult(
+                "Los privilegios con cambio de padre deben tener un identificador mayor a 0.",
+                new[] { nameof(ReparentChanges) });
+        }
+
+        if (reparentList.Any(item => item is not null && item.NewIdParent < 0))
+        {
+            yield return new ValidationResult(
+                "El identificador del privilegio padre debe ser mayor o igual a 0.",
+                new[] { nameof(ReparentChanges) });
+        }
+
+        if (reparentList.Any(item => item is not null && item.IdPrivilege > 0 && item.IdPrivilege == item.NewIdParent))
+        {
+            yield return new ValidationResult(
+                "Un privilegio no puede asignarse como su propio padre jerárquico.",
+                new[] { nameof(ReparentChanges) });
+        }
+
+        if (sortOrderList.Any(item => item is null || item.IdPrivilege <= 0))
+        {
+            yield return new ValidationResult(
+                "Los privilegios con cambio de orden deben tener un identificador mayor a 0.",
+                new[] { nameof(SortOrderChanges) });
+        }
+
+        if (sortOrderList.Any(item => item is not null && item.NewSortOrder < 0))
+        {
+            yield return new ValidationResult(
+                "El orden del privilegio debe ser mayor o igual a 0.",
+                new[] { nameof(SortOrderChanges) });
+        }
+
+        var reparentIds = new HashSet<int>();
+        foreach (var item in reparentList)
+        {
+            if (item is not null && item.IdPrivilege > 0 && !reparentIds.Add(item.IdPrivilege))
+            {
+                yield return new ValidationResult(
+                    "Existen privilegios duplicados en la lista de cambios de jerarquía.",
+                    new[] { nameof(ReparentChanges) });
+                break;
+            }
+        }
+
+        var sortOrderIds = new HashSet<int>();
+        foreach (var item in sortOrderList)
+        {
+            if (item is not null && item.IdPrivilege > 0 && !sortOrderIds.Add(item.IdPrivilege))
+            {
+                yield return new ValidationResult(
+                    "Existen privilegios duplicados en la lista de cambios de orden.",
+                    new[] { nameof(SortOrderChanges) });
+                break;
+            }
+        }
+    }
+}
+
+/// <summary>
+/// Respuesta consolidada del BFF tras actualizar la jerarquía y/o el orden de privilegios.
+/// </summary>
+public sealed class SyncPrivilegesHierarchyResponseDto
+{
+    public int IdSystem { get; set; }
+
+    public List<PrivilegeAdminItemDto> Items { get; set; } = new();
+
+    public int ReparentedCount { get; set; }
+
+    public int ReorderedCount { get; set; }
+}

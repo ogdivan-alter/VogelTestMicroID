@@ -177,6 +177,14 @@ public interface IMockDataService
         IReadOnlyList<PrivilegeReparentItemDto> reparentChanges);
 
     /// <summary>
+    /// Sincroniza en lote cambios de jerarquía (<c>ReparentChanges</c>) y/o orden (<c>SortOrderChanges</c>)
+    /// sobre privilegios activos de un sistema, validando existencia, estado activo, anti-ciclos y orden &gt;= 0.
+    /// </summary>
+    Task<MockDataOperationResult<SyncPrivilegesHierarchyResponseDto>> SyncPrivilegesHierarchyAsync(
+        int idSystem,
+        SyncPrivilegesHierarchyRequestDto request);
+
+    /// <summary>
     /// Inserta o actualiza un usuario administrativo en el almacén Mock compartido y opcionalmente vincula sistemas.
     /// </summary>
     Task UpsertAdminUserAsync(UserAdminItemDto user, IEnumerable<int>? linkedSystemIds = null);

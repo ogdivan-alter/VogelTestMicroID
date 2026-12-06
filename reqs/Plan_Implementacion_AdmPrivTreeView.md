@@ -4,7 +4,7 @@
 
 | Fase | Descripción | Estado |
 |---|---|---|
-| Fase 1 | Contratos compartidos (`Vogel.Shared`) y `MockDataService` | `[ ]` Pendiente |
+| Fase 1 | Contratos compartidos (`Vogel.Shared`) y `MockDataService` | `[x]` Completada |
 | Fase 2 | Backend BFF (`Vogel.Server`: `IPrivilegeAdminProviderService`, `Api`/`Mock`, `PrivilegesController`) | `[ ]` Pendiente |
 | Fase 3 | Frontend Blazor Code-Behind (`Vogel.Client`: `AdmPrivStateService`, `AdmPrivTreeNode`, `AdmPrivList`) | `[ ]` Pendiente |
 | Fase 4 | Pruebas Unitarias (`Vogel.Tests`) y compilación limpia | `[ ]` Pendiente |
@@ -14,8 +14,8 @@
 ---
 
 ## Fase 1: Contratos Compartidos (`Vogel.Shared`) y `MockDataService`
-- `[ ]` **T1.1:** Agregar `SyncPrivilegesHierarchyRequestDto` (con `IValidatableObject`) y `SyncPrivilegesHierarchyResponseDto` en `Vogel.Shared/DTOs/PrivilegeAdminDtos.cs`.
-- `[ ]` **T1.2:** Implementar `SyncPrivilegesHierarchyAsync` en `MockDataService` (validando sistema activo, privilegios activos, anti-ciclos, `NewSortOrder >= 0` y ordenamiento por `SortOrder`).
+- `[x]` **T1.1:** Agregar `SyncPrivilegesHierarchyRequestDto` (con `IValidatableObject`) y `SyncPrivilegesHierarchyResponseDto` en `Vogel.Shared/DTOs/PrivilegeAdminDtos.cs`.
+- `[x]` **T1.2:** Implementar `SyncPrivilegesHierarchyAsync` en `MockDataService` (validando sistema activo, privilegios activos, anti-ciclos, `NewSortOrder >= 0` y ordenamiento por `SortOrder`).
 
 ## Fase 2: Backend BFF (`Vogel.Server`)
 - `[ ]` **T2.1:** Extender `IPrivilegeAdminProviderService` con `SyncPrivilegesHierarchyResult` y `SyncHierarchyAsync(...)`.
@@ -45,3 +45,4 @@
 
 ## Registro de Seguimiento
 - *2026-12-06:* Creación de rama `adm-priv-tree-view` desde `origin/main` y generación de documentos de requerimiento y plan para aprobación.
+- *2026-12-06:* Fase 1 completada (`Vogel.Shared`: `SyncPrivilegesHierarchyRequestDto`/`ResponseDto`, `IMockDataService`, `MockDataService` + `SortOrder` en `CloneAdminPrivilegeItem`).
