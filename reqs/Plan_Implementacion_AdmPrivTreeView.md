@@ -7,7 +7,7 @@
 | Fase 1 | Contratos compartidos (`Vogel.Shared`) y `MockDataService` | `[x]` Completada |
 | Fase 2 | Backend BFF (`Vogel.Server`: `IPrivilegeAdminProviderService`, `Api`/`Mock`, `PrivilegesController`) | `[x]` Completada |
 | Fase 3 | Frontend Blazor Code-Behind (`Vogel.Client`: `AdmPrivStateService`, `AdmPrivTreeNode`, `AdmPrivList`) | `[x]` Completada |
-| Fase 4 | Pruebas Unitarias (`Vogel.Tests`) y compilación limpia | `[ ]` Pendiente |
+| Fase 4 | Pruebas Unitarias (`Vogel.Tests`) y compilación limpia | `[x]` Completada |
 | Fase 5 | Auditoría InfoSec (`vogel-infosec-guardian`) | `[ ]` Pendiente |
 | Fase 6 | Verificación QA End-to-End contra MicroID y Mock (`vogel-qa-verifier`) | `[ ]` Pendiente |
 
@@ -29,9 +29,9 @@
 - `[x]` **T3.3:** Rediseñar `AdmPrivList` (`.razor`, `.razor.cs`, `.razor.css`) en esquema de árbol con columna central Subir/Bajar solo-ícono (`chevron-up.svg`/`chevron-down.svg`), panel derecho de detalle + botones Editar/Ver/Reactivar según RBAC y guardado inmediato ante Subir/Bajar/Drag & Drop.
 
 ## Fase 4: Pruebas Unitarias (`Vogel.Tests`)
-- `[ ]` **T4.1:** Agregar pruebas en `PrivilegesControllerTests` y `PrivilegeAdminServicesTests` para `PUT /api/privileges/hierarchy` (`401`, `403`, `400`, `422` ciclo/BOLA, `200` `Api` y `Mock`) y mapeo/ordenamiento de `SortOrder`.
-- `[ ]` **T4.2:** Agregar/actualizar pruebas cliente (`AdmPrivStateServiceTests` y pruebas de renderizado/interacción de `AdmPrivList`) validando árbol por `SortOrder`, ausencia de permisos granulares, botones Subir/Bajar entre paneles, botones Editar/Ver/Reactivar según RBAC, ausencia en DOM sin permiso, guardado inmediato y cero exposición de nombres técnicos.
-- `[ ]` **T4.3:** Ejecutar `dotnet build Vogel.slnx` (0 errores, 0 advertencias) y `dotnet test Vogel.slnx --no-build` (100% superado).
+- `[x]` **T4.1:** Agregar pruebas en `PrivilegesControllerTests` y `PrivilegeAdminServicesTests` para `PUT /api/privileges/hierarchy` (`401`, `403`, `400`, `422` ciclo/BOLA, `200` `Api` y `Mock`) y mapeo/ordenamiento de `SortOrder`.
+- `[x]` **T4.2:** Agregar/actualizar pruebas cliente (`AdmPrivStateServiceTests` y pruebas de renderizado/interacción de `AdmPrivList`) validando árbol por `SortOrder`, ausencia de permisos granulares, botones Subir/Bajar entre paneles, botones Editar/Ver/Reactivar según RBAC, ausencia en DOM sin permiso, guardado inmediato y cero exposición de nombres técnicos.
+- `[x]` **T4.3:** Ejecutar `dotnet build Vogel.slnx` (0 errores, 0 advertencias) y `dotnet test Vogel.slnx --no-build` (100% superado).
 
 ## Fase 5: Auditoría InfoSec
 - `[ ]` **T5.1:** Invocar a `vogel-infosec-guardian` para auditar `PUT /api/privileges/hierarchy`, autorización fail-closed, anti-BOLA/IDOR, anti-ciclos, ausencia en DOM y ausencia de XSS/exposición técnica.
@@ -48,3 +48,4 @@
 - *2026-12-06:* Fase 1 completada (`Vogel.Shared`: `SyncPrivilegesHierarchyRequestDto`/`ResponseDto`, `IMockDataService`, `MockDataService` + `SortOrder` en `CloneAdminPrivilegeItem`).
 - *2026-12-06:* Fase 2 completada (`Vogel.Server`: `IPrivilegeAdminProviderService`, `MicroIdPrivilegeAdminService`, `MockPrivilegeAdminService`, `PrivilegesController` `PUT /api/privileges/hierarchy`).
 - *2026-12-06:* Fase 3 completada (`Vogel.Client`: `AdmPrivStateService.SyncHierarchyAsync`, `AdmPrivTreeNodeViewModel`, `AdmPrivTreeNode`, `AdmPrivList` en esquema de árbol con guardado inmediato).
+- *2026-12-06:* Fase 4 completada (`Vogel.Tests`: 8 nuevas pruebas en `PrivilegesControllerTests`, `PrivilegeAdminServicesTests` y `AdmPrivTreeViewClientTests`; `dotnet build -c Release` 0 errores/0 advertencias; `dotnet test` 350/350 en verde).

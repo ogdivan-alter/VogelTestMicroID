@@ -414,10 +414,15 @@ public partial class AdmPrivList : ComponentBase, IDisposable
             : "Raíz (padre no disponible)";
     }
 
+    protected virtual void RequestRender()
+    {
+        StateHasChanged();
+    }
+
     private async Task<bool> PersistHierarchyChangeAsync(SyncPrivilegesHierarchyRequestDto request)
     {
         IsOrganizing = true;
-        StateHasChanged();
+        RequestRender();
 
         try
         {
@@ -428,7 +433,7 @@ public partial class AdmPrivList : ComponentBase, IDisposable
         {
             IsOrganizing = false;
             RebuildTree();
-            StateHasChanged();
+            RequestRender();
         }
     }
 
@@ -586,10 +591,15 @@ public partial class AdmPrivList : ComponentBase, IDisposable
         return false;
     }
 
+    protected virtual void RequestAsyncRender()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
     private void HandleStateChanged()
     {
         RebuildTree();
-        _ = InvokeAsync(StateHasChanged);
+        RequestAsyncRender();
     }
 
     public void Dispose()

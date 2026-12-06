@@ -658,6 +658,70 @@ public class PrivilegesControllerTests
         Assert.Equal(0, provider.DeactivateCalls);
     }
 
+    [Fact]
+    public async Task SyncHierarchy_WithoutToken_ShouldReturn401()
+    {
+        var provider = new StubPrivilegeAdminProviderService();
+        var auth = new StubPrivilegeAuthorizationService();
+        var controller = CreateController(provider, bearerToken: null, authService: auth);
+
+        var result = await controller.SyncHierarchy(new SyncPrivilegesHierarchyRequestDto
+        {
+            SortOrderChanges = [new PrivilegeSortOrderItemDto { IdPrivilege = 1, NewSortOrder = 2 }]
+        });
+
+        var unauthorized = Assert.IsType<UnauthorizedObjectResult>(result);
+        Assert.Equal(StatusCodes.Status401Unauthorized, unauthorized.StatusCode);
+        Assert.Equal(0, provider.SyncHierarchyCalls);
+    }
+
+    [Fact]
+    public async Task SyncHierarchy_WithoutModifyPermission_ShouldReturn403WithoutCallingProvider()
+    {
+        var provider = new StubPrivilegeAdminProviderService();
+        var auth = StubPrivilegeAuthorizationService.DenyForbidden();
+        var controller = CreateController(provider, authService: auth);
+
+        var result = await controller.SyncHierarchy(new SyncPrivilegesHierarchyRequestDto
+        {
+            SortOrderChanges = [new PrivilegeSortOrderItemDto { IdPrivilege = 1, NewSortOrder = 2 }]
+        });
+
+        var forbidden = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status403Forbidden, forbidden.StatusCode);
+        Assert.Equal(PrivilegeAction.Modify, auth.LastAction);
+        Assert.Equal(0, provider.SyncHierarchyCalls);
+    }
+
+    [Fact]
+    public async Task SyncHierarchy_WithValidRequestAndModifyPermission_ShouldReturn200()
+    {
+        var provider = new StubPrivilegeAdminProviderService
+        {
+            SyncHierarchyResult = new SyncPrivilegesHierarchyResult(
+                true,
+                StatusCodes.Status200OK,
+                new SyncPrivilegesHierarchyResponseDto { IdSystem = 1, ReorderedCount = 2 },
+                null)
+        };
+        var auth = new StubPrivilegeAuthorizationService();
+        var controller = CreateController(provider, authService: auth);
+
+        var result = await controller.SyncHierarchy(new SyncPrivilegesHierarchyRequestDto
+        {
+            SortOrderChanges =
+            [
+                new PrivilegeSortOrderItemDto { IdPrivilege = 1, NewSortOrder = 1 },
+                new PrivilegeSortOrderItemDto { IdPrivilege = 2, NewSortOrder = 0 }
+            ]
+        });
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        var dto = Assert.IsType<SyncPrivilegesHierarchyResponseDto>(ok.Value);
+        Assert.Equal(2, dto.ReorderedCount);
+        Assert.Equal(1, provider.SyncHierarchyCalls);
+    }
+
     private sealed class StubPrivilegeAuthorizationService : IPrivilegeAuthorizationService
     {
         public string? LastToken { get; private set; }
@@ -713,6 +777,7 @@ public class PrivilegesControllerTests
         public int UpdateCalls { get; private set; }
         public int DeactivateCalls { get; private set; }
         public int ReactivateCalls { get; private set; }
+        public int SyncHierarchyCalls { get; private set; }
 
         public PrivilegeAdminListResult ListResult { get; set; } =
             new(true, StatusCodes.Status200OK, new PrivilegeAdminListResponseDto(), null);
@@ -731,6 +796,9 @@ public class PrivilegesControllerTests
 
         public ReactivatePrivilegeResult ReactivateResult { get; set; } =
             new(true, StatusCodes.Status200OK, new ReactivatePrivilegeResponseDto(), null);
+
+        public SyncPrivilegesHierarchyResult SyncHierarchyResult { get; set; } =
+            new(true, StatusCodes.Status200OK, new SyncPrivilegesHierarchyResponseDto(), null);
 
         public Task<PrivilegeAdminListResult> ListPrivilegesAsync(
             string token,
@@ -803,6 +871,17 @@ public class PrivilegesControllerTests
             LastToken = token;
             LastIdPrivilege = idPrivilege;
             return Task.FromResult(ReactivateResult);
+        }
+
+        public Task<SyncPrivilegesHierarchyResult> SyncHierarchyAsync(
+            string token,
+            SyncPrivilegesHierarchyRequestDto request,
+            CancellationToken cancellationToken = default,
+            int? targetSystemId = null)
+        {
+            SyncHierarchyCalls++;
+            LastToken = token;
+            return Task.FromResult(SyncHierarchyResult);
         }
     }
 

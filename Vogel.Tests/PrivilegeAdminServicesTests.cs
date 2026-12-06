@@ -615,6 +615,63 @@ public class PrivilegeAdminServicesTests
     }
 
     [Fact]
+    public async Task Mock_SyncHierarchyAsync_ShouldPersistOrderAndParentAndPreventCycles()
+    {
+        var service = CreateMockService();
+        var token = "mock-token";
+
+        var createdA = await service.CreatePrivilegeAsync(token, new CreatePrivilegeRequestDto
+        {
+            IdParent = 0,
+            Codename = "mock_sort_a",
+            GroupName = "QA",
+            Title = "Sort A",
+            Action = "qa/sort-a"
+        });
+        var createdB = await service.CreatePrivilegeAsync(token, new CreatePrivilegeRequestDto
+        {
+            IdParent = 0,
+            Codename = "mock_sort_b",
+            GroupName = "QA",
+            Title = "Sort B",
+            Action = "qa/sort-b"
+        });
+        Assert.True(createdA.Success);
+        Assert.True(createdB.Success);
+        var idA = createdA.Data!.IdPrivilege;
+        var idB = createdB.Data!.IdPrivilege;
+
+        var reorder = await service.SyncHierarchyAsync(token, new SyncPrivilegesHierarchyRequestDto
+        {
+            SortOrderChanges =
+            [
+                new PrivilegeSortOrderItemDto { IdPrivilege = idA, NewSortOrder = 10 },
+                new PrivilegeSortOrderItemDto { IdPrivilege = idB, NewSortOrder = 1 }
+            ]
+        });
+
+        Assert.True(reorder.Success);
+        Assert.Equal(2, reorder.Data!.ReorderedCount);
+        Assert.Equal(1, reorder.Data.Items.Single(i => i.IdPrivilege == idB).SortOrder);
+        Assert.Equal(10, reorder.Data.Items.Single(i => i.IdPrivilege == idA).SortOrder);
+
+        // Reparentar idB como hijo de idA y luego intentar ciclo inverso -> 422
+        var reparent = await service.SyncHierarchyAsync(token, new SyncPrivilegesHierarchyRequestDto
+        {
+            ReparentChanges = [new PrivilegeReparentItemDto { IdPrivilege = idB, NewIdParent = idA }]
+        });
+        Assert.True(reparent.Success);
+        Assert.Equal(1, reparent.Data!.ReparentedCount);
+
+        var cycle = await service.SyncHierarchyAsync(token, new SyncPrivilegesHierarchyRequestDto
+        {
+            ReparentChanges = [new PrivilegeReparentItemDto { IdPrivilege = idA, NewIdParent = idB }]
+        });
+        Assert.False(cycle.Success);
+        Assert.Equal(StatusCodes.Status422UnprocessableEntity, cycle.StatusCode);
+    }
+
+    [Fact]
     public async Task Mock_UpdatePrivilegeAsync_ShouldPreventSelfReferenceAndCircularHierarchy()
     {
         var service = CreateMockService();
