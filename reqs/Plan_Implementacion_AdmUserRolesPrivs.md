@@ -17,7 +17,7 @@
 | **Fase 4** | Frontend Blazor (`Vogel.Client`): Estado, `AdmRolePrivilegesModal` (Árbol + Drag & Drop + Panel Granular) y botón `"Ver Privilegios"` en `AdmRoleForm` | Completada | Frontend |
 | **Fase 5** | Pruebas automatizadas en `Vogel.Tests` (Backend `Api`/`Mock`, Controladores/RBAC y bUnit Frontend) | Completada | Desarrollo / QA |
 | **Fase 6** | Auditoría de Seguridad de la Información (`vogel-infosec-guardian`) y remediación | Completada | `vogel-infosec-guardian` |
-| **Fase 7** | Verificación QA End-to-End (`vogel-qa-verifier`) en modo `Mock` y `Api` | En progreso | `vogel-qa-verifier` |
+| **Fase 7** | Verificación QA End-to-End (`vogel-qa-verifier`) en modo `Mock` y `Api` | Completada | `vogel-qa-verifier` |
 | **Fase 8** | Archivo en `VogelTestMicroID-Docs`, limpieza de `reqs/` y Pull Request hacia `main` | Pendiente | Gestor de Flujo |
 
 ---
@@ -116,8 +116,8 @@
 ---
 
 ### Fase 7: Certificación QA End-to-End (`vogel-qa-verifier`)
-- [ ] **T7.1** Ejecutar verificación QA End-to-End en modo `Mock` y modo `Api` (si MicroID está disponible) cubriendo `CA-01` a `CA-11`.
-- [ ] **T7.2** Corregir cualquier incidencia detectada y confirmar dictamen **APROBADO**.
+- [x] **T7.1** Ejecutar verificación QA End-to-End en modo `Mock` y modo `Api` (si MicroID está disponible) cubriendo `CA-01` a `CA-11`.
+- [x] **T7.2** Corregir cualquier incidencia detectada y confirmar dictamen **APROBADO**.
 
 ---
 
@@ -140,4 +140,5 @@
 | 2026-12-05 | Fase 4 | Completada (`Vogel.Client` — `AdmRole`): `AdmRoleStateService`, `RolePrivilegeTreeNode`, `AdmRolePrivilegesModal` (árbol con huérfanos en raíz, 7 permisos granulares, Drag & Drop condicional con prevención de ciclos y guardado diferido) y botón `"Ver Privilegios"` en `AdmRoleForm`. Build 0 errores, 315/315 tests OK. |
 | 2026-12-05 | Fase 5 | Completada (`Vogel.Tests`): +22 pruebas nuevas (`AdmUserRolesControllerAndProviderTests`, `AdmRolePrivilegesControllerAndProviderTests`, `AdmUserRolesAndRolePrivilegesClientTests`). Build 0 errores/0 warnings, 337/337 tests OK. |
 | 2026-12-05 | Fase 6 | Completada (InfoSec **APROBADO**): 0 hallazgos (0 Críticos/Altos/Medios/Bajos). Validados RBAC fail-closed, escalada en `ReparentChanges`, anti-BOLA/IDOR, prevención de ciclos, restricción DOM y sanitización de logs. |
+| 2026-12-05 | Fase 7 | Completada (QA E2E **APROBADO**): build 0 errores/0 warnings, **337/337** tests OK, E2E Mock 100% verificado (roles de usuario, árbol con huérfano `300`, permisos granulares, reparenting y ciclo `422`), endpoints fail-closed `401` en `Api` (instancia externa MicroID `:8021` con timeout) y `CA-01` a `CA-11` certificados. |
 | 2026-12-05 | Fase 1 | Contratos compartidos en `Vogel.Shared` (`UserAdminDtos.cs`, `RoleAdminDtos.cs`) y soporte completo thread-safe en `IMockDataService` / `MockDataService` implementados. `dotnet build` (0 errores, 0 advertencias) y `dotnet test` (315/315 en verde). |
