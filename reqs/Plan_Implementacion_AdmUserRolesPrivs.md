@@ -15,8 +15,8 @@
 | **Fase 2** | BFF Backend (`Vogel.Server`): Interfaces, Controladores, Proveedores `Api` (MicroID) y `Mock` | Completada | Backend |
 | **Fase 3** | Frontend Blazor (`Vogel.Client`): Estado, `AdmUserRolesModal` y botón `"Ver Roles"` en `AdmUserForm` | Completada | Frontend |
 | **Fase 4** | Frontend Blazor (`Vogel.Client`): Estado, `AdmRolePrivilegesModal` (Árbol + Drag & Drop + Panel Granular) y botón `"Ver Privilegios"` en `AdmRoleForm` | Completada | Frontend |
-| **Fase 5** | Pruebas automatizadas en `Vogel.Tests` (Backend `Api`/`Mock`, Controladores/RBAC y bUnit Frontend) | En progreso | Desarrollo / QA |
-| **Fase 6** | Auditoría de Seguridad de la Información (`vogel-infosec-guardian`) y remediación | Pendiente | `vogel-infosec-guardian` |
+| **Fase 5** | Pruebas automatizadas en `Vogel.Tests` (Backend `Api`/`Mock`, Controladores/RBAC y bUnit Frontend) | Completada | Desarrollo / QA |
+| **Fase 6** | Auditoría de Seguridad de la Información (`vogel-infosec-guardian`) y remediación | En progreso | `vogel-infosec-guardian` |
 | **Fase 7** | Verificación QA End-to-End (`vogel-qa-verifier`) en modo `Mock` y `Api` | Pendiente | `vogel-qa-verifier` |
 | **Fase 8** | Archivo en `VogelTestMicroID-Docs`, limpieza de `reqs/` y Pull Request hacia `main` | Pendiente | Gestor de Flujo |
 
@@ -101,11 +101,11 @@
 ---
 
 ### Fase 5: Pruebas Automatizadas (`Vogel.Tests`)
-- [ ] **T5.1** Pruebas unitarias de `UsersController` (RBAC fail-closed: 401/403 para `Read`, 200 para `Modify`/`Create`, validación de payload y delegación agnóstica).
-- [ ] **T5.2** Pruebas unitarias de `RolesController` (RBAC fail-closed: 403 para `Read`, 403 si `ReparentChanges` no vacío sin `Modify` en `/admsec/priv`, aislamiento multi-sistema, validación de payload).
-- [ ] **T5.3** Pruebas de proveedores `MicroIdUserAdminService`, `MockUserAdminService`, `MicroIdRoleAdminService` y `MockRoleAdminService` (incluyendo detección de ciclos en `ReparentChanges`, huérfanos, orquestación de `/priv/update`, `/role/remove`, `/role/add`, `/role/updatepriv`).
-- [ ] **T5.4** Pruebas bUnit de `AdmUserForm` / `AdmUserRolesModal` (visibilidad del botón en edición/creación vs `Read` en sistemas no-MICROID y MICROID, flujo de creación con roles en borrador y fallo parcial) y `AdmRoleForm` / `AdmRolePrivilegesModal` (árbol con huérfanos en raíz, sin cascada, `Read = true` por defecto, panel de 7 permisos, Drag & Drop habilitado/oculto según `Modify` en `/admsec/priv`, prevención de ciclos, guardado diferido).
-- [ ] **T5.5** Ejecutar `dotnet test` y confirmar 100% de pruebas en verde.
+- [x] **T5.1** Pruebas unitarias de `UsersController` (RBAC fail-closed: 401/403 para `Read`, 200 para `Modify`/`Create`, validación de payload y delegación agnóstica).
+- [x] **T5.2** Pruebas unitarias de `RolesController` (RBAC fail-closed: 403 para `Read`, 403 si `ReparentChanges` no vacío sin `Modify` en `/admsec/priv`, aislamiento multi-sistema, validación de payload).
+- [x] **T5.3** Pruebas de proveedores `MicroIdUserAdminService`, `MockUserAdminService`, `MicroIdRoleAdminService` y `MockRoleAdminService` (incluyendo detección de ciclos en `ReparentChanges`, huérfanos, orquestación de `/priv/update`, `/role/remove`, `/role/add`, `/role/updatepriv`).
+- [x] **T5.4** Pruebas bUnit de `AdmUserForm` / `AdmUserRolesModal` (visibilidad del botón en edición/creación vs `Read` en sistemas no-MICROID y MICROID, flujo de creación con roles en borrador y fallo parcial) y `AdmRoleForm` / `AdmRolePrivilegesModal` (árbol con huérfanos en raíz, sin cascada, `Read = true` por defecto, panel de 7 permisos, Drag & Drop habilitado/oculto según `Modify` en `/admsec/priv`, prevención de ciclos, guardado diferido).
+- [x] **T5.5** Ejecutar `dotnet test` y confirmar 100% de pruebas en verde.
 
 ---
 
@@ -138,4 +138,5 @@
 | 2026-12-05 | Fase 2 | Completada (`Vogel.Server`): proveedores `MicroId*` y `Mock*` para roles de usuario y árbol/permisos/reparent de privilegios de rol, endpoints RBAC en `UsersController` y `RolesController`, stubs de pruebas actualizados. Build 0 errores, 315/315 tests OK. |
 | 2026-12-05 | Fase 3 | Completada (`Vogel.Client` — `AdmUser`): `AdmUserStateService`, `AdmUserRolesModal` (edición + borrador en creación) y botón `"Ver Roles"` en `AdmUserForm` con persistencia post-creación. Build 0 errores, 315/315 tests OK. |
 | 2026-12-05 | Fase 4 | Completada (`Vogel.Client` — `AdmRole`): `AdmRoleStateService`, `RolePrivilegeTreeNode`, `AdmRolePrivilegesModal` (árbol con huérfanos en raíz, 7 permisos granulares, Drag & Drop condicional con prevención de ciclos y guardado diferido) y botón `"Ver Privilegios"` en `AdmRoleForm`. Build 0 errores, 315/315 tests OK. |
+| 2026-12-05 | Fase 5 | Completada (`Vogel.Tests`): +22 pruebas nuevas (`AdmUserRolesControllerAndProviderTests`, `AdmRolePrivilegesControllerAndProviderTests`, `AdmUserRolesAndRolePrivilegesClientTests`). Build 0 errores/0 warnings, 337/337 tests OK. |
 | 2026-12-05 | Fase 1 | Contratos compartidos en `Vogel.Shared` (`UserAdminDtos.cs`, `RoleAdminDtos.cs`) y soporte completo thread-safe en `IMockDataService` / `MockDataService` implementados. `dotnet build` (0 errores, 0 advertencias) y `dotnet test` (315/315 en verde). |
