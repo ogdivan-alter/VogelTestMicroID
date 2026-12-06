@@ -11,141 +11,127 @@
     @* 2. BODY: Secciones InfoFrame, CaptureFrame, FilterFrame, ListFrame (Sección 2.3.9 del Requerimiento Maestro) *@
     <main class="vogel-work-view-frame__body" role="main">
         <div class="vogel-work-view-frame__container">
-            @* BLOQUE MAESTRO STICKY (InfoFrame + Toolbar de Acciones) - Permanece anclado al hacer scroll *@
-            <div class="vogel-work-master-sticky">
-                @* InfoFrame (Condicionado a show_info según requerimiento 2.4.1) *@
-                @if (BlockWork == null || BlockWork.ShowInfo)
-                {
-                    @if (InfoFrame != null)
-                    {
-                        <div class="vogel-work-section vogel-work-section--info">
-                            @InfoFrame
-                        </div>
-                    }
-                    else if (BlockWork?.ViewSet != null && !string.IsNullOrWhiteSpace(BlockWork.ViewSet.Info))
-                    {
-                        var infoType = ResolveViewType(BlockWork.ViewSet.Info);
-                        <div class="vogel-work-section vogel-work-section--info">
-                            @if (infoType != null)
-                            {
-                                <DynamicComponent Type="@infoType" Parameters="@GetViewParameters(infoType)" />
-                            }
-                            else
-                            {
-                                <div class="vogel-view-placeholder vogel-view-placeholder--info">
-                                    <span class="vogel-badge vogel-badge--muted">@BlockWork.ViewSet.Info</span>
-                                    <p class="vogel-text-muted">Vista Info configurada: @BlockWork.ViewSet.Info</p>
-                                </div>
-                            }
-                        </div>
-                    }
-                }
-
-                @* Notificación de Acción *@
-                @if (!string.IsNullOrWhiteSpace(_actionMessage))
-                {
-                    <div class="vogel-work-view-frame__alert vogel-work-view-frame__alert--info">
-                        <img src="icons/info.svg" alt="" aria-hidden="true" class="vogel-alert-icon" />
-                        <span>@_actionMessage</span>
-                        <button type="button" class="vogel-alert-close" @onclick="() => _actionMessage = null">&times;</button>
-                    </div>
-                }
-
-                @* Barra de Acciones Operativas de BlockWork (ActionSet) integrada al final del bloque maestro *@
-                @if (BlockWork?.ActionSet != null && ShowActionToolbar)
-                {
-                    <AuthorizeView Roles="@SessionState.PrivilegeFunction(BlockWork.Codename)">
-                        <Authorized>
-                            <div class="vogel-work-toolbar" role="toolbar" aria-label="Acciones de la entidad">
-                                <div class="vogel-work-toolbar__container">
-                                    <div class="vogel-work-toolbar__group">
-                                        @if (!string.IsNullOrWhiteSpace(BlockWork.ActionSet.ApplyMaster))
-                                        {
-                                            <button type="button"
-                                                    class="vogel-btn vogel-btn--primary vogel-btn--sm"
-                                                    disabled="@_isActionBusy"
-                                                    @onclick="@(() => HandleActionClickAsync("apply_master", BlockWork.ActionSet.ApplyMaster))">
-                                                <img src="icons/check.svg" alt="" aria-hidden="true" class="vogel-btn__icon" />
-                                                <span>Aplicar</span>
-                                            </button>
-                                        }
-
-                                        @if (!string.IsNullOrWhiteSpace(BlockWork.ActionSet.CancelMaster))
-                                        {
-                                            <button type="button"
-                                                    class="vogel-btn vogel-btn--secondary vogel-btn--sm"
-                                                    disabled="@_isActionBusy"
-                                                    @onclick="@(() => HandleActionClickAsync("cancel_master", BlockWork.ActionSet.CancelMaster))">
-                                                <img src="icons/close.svg" alt="" aria-hidden="true" class="vogel-btn__icon" />
-                                                <span>Cancelar</span>
-                                            </button>
-                                        }
-
-                                        @if (!string.IsNullOrWhiteSpace(BlockWork.ActionSet.Capture))
-                                        {
-                                            <button type="button"
-                                                    class="vogel-btn vogel-btn--outline vogel-btn--sm"
-                                                    disabled="@_isActionBusy"
-                                                    @onclick="@(() => HandleActionClickAsync("capture", BlockWork.ActionSet.Capture))">
-                                                <img src="icons/plus.svg" alt="" aria-hidden="true" class="vogel-btn__icon" />
-                                                <span>Nuevo Detalle</span>
-                                            </button>
-                                        }
-                                    </div>
-
-                                    <div class="vogel-work-toolbar__group vogel-work-toolbar__group--end">
-                                        @if (!string.IsNullOrWhiteSpace(BlockWork.ActionSet.DocMaster))
-                                        {
-                                            <button type="button"
-                                                    class="vogel-btn vogel-btn--ghost vogel-btn--sm"
-                                                    disabled="@_isActionBusy"
-                                                    title="Descargar documento representativo (PDF)"
-                                                    @onclick="@(() => HandleActionClickAsync("doc_master", BlockWork.ActionSet.DocMaster))">
-                                                <img src="icons/file-pdf.svg" alt="" aria-hidden="true" class="vogel-btn__icon" />
-                                                <span>Documento (PDF)</span>
-                                            </button>
-                                        }
-
-                                        @if (!string.IsNullOrWhiteSpace(BlockWork.ActionSet.RepMaster))
-                                        {
-                                            <button type="button"
-                                                    class="vogel-btn vogel-btn--ghost vogel-btn--sm"
-                                                    disabled="@_isActionBusy"
-                                                    title="Descargar reporte detallado (Excel)"
-                                                    @onclick="@(() => HandleActionClickAsync("rep_master", BlockWork.ActionSet.RepMaster))">
-                                                <img src="icons/download.svg" alt="" aria-hidden="true" class="vogel-btn__icon" />
-                                                <span>Reporte (Excel)</span>
-                                            </button>
-                                        }
-                                    </div>
-                                </div>
-                            </div>
-                        </Authorized>
-                        <NotAuthorized>
-                            <div class="vogel-work-toolbar vogel-work-toolbar--unauthorized">
-                                <span class="vogel-unauthorized-hint">Operaciones restringidas por privilegios de usuario.</span>
-                            </div>
-                        </NotAuthorized>
-                    </AuthorizeView>
-                }
-                            @* FilterFrame *@
-            @if (FilterFrame != null)
+            @* BLOQUE MAESTRO (InfoFrame + Alerta + Toolbar de Acciones) *@
+            @if (HasMasterContent)
             {
-                <div class="vogel-work-section vogel-work-section--filter">
-                    @FilterFrame
+                <div class="vogel-work-master-sticky">
+                    @* InfoFrame (Condicionado a show_info según requerimiento 2.4.1) *@
+                    @if (HasInfoSection)
+                    {
+                        @if (InfoFrame != null)
+                        {
+                            <div class="vogel-work-section vogel-work-section--info">
+                                @InfoFrame
+                            </div>
+                        }
+                        else if (BlockWork?.ViewSet != null && !string.IsNullOrWhiteSpace(BlockWork.ViewSet.Info))
+                        {
+                            var infoType = ResolveViewType(BlockWork.ViewSet.Info);
+                            <div class="vogel-work-section vogel-work-section--info">
+                                @if (infoType != null)
+                                {
+                                    <DynamicComponent Type="@infoType" Parameters="@GetViewParameters(infoType)" />
+                                }
+                                else
+                                {
+                                    <div class="vogel-view-placeholder vogel-view-placeholder--info">
+                                        <span class="vogel-badge vogel-badge--muted">@BlockWork.ViewSet.Info</span>
+                                        <p class="vogel-text-muted">Vista Info configurada: @BlockWork.ViewSet.Info</p>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    }
+
+                    @* Notificación de Acción *@
+                    @if (!string.IsNullOrWhiteSpace(_actionMessage))
+                    {
+                        <div class="vogel-work-view-frame__alert vogel-work-view-frame__alert--info">
+                            <img src="icons/info.svg" alt="" aria-hidden="true" class="vogel-alert-icon" />
+                            <span>@_actionMessage</span>
+                            <button type="button" class="vogel-alert-close" @onclick="() => _actionMessage = null">&times;</button>
+                        </div>
+                    }
+
+                    @* Barra de Acciones Operativas de BlockWork (ActionSet) *@
+                    @if (HasActionToolbarSection)
+                    {
+                        <AuthorizeView Roles="@SessionState.PrivilegeFunction(BlockWork!.Codename)">
+                            <Authorized>
+                                <div class="vogel-work-toolbar" role="toolbar" aria-label="Acciones de la entidad">
+                                    <div class="vogel-work-toolbar__container">
+                                        <div class="vogel-work-toolbar__group">
+                                            @if (!string.IsNullOrWhiteSpace(BlockWork.ActionSet!.ApplyMaster))
+                                            {
+                                                <button type="button"
+                                                        class="vogel-btn vogel-btn--primary vogel-btn--sm"
+                                                        disabled="@_isActionBusy"
+                                                        @onclick="@(() => HandleActionClickAsync("apply_master", BlockWork.ActionSet.ApplyMaster))">
+                                                    <img src="icons/check.svg" alt="" aria-hidden="true" class="vogel-btn__icon" />
+                                                    <span>Aplicar</span>
+                                                </button>
+                                            }
+
+                                            @if (!string.IsNullOrWhiteSpace(BlockWork.ActionSet.CancelMaster))
+                                            {
+                                                <button type="button"
+                                                        class="vogel-btn vogel-btn--secondary vogel-btn--sm"
+                                                        disabled="@_isActionBusy"
+                                                        @onclick="@(() => HandleActionClickAsync("cancel_master", BlockWork.ActionSet.CancelMaster))">
+                                                    <img src="icons/close.svg" alt="" aria-hidden="true" class="vogel-btn__icon" />
+                                                    <span>Cancelar</span>
+                                                </button>
+                                            }
+
+                                            @if (!string.IsNullOrWhiteSpace(BlockWork.ActionSet.Capture))
+                                            {
+                                                <button type="button"
+                                                        class="vogel-btn vogel-btn--outline vogel-btn--sm"
+                                                        disabled="@_isActionBusy"
+                                                        @onclick="@(() => HandleActionClickAsync("capture", BlockWork.ActionSet.Capture))">
+                                                    <img src="icons/plus.svg" alt="" aria-hidden="true" class="vogel-btn__icon" />
+                                                    <span>Nuevo Detalle</span>
+                                                </button>
+                                            }
+                                        </div>
+
+                                        <div class="vogel-work-toolbar__group vogel-work-toolbar__group--end">
+                                            @if (!string.IsNullOrWhiteSpace(BlockWork.ActionSet.DocMaster))
+                                            {
+                                                <button type="button"
+                                                        class="vogel-btn vogel-btn--ghost vogel-btn--sm"
+                                                        disabled="@_isActionBusy"
+                                                        title="Descargar documento representativo (PDF)"
+                                                        @onclick="@(() => HandleActionClickAsync("doc_master", BlockWork.ActionSet.DocMaster))">
+                                                    <img src="icons/file-pdf.svg" alt="" aria-hidden="true" class="vogel-btn__icon" />
+                                                    <span>Documento (PDF)</span>
+                                                </button>
+                                            }
+
+                                            @if (!string.IsNullOrWhiteSpace(BlockWork.ActionSet.RepMaster))
+                                            {
+                                                <button type="button"
+                                                        class="vogel-btn vogel-btn--ghost vogel-btn--sm"
+                                                        disabled="@_isActionBusy"
+                                                        title="Descargar reporte detallado (Excel)"
+                                                        @onclick="@(() => HandleActionClickAsync("rep_master", BlockWork.ActionSet.RepMaster))">
+                                                    <img src="icons/download.svg" alt="" aria-hidden="true" class="vogel-btn__icon" />
+                                                    <span>Reporte (Excel)</span>
+                                                </button>
+                                            }
+                                        </div>
+                                    </div>
+                                </div>
+                            </Authorized>
+                            <NotAuthorized>
+                                <div class="vogel-work-toolbar vogel-work-toolbar--unauthorized">
+                                    <span class="vogel-unauthorized-hint">Operaciones restringidas por privilegios de usuario.</span>
+                                </div>
+                            </NotAuthorized>
+                        </AuthorizeView>
+                    }
                 </div>
             }
-            else if (BlockWork?.ViewSet != null && !string.IsNullOrWhiteSpace(BlockWork.ViewSet.Filter))
-            {
-                var filterType = ResolveViewType(BlockWork.ViewSet.Filter);
-                if (filterType != null)
-                {
-                    <div class="vogel-work-section vogel-work-section--filter">
-                        <DynamicComponent Type="@filterType" Parameters="@GetViewParameters(filterType)" />
-                    </div>
-                }
-            }
-            </div>
 
             @* CaptureFrame *@
             @if (CaptureFrame != null)
@@ -161,6 +147,24 @@
                 {
                     <div class="vogel-work-section vogel-work-section--capture">
                         <DynamicComponent Type="@captureType" Parameters="@GetViewParameters(captureType)" />
+                    </div>
+                }
+            }
+
+            @* FilterFrame *@
+            @if (FilterFrame != null)
+            {
+                <div class="vogel-work-section vogel-work-section--filter">
+                    @FilterFrame
+                </div>
+            }
+            else if (BlockWork?.ViewSet != null && !string.IsNullOrWhiteSpace(BlockWork.ViewSet.Filter))
+            {
+                var filterType = ResolveViewType(BlockWork.ViewSet.Filter);
+                if (filterType != null)
+                {
+                    <div class="vogel-work-section vogel-work-section--filter">
+                        <DynamicComponent Type="@filterType" Parameters="@GetViewParameters(filterType)" />
                     </div>
                 }
             }

@@ -35,39 +35,6 @@
     </div>
 
     <div class="adm-system-filter__row">
-        <span id="adm-system-filter-selfreg-label"
-              class="vogel-master-field__label adm-system-filter__label">AUTORREGISTRO</span>
-        <div class="adm-system-filter__control adm-system-filter__radios"
-             role="radiogroup"
-             aria-labelledby="adm-system-filter-selfreg-label">
-            <label class="adm-system-filter__radio">
-                <input type="radio"
-                       name="admSystemSelfReg"
-                       value="ALL"
-                       checked="@IsSelfRegSelected("ALL")"
-                       @onchange="@(() => HandleSelfRegChanged("ALL"))" />
-                <span>Todos</span>
-            </label>
-            <label class="adm-system-filter__radio">
-                <input type="radio"
-                       name="admSystemSelfReg"
-                       value="TRUE"
-                       checked="@IsSelfRegSelected("TRUE")"
-                       @onchange="@(() => HandleSelfRegChanged("TRUE"))" />
-                <span>Sí</span>
-            </label>
-            <label class="adm-system-filter__radio">
-                <input type="radio"
-                       name="admSystemSelfReg"
-                       value="FALSE"
-                       checked="@IsSelfRegSelected("FALSE")"
-                       @onchange="@(() => HandleSelfRegChanged("FALSE"))" />
-                <span>No</span>
-            </label>
-        </div>
-    </div>
-
-    <div class="adm-system-filter__row">
         <label for="adm-system-filter-search"
                class="vogel-master-field__label adm-system-filter__label">BÚSQUEDA</label>
         <div class="adm-system-filter__control vogel-filter-panel__search adm-system-filter__search">

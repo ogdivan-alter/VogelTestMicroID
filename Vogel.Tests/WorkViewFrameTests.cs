@@ -1,4 +1,10 @@
+using System.Net;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Vogel.Client.Components;
+using Vogel.Client.Services;
 using Vogel.Shared.Models;
 using Vogel.Shared.Services;
 using Xunit;
@@ -196,5 +202,94 @@ public class WorkViewFrameTests
 
         // Assert
         Assert.Equal(1, executedActions);
+    }
+
+    [Fact]
+    public async Task WorkViewFrame_RenderSections_ShouldFollowStrictOrderInfoCaptureFilterList_WithFilterOutsideMasterSticky()
+    {
+        var html = await RenderWorkViewFrameAsync(new Dictionary<string, object?>
+        {
+            [nameof(WorkViewFrame.ShowActionToolbar)] = false,
+            [nameof(WorkViewFrame.InfoFrame)] = (RenderFragment)(b => b.AddContent(0, "INFO_MARKER")),
+            [nameof(WorkViewFrame.CaptureFrame)] = (RenderFragment)(b => b.AddContent(0, "CAPTURE_MARKER")),
+            [nameof(WorkViewFrame.FilterFrame)] = (RenderFragment)(b => b.AddContent(0, "FILTER_MARKER")),
+            [nameof(WorkViewFrame.ListFrame)] = (RenderFragment)(b => b.AddContent(0, "LIST_MARKER"))
+        });
+
+        var idxInfo = html.IndexOf("vogel-work-section--info", StringComparison.Ordinal);
+        var idxCapture = html.IndexOf("vogel-work-section--capture", StringComparison.Ordinal);
+        var idxFilter = html.IndexOf("vogel-work-section--filter", StringComparison.Ordinal);
+        var idxList = html.IndexOf("vogel-work-section--list", StringComparison.Ordinal);
+
+        Assert.True(idxInfo >= 0 && idxCapture > idxInfo && idxFilter > idxCapture && idxList > idxFilter,
+            $"El orden de secciones debe ser Info -> Capture -> Filter -> List. HTML: {html}");
+
+        // Verificar que FilterFrame NO esté dentro de vogel-work-master-sticky
+        var idxMaster = html.IndexOf("vogel-work-master-sticky", StringComparison.Ordinal);
+        Assert.True(idxMaster >= 0 && idxMaster < idxInfo);
+        Assert.True(idxCapture < idxFilter);
+    }
+
+    [Fact]
+    public async Task WorkViewFrame_WithoutInfoOrToolbar_ShouldOmitMasterStickyContainer()
+    {
+        var html = await RenderWorkViewFrameAsync(new Dictionary<string, object?>
+        {
+            [nameof(WorkViewFrame.BlockWork)] = new BlockWork { Codename = "test", Title = "Test", ShowInfo = false },
+            [nameof(WorkViewFrame.ShowActionToolbar)] = false,
+            [nameof(WorkViewFrame.ListFrame)] = (RenderFragment)(b => b.AddContent(0, "LIST_ONLY"))
+        });
+
+        Assert.DoesNotContain("vogel-work-master-sticky", html, StringComparison.Ordinal);
+        Assert.Contains("vogel-work-section--list", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WorkViewFrameAndListViewFrameCss_ShouldEliminateTopGapAndIsolateListScrollWithStickyHeaders()
+    {
+        var repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
+        var appCssPath = Path.Combine(repoRoot, "Vogel.Client", "wwwroot", "css", "app.css");
+        var admPrivCssPath = Path.Combine(repoRoot, "Vogel.Client", "Pages", "TreeWork", "AdmTools", "AdmSecurity", "AdmPriv", "AdmPrivList.razor.css");
+
+        var appCss = File.ReadAllText(appCssPath);
+        var admPrivCss = File.ReadAllText(admPrivCssPath);
+
+        Assert.Contains(".vogel-page-content:has(.vogel-work-view-frame)", appCss, StringComparison.Ordinal);
+        Assert.Contains("padding: 0 2.5rem 1rem 2.5rem;", appCss, StringComparison.Ordinal);
+        Assert.Contains(".vogel-work-section:empty", appCss, StringComparison.Ordinal);
+        Assert.Contains("overflow-y: auto;", appCss, StringComparison.Ordinal);
+        Assert.Contains("position: sticky;", appCss, StringComparison.Ordinal);
+        Assert.Contains("flex: 1 1 auto;", admPrivCss, StringComparison.Ordinal);
+        Assert.Contains("min-height: 0;", admPrivCss, StringComparison.Ordinal);
+    }
+
+    private static async Task<string> RenderWorkViewFrameAsync(Dictionary<string, object?> parameters)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton(new SessionState());
+        services.AddSingleton<NavigationManager>(new FakeNavigationManager());
+
+        await using var provider = services.BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(provider, NullLoggerFactory.Instance);
+        var parameterView = ParameterView.FromDictionary(parameters);
+
+        return await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var output = await renderer.RenderComponentAsync<WorkViewFrame>(parameterView);
+            return WebUtility.HtmlDecode(output.ToHtmlString());
+        });
+    }
+
+    private sealed class FakeNavigationManager : NavigationManager
+    {
+        public FakeNavigationManager()
+        {
+            Initialize("http://localhost/", "http://localhost/test");
+        }
+
+        protected override void NavigateToCore(string uri, bool forceLoad)
+        {
+        }
     }
 }

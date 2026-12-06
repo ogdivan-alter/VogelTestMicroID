@@ -128,6 +128,25 @@ public partial class WorkViewFrame : ComponentBase
     protected string? _actionMessage;
 
     /// <summary>
+    /// Indica si debe renderizarse la sección InfoFrame.
+    /// </summary>
+    protected bool HasInfoSection =>
+        (BlockWork == null || BlockWork.ShowInfo) &&
+        (InfoFrame != null || (BlockWork?.ViewSet != null && !string.IsNullOrWhiteSpace(BlockWork.ViewSet.Info)));
+
+    /// <summary>
+    /// Indica si debe renderizarse la barra de acciones operativas del ActionSet.
+    /// </summary>
+    protected bool HasActionToolbarSection =>
+        BlockWork?.ActionSet != null && ShowActionToolbar;
+
+    /// <summary>
+    /// Indica si el bloque maestro contiene algún elemento visible (InfoFrame, alerta o barra de acciones).
+    /// </summary>
+    protected bool HasMasterContent =>
+        HasInfoSection || !string.IsNullOrWhiteSpace(_actionMessage) || HasActionToolbarSection;
+
+    /// <summary>
     /// Resuelve dinámicamente el Type de un componente Blazor a partir del nombre o identificador indicado en ViewBlockWork.
     /// </summary>
     protected Type? ResolveViewType(string? viewName)
