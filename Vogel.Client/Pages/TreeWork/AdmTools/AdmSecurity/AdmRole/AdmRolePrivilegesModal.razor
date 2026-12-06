@@ -70,7 +70,7 @@
                             <input id="txtFilterRolePrivileges"
                                    type="text"
                                    class="vogel-form-input"
-                                   placeholder="Filtrar privilegios por título, código o grupo..."
+                                   placeholder="Filtrar privilegios por título o código..."
                                    value="@SearchFilter"
                                    @oninput="HandleSearchFilterInput"
                                    disabled="@IsSaving" />
@@ -154,7 +154,7 @@
                                                checked="@SelectedNode.Access.Read"
                                                disabled="@(!CanEditSelectedPermissions)"
                                                @onchange="@(e => UpdatePermission(p => p with { Read = e.Value is bool b && b }))" />
-                                        <span>Consultar (Read)</span>
+                                        <span>Consultar</span>
                                     </label>
                                     <label class="adm-role-privs-perm-item">
                                         <input id="chkPermCreate"
@@ -162,7 +162,7 @@
                                                checked="@SelectedNode.Access.Create"
                                                disabled="@(!CanEditSelectedPermissions)"
                                                @onchange="@(e => UpdatePermission(p => p with { Create = e.Value is bool b && b }))" />
-                                        <span>Crear (Create)</span>
+                                        <span>Crear</span>
                                     </label>
                                     <label class="adm-role-privs-perm-item">
                                         <input id="chkPermModify"
@@ -170,7 +170,7 @@
                                                checked="@SelectedNode.Access.Modify"
                                                disabled="@(!CanEditSelectedPermissions)"
                                                @onchange="@(e => UpdatePermission(p => p with { Modify = e.Value is bool b && b }))" />
-                                        <span>Modificar (Modify)</span>
+                                        <span>Modificar</span>
                                     </label>
                                     <label class="adm-role-privs-perm-item">
                                         <input id="chkPermDelete"
@@ -178,7 +178,7 @@
                                                checked="@SelectedNode.Access.Delete"
                                                disabled="@(!CanEditSelectedPermissions)"
                                                @onchange="@(e => UpdatePermission(p => p with { Delete = e.Value is bool b && b }))" />
-                                        <span>Eliminar (Delete)</span>
+                                        <span>Eliminar</span>
                                     </label>
                                     <label class="adm-role-privs-perm-item">
                                         <input id="chkPermValidate"
@@ -186,7 +186,7 @@
                                                checked="@SelectedNode.Access.Validate"
                                                disabled="@(!CanEditSelectedPermissions)"
                                                @onchange="@(e => UpdatePermission(p => p with { Validate = e.Value is bool b && b }))" />
-                                        <span>Validar (Validate)</span>
+                                        <span>Validar</span>
                                     </label>
                                     <label class="adm-role-privs-perm-item">
                                         <input id="chkPermExecute"
@@ -194,7 +194,7 @@
                                                checked="@SelectedNode.Access.Execute"
                                                disabled="@(!CanEditSelectedPermissions)"
                                                @onchange="@(e => UpdatePermission(p => p with { Execute = e.Value is bool b && b }))" />
-                                        <span>Ejecutar (Execute)</span>
+                                        <span>Ejecutar</span>
                                     </label>
                                     <label class="adm-role-privs-perm-item">
                                         <input id="chkPermApprove"
@@ -202,7 +202,7 @@
                                                checked="@SelectedNode.Access.Approve"
                                                disabled="@(!CanEditSelectedPermissions)"
                                                @onchange="@(e => UpdatePermission(p => p with { Approve = e.Value is bool b && b }))" />
-                                        <span>Aprobar (Approve)</span>
+                                        <span>Aprobar</span>
                                     </label>
                                 </div>
                             </div>

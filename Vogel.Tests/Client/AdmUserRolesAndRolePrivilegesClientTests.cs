@@ -196,7 +196,7 @@ public class AdmUserRolesAndRolePrivilegesClientTests
         // Huérfano 300 aparece con badge Raíz
         Assert.Contains("Huérfano", htmlWithoutPrivModify);
         Assert.Contains("Raíz", htmlWithoutPrivModify);
-        // Los 7 permisos granulares están presentes en el panel derecho
+        // Los 7 permisos granulares están presentes en español (sin identificador en inglés)
         Assert.Contains("id=\"chkPermRead\"", htmlWithoutPrivModify);
         Assert.Contains("id=\"chkPermCreate\"", htmlWithoutPrivModify);
         Assert.Contains("id=\"chkPermModify\"", htmlWithoutPrivModify);
@@ -204,6 +204,13 @@ public class AdmUserRolesAndRolePrivilegesClientTests
         Assert.Contains("id=\"chkPermValidate\"", htmlWithoutPrivModify);
         Assert.Contains("id=\"chkPermExecute\"", htmlWithoutPrivModify);
         Assert.Contains("id=\"chkPermApprove\"", htmlWithoutPrivModify);
+        Assert.Contains(">Consultar<", htmlWithoutPrivModify);
+        Assert.Contains(">Aprobar<", htmlWithoutPrivModify);
+        Assert.DoesNotContain("Consultar (Read)", htmlWithoutPrivModify);
+        Assert.DoesNotContain("Aprobar (Approve)", htmlWithoutPrivModify);
+        // El árbol muestra únicamente el título (sin codename) y el filtro indica título o código
+        Assert.DoesNotContain("adm-role-tree-row__meta", htmlWithoutPrivModify);
+        Assert.Contains("Filtrar privilegios por título o código...", htmlWithoutPrivModify);
 
         // Caso B: Administrador CON Modify en /admsec/priv -> Drag & Drop habilitado
         var htmlWithPrivModify = await RenderRolePrivilegesModalAsync(
@@ -234,6 +241,13 @@ public class AdmUserRolesAndRolePrivilegesClientTests
         // Huérfano 300 (parent 999 inactivo) debe quedar en RootNodes con IsOrphaned = true
         var orphanRoot = modal.RootNodesPublic.Single(n => n.IdPrivilege == 300);
         Assert.True(orphanRoot.IsOrphaned);
+
+        // El filtro busca solo por título o código (NO por GroupName)
+        modal.TriggerSearchFilter("Reportes");
+        Assert.Empty(modal.RootNodesPublic);
+        modal.TriggerSearchFilter("orphan_priv");
+        Assert.Single(modal.RootNodesPublic);
+        modal.TriggerSearchFilter(string.Empty);
 
         // 1) Marcar padre 100 NO debe marcar al hijo 101 (sin cascada); hijo 101 ya estaba desmarcado,
         //    marcar 101 debe asignar Read = true y demás 6 en false.
@@ -500,6 +514,7 @@ public class AdmUserRolesAndRolePrivilegesClientTests
             .First(n => n.IdPrivilege == id);
         public void TriggerToggleAssign(int id, bool assigned) => HandleToggleAssign((id, assigned));
         public void TriggerSelectNode(int id) => HandleSelectNode(id);
+        public void TriggerSearchFilter(string term) => HandleSearchFilterInput(new ChangeEventArgs { Value = term });
         public void TriggerUpdatePermission(Func<PrivilegeAccessDto, PrivilegeAccessDto> fn) => UpdatePermission(fn);
         public Task TriggerAcceptAsync() => HandleAcceptChangesAsync();
 

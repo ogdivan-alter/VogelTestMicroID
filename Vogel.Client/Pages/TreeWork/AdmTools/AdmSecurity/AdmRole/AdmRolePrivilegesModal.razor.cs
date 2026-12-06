@@ -285,8 +285,7 @@ public partial class AdmRolePrivilegesModal : ComponentBase
         {
             var matches =
                 node.Title.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                node.Codename.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                node.GroupName.Contains(term, StringComparison.OrdinalIgnoreCase);
+                node.Codename.Contains(term, StringComparison.OrdinalIgnoreCase);
 
             if (!matches)
             {
