@@ -94,6 +94,12 @@ public interface IAdmUserStateService
 
     Task<UserOperationResult<SyncUserSystemsResponseDto>> SyncUserSystemsAsync(int idUser, SyncUserSystemsRequestDto request, CancellationToken cancellationToken = default);
 
+    Task<UserOperationResult<IReadOnlyList<UserRoleAssignmentItemDto>>> GetAssignableRolesAsync(CancellationToken cancellationToken = default);
+
+    Task<UserOperationResult<UserRolesResponseDto>> GetUserRolesAsync(int idUser, CancellationToken cancellationToken = default);
+
+    Task<UserOperationResult<SyncUserRolesResponseDto>> SyncUserRolesAsync(int idUser, SyncUserRolesRequestDto request, CancellationToken cancellationToken = default);
+
     void ClearMessages();
 
     void SetErrorMessage(string message);

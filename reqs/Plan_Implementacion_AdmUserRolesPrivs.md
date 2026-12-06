@@ -13,8 +13,8 @@
 | **Fase 0** | Levantamiento, rama Git y documentación en `reqs/` | Completada | Analista de Requerimientos |
 | **Fase 1** | Contratos compartidos en `Vogel.Shared` y soporte en `MockDataService` | Completada | Backend / Shared |
 | **Fase 2** | BFF Backend (`Vogel.Server`): Interfaces, Controladores, Proveedores `Api` (MicroID) y `Mock` | Completada | Backend |
-| **Fase 3** | Frontend Blazor (`Vogel.Client`): Estado, `AdmUserRolesModal` y botón `"Ver Roles"` en `AdmUserForm` | En progreso | Frontend |
-| **Fase 4** | Frontend Blazor (`Vogel.Client`): Estado, `AdmRolePrivilegesModal` (Árbol + Drag & Drop + Panel Granular) y botón `"Ver Privilegios"` en `AdmRoleForm` | Pendiente | Frontend |
+| **Fase 3** | Frontend Blazor (`Vogel.Client`): Estado, `AdmUserRolesModal` y botón `"Ver Roles"` en `AdmUserForm` | Completada | Frontend |
+| **Fase 4** | Frontend Blazor (`Vogel.Client`): Estado, `AdmRolePrivilegesModal` (Árbol + Drag & Drop + Panel Granular) y botón `"Ver Privilegios"` en `AdmRoleForm` | En progreso | Frontend |
 | **Fase 5** | Pruebas automatizadas en `Vogel.Tests` (Backend `Api`/`Mock`, Controladores/RBAC y bUnit Frontend) | Pendiente | Desarrollo / QA |
 | **Fase 6** | Auditoría de Seguridad de la Información (`vogel-infosec-guardian`) y remediación | Pendiente | `vogel-infosec-guardian` |
 | **Fase 7** | Verificación QA End-to-End (`vogel-qa-verifier`) en modo `Mock` y `Api` | Pendiente | `vogel-qa-verifier` |
@@ -74,16 +74,16 @@
 ---
 
 ### Fase 3: Frontend Blazor (`Vogel.Client`) — `"Ver Roles"` en `AdmUser`
-- [ ] **T3.1** Extender `IAdmUserStateService` y `AdmUserStateService` con `GetAssignableRolesAsync()`, `GetUserRolesAsync(idUser)` y `SyncUserRolesAsync(idUser, request)`.
-- [ ] **T3.2** Crear `AdmUserRolesModal.razor`, `AdmUserRolesModal.razor.cs` y `AdmUserRolesModal.razor.css` (Code-Behind) siguiendo el patrón de `AdmUserSystemsModal`:
+- [x] **T3.1** Extender `IAdmUserStateService` y `AdmUserStateService` con `GetAssignableRolesAsync()`, `GetUserRolesAsync(idUser)` y `SyncUserRolesAsync(idUser, request)`.
+- [x] **T3.2** Crear `AdmUserRolesModal.razor`, `AdmUserRolesModal.razor.cs` y `AdmUserRolesModal.razor.css` (Code-Behind) siguiendo el patrón de `AdmUserSystemsModal`:
   - Modo edición (carga `GetUserRolesAsync`, persiste con `SyncUserRolesAsync` al pulsar `"Aceptar cambios"`).
   - Modo creación borrador (carga `GetAssignableRolesAsync`, confirma selección en memoria al pulsar `"Aceptar cambios"`).
   - Búsqueda local, transferencia `<` / `>`, resumen de cambios pendientes, cierre con `"Cancelar"` / `Esc`.
-- [ ] **T3.3** Integrar el botón `"Ver Roles"` (`#btnViewUserRoles`, `icons/roles.svg`) en `AdmUserForm.razor` y `AdmUserForm.razor.cs`:
+- [x] **T3.3** Integrar el botón `"Ver Roles"` (`#btnViewUserRoles`, `icons/roles.svg`) en `AdmUserForm.razor` y `AdmUserForm.razor.cs`:
   - Visible para `IsSystemAdmin` en todos los sistemas en edición (`CanModify && !IsDeactivated`) y creación (`CanCreate`), oculto en consulta (`Read`).
   - Mostrar contador de roles en borrador en creación (`Ver Roles (N)`).
   - Al guardar usuario nuevo y obtener `IdUser`, invocar `SyncUserRolesAsync` con los roles en borrador; si falla, informar con trazabilidad clara del `IdUser` creado.
-- [ ] **T3.4** Verificar compilación de `Vogel.Client`.
+- [x] **T3.4** Verificar compilación de `Vogel.Client`.
 
 ---
 
@@ -136,4 +136,5 @@
 | 2026-12-05 | Fase 0 | Aprobación explícita del usuario recibida. Commit inicial de `reqs/` realizado. |
 | 2026-12-05 | Fase 1 | Completada (`Vogel.Shared`): DTOs para roles de usuario y privilegios de rol (`PrivilegeAccessDto`, `IValidatableObject`, `Max*=200`) y soporte thread-safe en `MockDataService`. Build 0 errores, 315/315 tests OK. |
 | 2026-12-05 | Fase 2 | Completada (`Vogel.Server`): proveedores `MicroId*` y `Mock*` para roles de usuario y árbol/permisos/reparent de privilegios de rol, endpoints RBAC en `UsersController` y `RolesController`, stubs de pruebas actualizados. Build 0 errores, 315/315 tests OK. |
+| 2026-12-05 | Fase 3 | Completada (`Vogel.Client` — `AdmUser`): `AdmUserStateService`, `AdmUserRolesModal` (edición + borrador en creación) y botón `"Ver Roles"` en `AdmUserForm` con persistencia post-creación. Build 0 errores, 315/315 tests OK. |
 | 2026-12-05 | Fase 1 | Contratos compartidos en `Vogel.Shared` (`UserAdminDtos.cs`, `RoleAdminDtos.cs`) y soporte completo thread-safe en `IMockDataService` / `MockDataService` implementados. `dotnet build` (0 errores, 0 advertencias) y `dotnet test` (315/315 en verde). |
