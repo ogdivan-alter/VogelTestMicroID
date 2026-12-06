@@ -11,10 +11,13 @@
             aria-controls="suboptions-@Id"
             aria-label="@Title">
         
-        @if (!string.IsNullOrEmpty(Icon))
+        @{
+            var resolvedIcon = Vogel.Client.Services.IconPathHelper.ResolveIconSrc(Icon);
+        }
+        @if (!string.IsNullOrEmpty(resolvedIcon))
         {
             <span class="option-menu-icon" aria-hidden="true">
-                <img src="@Icon" alt="" width="20" height="20" />
+                <img src="@resolvedIcon" alt="" width="20" height="20" />
             </span>
         }
         else

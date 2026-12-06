@@ -8,10 +8,13 @@
             role="menuitem"
             title="@Title"
             aria-label="@Title">
-        @if (!string.IsNullOrEmpty(Icon))
+        @{
+            var resolvedIcon = Vogel.Client.Services.IconPathHelper.ResolveIconSrc(Icon);
+        }
+        @if (!string.IsNullOrEmpty(resolvedIcon))
         {
             <span class="suboption-menu-icon" aria-hidden="true">
-                <img src="@Icon" alt="" width="16" height="16" />
+                <img src="@resolvedIcon" alt="" width="16" height="16" />
             </span>
         }
         else

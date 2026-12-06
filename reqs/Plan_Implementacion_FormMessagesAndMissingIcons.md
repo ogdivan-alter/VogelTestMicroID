@@ -11,7 +11,7 @@
 | Fase | Descripción | Estado | Responsable |
 |---|---|---|---|
 | **Fase 1** | Extensión de `HeaderWork` y estilos CSS responsive para mensajes en la franja superior | Completada | Dev Frontend |
-| **Fase 2** | Creación de íconos SVG faltantes y homologación de íconos/botones en vistas | Pendiente | Dev Frontend |
+| **Fase 2** | Creación de íconos SVG faltantes y homologación de íconos/botones en vistas | Completada | Dev Frontend |
 | **Fase 3** | Migración de confirmación de salida, mensajes de éxito y error a `HeaderWork` en todos los formularios | Pendiente | Dev Frontend |
 | **Fase 4** | Pruebas automatizadas (integridad de íconos SVG + bUnit de `HeaderWork` y formularios) | Pendiente | Dev / QA |
 | **Fase 5** | Auditoría de Seguridad de la Información (`vogel-infosec-guardian`) | Pendiente | InfoSec |
@@ -27,17 +27,17 @@
 - [x] **T1.3** Verificar que `HeaderWork` sin `BannerContent` conserve intacta su geometría y comportamiento en `WorkViewFrame`, `SecondaryMenuPage` y `SecondaryView`.
 
 ### Fase 2 — Creación de Íconos SVG Faltantes y Homologación
-- [ ] **T2.1** Crear los 5 íconos SVG faltantes referenciados en código dentro de `Vogel.Client/wwwroot/icons/`:
+- [x] **T2.1** Crear los 5 íconos SVG faltantes referenciados en código dentro de `Vogel.Client/wwwroot/icons/`:
   - `entre_aqui.svg`
   - `work.svg`
   - `op2.svg`
   - `rep_daily.svg`
   - `rep_monthly.svg`
-- [ ] **T2.2** Crear los íconos SVG complementarios del catálogo y los nombres usados en semilla de MicroID en `Vogel.Client/wwwroot/icons/`:
+- [x] **T2.2** Crear los íconos SVG complementarios del catálogo y los nombres usados en semilla de MicroID en `Vogel.Client/wwwroot/icons/`:
   - `calendar.svg`, `shield.svg`, `user.svg`, `building.svg`, `person-check.svg`
   - Normalizar nombres simples de íconos (p. ej. `user` → `icons/user.svg`) al renderizar menús (`MainMenu` / `SecondaryMenu`) para evitar 404.
-- [ ] **T2.3** Validar que todos los SVG creados cumplan el estándar visual (`viewBox="0 0 24 24"`, `stroke="#ffffff"`, `stroke-width="2"`, `fill="none"`) y las reglas InfoSec (sin scripts, event handlers ni referencias externas).
-- [ ] **T2.4** Reemplazar `<svg>` inline redundantes por `<img src="icons/..." />` en `AdmRoleFilter.razor`, `AdmSystemFilter.razor`, `AdmUserFilter.razor`, `FormMockView.razor` (calendario) y formularios administrativos.
+- [x] **T2.3** Validar que todos los SVG creados cumplan el estándar visual (`viewBox="0 0 24 24"`, `stroke="#ffffff"`, `stroke-width="2"`, `fill="none"`) y las reglas InfoSec (sin scripts, event handlers ni referencias externas).
+- [x] **T2.4** Reemplazar `<svg>` inline redundantes por `<img src="icons/..." />` en `AdmRoleFilter.razor`, `AdmSystemFilter.razor`, `AdmUserFilter.razor`, `FormMockView.razor` (calendario) y formularios administrativos.
 
 ### Fase 3 — Migración de Mensajes a `HeaderWork` en Formularios
 - [ ] **T3.1** Migrar `ShowExitConfirm`, `SuccessMessage` y `ErrorMessage` al `BannerContent` de `HeaderWork` en `AdmPrivForm.razor`, retirándolos del cuerpo con scroll.
@@ -68,3 +68,4 @@
 |---|---|---|
 | 2026-12-06 | Levantamiento | Issue `#24` analizado, rama `ui-form-messages-icons` creada desde `origin/main` y documentos iniciales generados en `reqs/` pendientes de aprobación del usuario. |
 | 2026-12-06 | Fase 1 | `HeaderWork.razor` / `.razor.cs` extendido con `BannerContent` y estilos responsive `.vogel-header-banner--confirm/success/error` en `app.css`. |
+| 2026-12-06 | Fase 2 | Creados 10 íconos SVG faltantes/semilla (`entre_aqui`, `work`, `op2`, `rep_daily`, `rep_monthly`, `calendar`, `shield`, `user`, `building`, `person-check`), agregado `IconPathHelper` para normalizar nombres simples en menús y reemplazados `<svg>` inline en filtros y `FormMockView`. |
