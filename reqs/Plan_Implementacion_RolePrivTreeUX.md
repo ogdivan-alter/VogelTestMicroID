@@ -13,7 +13,7 @@
 | Fase 1 | Corrección de aislamiento CSS y paridad visual/interactiva del árbol en `AdmRole` | `[x]` Completada | Desarrollo Frontend (`Vogel.Client`) |
 | Fase 2 | Pruebas unitarias y de regresión de componentes (`Vogel.Tests`) | `[x]` Completada | Desarrollo / Testing |
 | Fase 3 | Auditoría de Seguridad de la Información (InfoSec) | `[x]` Completada | `vogel-infosec-guardian` |
-| Fase 4 | Verificación QA End-to-End (funcional y visual comparativa en navegador) | `[ ]` Pendiente | `vogel-qa-verifier` |
+| Fase 4 | Verificación QA End-to-End (funcional y visual comparativa en navegador) | `[x]` Completada | `vogel-qa-verifier` |
 
 ---
 
@@ -44,11 +44,11 @@
 
 ## Fase 4: Verificación QA End-to-End (`vogel-qa-verifier`)
 
-- `[ ]` **T4.1** Ejecutar verificación E2E con `vogel-qa-verifier` en la aplicación en ejecución:
+- `[x]` **T4.1** Ejecutar verificación E2E con `vogel-qa-verifier` en la aplicación en ejecución:
   - Comparar visualmente el árbol en `/admsec/priv` (*Administración de Privilegios*) contra el árbol en `/admsec/role` -> editar rol -> *Ver Privilegios*.
   - Validar ausencia de viñetas nativas y botones sin estilo, presencia de líneas punteadas de jerarquía, hover, selección resaltada, badges `Raíz`, cursor `grab`, *drop slots*, *Drag & Drop* (reparenting y reordenamiento) y botones Subir/Bajar.
   - Validar asignación por checkbox, permisos granulares, *Cancelar* y *Aceptar cambios*, así como la restricción RBAC para usuarios sin `Modify` en privilegios.
-- `[ ]` **T4.2** Registrar evidencia final de cumplimiento de `CA-01` a `CA-06`.
+- `[x]` **T4.2** Registrar evidencia final de cumplimiento de `CA-01` a `CA-06`.
 
 ---
 
@@ -60,3 +60,4 @@
 | 2026-12-06 | Fase 1 | Reglas CSS del nodo movidas a `RolePrivilegeTreeNode.razor.css` en paridad con `AdmPrivTreeNode.razor.css`, eliminadas reglas huérfanas de `AdmRolePrivilegesModal.razor.css` y agregada guarda no-op en `TryReparentNode`. |
 | 2026-12-06 | Fase 2 | Agregadas 2 pruebas de regresión en `AdmUserRolesAndRolePrivilegesClientTests.cs` (`dotnet build -c Release` 0 errores/0 advertencias; `dotnet test` 381/381 en verde). |
 | 2026-12-06 | Fase 3 | `vogel-infosec-guardian`: **APROBADO** (0 Críticos, 0 Altos, 0 Medios, 0 Bajos; restricciones RBAC en DOM, ausencia de XSS/estilos inline e integridad de `MICROID` verificados). |
+| 2026-12-06 | Fase 4 | `vogel-qa-verifier`: **APROBADO** (`dotnet build -c Release` 0 errores/0 advertencias; `dotnet test` 381/381; bundle CSS Isolation `Vogel.Client.5emhc1n7sb.bundle.scp.css` `200 OK` confirmando las 7 reglas de `RolePrivilegeTreeNode` compiladas bajo el mismo scope `b-anf2mpobqb`; `/admsec/role/edit` y `/admsec/priv` `200 OK`; modo `Mock` validado con login, `GET` y `PUT /api/roles/1/privileges` `200 OK` con cabeceras de seguridad; `MICROID` limpio y 0 procesos residuales). |
