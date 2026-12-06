@@ -1655,6 +1655,104 @@ public class MockDataService : IMockDataService
         }
     }
 
+    public Task<MockDataOperationResult<SyncPrivilegesHierarchyResponseDto>> SyncPrivilegesHierarchyAsync(
+        int idSystem,
+        SyncPrivilegesHierarchyRequestDto request)
+    {
+        if (idSystem <= 0)
+        {
+            return Task.FromResult(MockDataOperationResult<SyncPrivilegesHierarchyResponseDto>.Fail(
+                400,
+                "El identificador del sistema debe ser mayor a 0."));
+        }
+
+        var dtoError = TryValidateObject(request, "La solicitud de organización de privilegios es obligatoria.");
+        if (dtoError is not null)
+        {
+            return Task.FromResult(MockDataOperationResult<SyncPrivilegesHierarchyResponseDto>.Fail(400, dtoError));
+        }
+
+        var reparentList = request.ReparentChanges ?? new List<PrivilegeReparentItemDto>();
+        var sortOrderList = request.SortOrderChanges ?? new List<PrivilegeSortOrderItemDto>();
+
+        lock (_usersLock)
+        {
+            var system = _mockSystems.FirstOrDefault(s => s.IdSystem == idSystem);
+            if (system is null || !IsActiveStatus(system.Status))
+            {
+                return Task.FromResult(MockDataOperationResult<SyncPrivilegesHierarchyResponseDto>.Fail(
+                    422,
+                    $"El sistema con ID {idSystem} no existe o se encuentra inactivo."));
+            }
+
+            if (reparentList.Count > 0)
+            {
+                var reparentError = ValidateAndApplyReparentChangesUnsafe(idSystem, reparentList, applyChanges: false);
+                if (reparentError is not null)
+                {
+                    return Task.FromResult(MockDataOperationResult<SyncPrivilegesHierarchyResponseDto>.Fail(
+                        reparentError.Value.StatusCode,
+                        reparentError.Value.Message));
+                }
+            }
+
+            var privilegesById = _mockAdminPrivileges.ToDictionary(p => p.IdPrivilege);
+            foreach (var sortChange in sortOrderList)
+            {
+                var privError = ValidateActiveSystemPrivilegeUnsafe(privilegesById, sortChange.IdPrivilege, idSystem);
+                if (privError is not null)
+                {
+                    return Task.FromResult(MockDataOperationResult<SyncPrivilegesHierarchyResponseDto>.Fail(422, privError));
+                }
+
+                if (sortChange.NewSortOrder < 0)
+                {
+                    return Task.FromResult(MockDataOperationResult<SyncPrivilegesHierarchyResponseDto>.Fail(
+                        400,
+                        "El orden del privilegio debe ser mayor o igual a 0."));
+                }
+            }
+
+            var reparentedCount = 0;
+            if (reparentList.Count > 0)
+            {
+                ValidateAndApplyReparentChangesUnsafe(idSystem, reparentList, applyChanges: true);
+                reparentedCount = reparentList.Count;
+            }
+
+            var reorderedCount = 0;
+            foreach (var sortChange in sortOrderList)
+            {
+                if (privilegesById.TryGetValue(sortChange.IdPrivilege, out var priv))
+                {
+                    priv.SortOrder = sortChange.NewSortOrder;
+                    reorderedCount++;
+                }
+            }
+
+            var orderedItems = _mockAdminPrivileges
+                .Where(p => p.IdSystem == idSystem)
+                .OrderBy(p => p.IdParent)
+                .ThenBy(p => p.SortOrder)
+                .ThenBy(p => p.GroupName, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(p => p.Title, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(p => p.Codename, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(p => p.IdPrivilege)
+                .Select(CloneAdminPrivilegeItem)
+                .ToList();
+
+            var response = new SyncPrivilegesHierarchyResponseDto
+            {
+                IdSystem = idSystem,
+                Items = orderedItems,
+                ReparentedCount = reparentedCount,
+                ReorderedCount = reorderedCount
+            };
+
+            return Task.FromResult(MockDataOperationResult<SyncPrivilegesHierarchyResponseDto>.Ok(response));
+        }
+    }
+
     public Task UpsertAdminUserAsync(UserAdminItemDto user, IEnumerable<int>? linkedSystemIds = null)
     {
         ArgumentNullException.ThrowIfNull(user);
@@ -2034,6 +2132,7 @@ public class MockDataService : IMockDataService
         GroupName = p.GroupName,
         Action = p.Action,
         Icon = p.Icon,
+        SortOrder = p.SortOrder,
         Status = p.Status
     };
 

@@ -363,6 +363,7 @@ public class MockAuthProviderLockedTests
         public Task<MockDataOperationResult<RolePrivilegesTreeResponseDto>> GetRolePrivilegesTreeAsync(int idRole, int? expectedIdSystem = null) => inner.GetRolePrivilegesTreeAsync(idRole, expectedIdSystem);
         public Task<MockDataOperationResult<SyncRolePrivilegesResponseDto>> SyncRolePrivilegesAsync(int idRole, SyncRolePrivilegesRequestDto request, int? expectedIdSystem = null) => inner.SyncRolePrivilegesAsync(idRole, request, expectedIdSystem);
         public Task<MockDataOperationResult<int>> ReparentPrivilegesAsync(int idSystem, IReadOnlyList<PrivilegeReparentItemDto> reparentChanges) => inner.ReparentPrivilegesAsync(idSystem, reparentChanges);
+        public Task<MockDataOperationResult<SyncPrivilegesHierarchyResponseDto>> SyncPrivilegesHierarchyAsync(int idSystem, SyncPrivilegesHierarchyRequestDto request) => inner.SyncPrivilegesHierarchyAsync(idSystem, request);
         public Task UpsertAdminUserAsync(UserAdminItemDto user, IEnumerable<int>? linkedSystemIds = null) => inner.UpsertAdminUserAsync(user, linkedSystemIds);
         public Task SetUserSystemLinkAsync(int idUser, int idSystem, bool isLinked) => inner.SetUserSystemLinkAsync(idUser, idSystem, isLinked);
         public Task UpsertRoleAsync(RoleAdminItemDto role) => inner.UpsertRoleAsync(role);

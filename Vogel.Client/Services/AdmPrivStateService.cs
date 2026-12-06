@@ -640,6 +640,98 @@ public sealed class AdmPrivStateService : IAdmPrivStateService
         }
     }
 
+    public async Task<PrivilegeOperationResult<SyncPrivilegesHierarchyResponseDto>> SyncHierarchyAsync(
+        SyncPrivilegesHierarchyRequestDto request,
+        int? targetSystemId = null)
+    {
+        SuccessMessage = null;
+
+        if (request is null ||
+            ((request.ReparentChanges is null || request.ReparentChanges.Count == 0) &&
+             (request.SortOrderChanges is null || request.SortOrderChanges.Count == 0)))
+        {
+            ErrorMessage = "Debe especificar al menos un cambio de jerarquía u orden.";
+            NotifyStateChanged();
+            return new PrivilegeOperationResult<SyncPrivilegesHierarchyResponseDto>(
+                false,
+                null,
+                (int)HttpStatusCode.BadRequest,
+                ErrorMessage);
+        }
+
+        try
+        {
+            using var httpRequest = await CreateAuthenticatedRequestAsync(
+                HttpMethod.Put,
+                AppendSystemQuery("api/privileges/hierarchy", targetSystemId));
+            httpRequest.Content = JsonContent.Create(request);
+
+            using var response = await _httpClient.SendAsync(httpRequest);
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorMessage = await ExtractErrorMessageAsync(
+                    response,
+                    "No fue posible actualizar el orden o la jerarquía de privilegios.");
+
+                await _logger.LogWarningAsync(
+                    $"Solicitud PUT api/privileges/hierarchy rechazada con código {(int)response.StatusCode}.",
+                    nameof(AdmPrivStateService));
+
+                ErrorMessage = errorMessage;
+                SuccessMessage = null;
+                NotifyStateChanged();
+
+                return new PrivilegeOperationResult<SyncPrivilegesHierarchyResponseDto>(
+                    false,
+                    null,
+                    (int)response.StatusCode,
+                    errorMessage);
+            }
+
+            var data = await response.Content.ReadFromJsonAsync<SyncPrivilegesHierarchyResponseDto>();
+            if (data is null)
+            {
+                ErrorMessage = "Respuesta vacía del servidor al actualizar los privilegios.";
+                SuccessMessage = null;
+                NotifyStateChanged();
+
+                return new PrivilegeOperationResult<SyncPrivilegesHierarchyResponseDto>(
+                    false,
+                    null,
+                    (int)HttpStatusCode.InternalServerError,
+                    ErrorMessage);
+            }
+
+            ErrorMessage = null;
+            _allItems = data.Items ?? new List<PrivilegeAdminItemDto>();
+            ApplyFiltersAndPagination(resetPage: false);
+            NotifyStateChanged();
+
+            return new PrivilegeOperationResult<SyncPrivilegesHierarchyResponseDto>(
+                true,
+                data,
+                (int)response.StatusCode,
+                null);
+        }
+        catch (Exception ex)
+        {
+            await _logger.LogErrorAsync(
+                "Error inesperado al reorganizar privilegios en api/privileges/hierarchy.",
+                ex,
+                nameof(AdmPrivStateService));
+
+            ErrorMessage = "Ocurrió un error al actualizar el orden o la jerarquía de privilegios.";
+            SuccessMessage = null;
+            NotifyStateChanged();
+
+            return new PrivilegeOperationResult<SyncPrivilegesHierarchyResponseDto>(
+                false,
+                null,
+                (int)HttpStatusCode.InternalServerError,
+                ErrorMessage);
+        }
+    }
+
     public void SetModuleCodename(string? codename)
     {
         var normalized = codename?.Trim() ?? string.Empty;
@@ -781,7 +873,14 @@ public sealed class AdmPrivStateService : IAdmPrivStateService
             query = query.Where(item => item.IdParent == parsedIdParent);
         }
 
-        _filteredItems = query.ToList();
+        _filteredItems = query
+            .OrderBy(item => item.IdParent)
+            .ThenBy(item => item.SortOrder)
+            .ThenBy(item => item.GroupName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.Title, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.Codename, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.IdPrivilege)
+            .ToList();
 
         if (resetPage)
         {

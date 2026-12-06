@@ -80,6 +80,12 @@ public sealed class MicroIdPrivilegeAdminService : IPrivilegeAdminProviderServic
 
         var items = result.Data.Items
             .Select(MapToAdminItemDto)
+            .OrderBy(p => p.IdParent)
+            .ThenBy(p => p.SortOrder)
+            .ThenBy(p => p.GroupName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(p => p.Title, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(p => p.Codename, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(p => p.IdPrivilege)
             .ToList();
 
         var response = new PrivilegeAdminListResponseDto
@@ -589,8 +595,271 @@ public sealed class MicroIdPrivilegeAdminService : IPrivilegeAdminProviderServic
             GroupName = item.GroupName ?? string.Empty,
             Action = item.Action,
             Icon = item.Icon,
+            SortOrder = item.SortOrder,
             Status = item.Status
         };
+    }
+
+    public async Task<SyncPrivilegesHierarchyResult> SyncHierarchyAsync(
+        string token,
+        SyncPrivilegesHierarchyRequestDto request,
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new SyncPrivilegesHierarchyResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        if (request is null)
+        {
+            return new SyncPrivilegesHierarchyResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "La solicitud de organización de privilegios es obligatoria."));
+        }
+
+        var reparentItems = request.ReparentChanges ?? new List<PrivilegeReparentItemDto>();
+        var sortOrderItems = request.SortOrderChanges ?? new List<PrivilegeSortOrderItemDto>();
+
+        if (reparentItems.Count == 0 && sortOrderItems.Count == 0)
+        {
+            return new SyncPrivilegesHierarchyResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "Debe especificar al menos un cambio de jerarquía u orden."));
+        }
+
+        if (reparentItems.Count > SyncPrivilegesHierarchyRequestDto.MaxChangesPerSync ||
+            sortOrderItems.Count > SyncPrivilegesHierarchyRequestDto.MaxChangesPerSync)
+        {
+            return new SyncPrivilegesHierarchyResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, $"No se pueden procesar más de {SyncPrivilegesHierarchyRequestDto.MaxChangesPerSync} cambios en una sola operación."));
+        }
+
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
+        var currentListResult = await ListPrivilegesAsync(token, status: null, cancellationToken, effectiveSystemId);
+        if (!currentListResult.Success || currentListResult.Data is null)
+        {
+            return new SyncPrivilegesHierarchyResult(
+                false,
+                currentListResult.StatusCode,
+                null,
+                currentListResult.Error ?? new BackendErrorDto(currentListResult.StatusCode, "No fue posible validar la jerarquía actual de privilegios."));
+        }
+
+        var activeParentMap = currentListResult.Data.Items
+            .Where(i => i.IdSystem == effectiveSystemId &&
+                        string.Equals(i.Status, "A", StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(i => i.IdPrivilege, i => i.IdParent > 0 ? i.IdParent : 0);
+
+        var reparentMap = new Dictionary<int, int>();
+        var sortOrderMap = new Dictionary<int, int>();
+        var updateOrderIds = new List<int>();
+
+        foreach (var reparent in reparentItems)
+        {
+            if (reparent is null || reparent.IdPrivilege <= 0)
+            {
+                return new SyncPrivilegesHierarchyResult(
+                    false,
+                    StatusCodes.Status400BadRequest,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del privilegio debe ser mayor a 0."));
+            }
+
+            if (!activeParentMap.ContainsKey(reparent.IdPrivilege))
+            {
+                return new SyncPrivilegesHierarchyResult(
+                    false,
+                    StatusCodes.Status422UnprocessableEntity,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, $"El privilegio {reparent.IdPrivilege} no existe, está inactivo o no pertenece al sistema seleccionado."));
+            }
+
+            if (reparent.NewIdParent < 0 || reparent.NewIdParent == reparent.IdPrivilege)
+            {
+                return new SyncPrivilegesHierarchyResult(
+                    false,
+                    StatusCodes.Status400BadRequest,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status400BadRequest, "El privilegio padre destino no es válido."));
+            }
+
+            if (reparent.NewIdParent > 0 && !activeParentMap.ContainsKey(reparent.NewIdParent))
+            {
+                return new SyncPrivilegesHierarchyResult(
+                    false,
+                    StatusCodes.Status422UnprocessableEntity,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, $"El privilegio padre destino {reparent.NewIdParent} no existe, está inactivo o no pertenece al sistema seleccionado."));
+            }
+
+            if (!reparentMap.TryAdd(reparent.IdPrivilege, reparent.NewIdParent))
+            {
+                return new SyncPrivilegesHierarchyResult(
+                    false,
+                    StatusCodes.Status400BadRequest,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status400BadRequest, "Existen privilegios duplicados en la lista de cambios de jerarquía."));
+            }
+
+            activeParentMap[reparent.IdPrivilege] = reparent.NewIdParent;
+            updateOrderIds.Add(reparent.IdPrivilege);
+        }
+
+        if (reparentItems.Count > 0 && HasHierarchyCycle(activeParentMap))
+        {
+            return new SyncPrivilegesHierarchyResult(
+                false,
+                StatusCodes.Status422UnprocessableEntity,
+                null,
+                new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "La reasignación solicitada generaría una jerarquía circular entre privilegios."));
+        }
+
+        foreach (var sortChange in sortOrderItems)
+        {
+            if (sortChange is null || sortChange.IdPrivilege <= 0)
+            {
+                return new SyncPrivilegesHierarchyResult(
+                    false,
+                    StatusCodes.Status400BadRequest,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del privilegio debe ser mayor a 0."));
+            }
+
+            if (!activeParentMap.ContainsKey(sortChange.IdPrivilege))
+            {
+                return new SyncPrivilegesHierarchyResult(
+                    false,
+                    StatusCodes.Status422UnprocessableEntity,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, $"El privilegio {sortChange.IdPrivilege} no existe, está inactivo o no pertenece al sistema seleccionado."));
+            }
+
+            if (sortChange.NewSortOrder < 0)
+            {
+                return new SyncPrivilegesHierarchyResult(
+                    false,
+                    StatusCodes.Status400BadRequest,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status400BadRequest, "El orden del privilegio debe ser mayor o igual a 0."));
+            }
+
+            if (!sortOrderMap.TryAdd(sortChange.IdPrivilege, sortChange.NewSortOrder))
+            {
+                return new SyncPrivilegesHierarchyResult(
+                    false,
+                    StatusCodes.Status400BadRequest,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status400BadRequest, "Existen privilegios duplicados en la lista de cambios de orden."));
+            }
+
+            if (!reparentMap.ContainsKey(sortChange.IdPrivilege))
+            {
+                updateOrderIds.Add(sortChange.IdPrivilege);
+            }
+        }
+
+        var reparentedCount = 0;
+        var reorderedCount = 0;
+        foreach (var privId in updateOrderIds)
+        {
+            int? newIdParent = reparentMap.TryGetValue(privId, out var p) ? p : null;
+            int? newSortOrder = sortOrderMap.TryGetValue(privId, out var s) ? s : null;
+
+            var privUpdateResult = await _apiClient.PostAsync<MicroIdUpdatePrivilegeRequest, MicroIdUpdatePrivilegeResponse>(
+                "priv/update",
+                new MicroIdUpdatePrivilegeRequest(
+                    IdPrivilege: privId,
+                    IdParent: newIdParent,
+                    SortOrder: newSortOrder),
+                bearerToken: token,
+                cancellationToken: cancellationToken);
+
+            if (!privUpdateResult.IsSuccess || privUpdateResult.Data is null)
+            {
+                var (statusCode, errorMessage) = MapOperationError(
+                    privUpdateResult.Code,
+                    privUpdateResult.StatusCode,
+                    notFoundOnInactiveMaster: false);
+
+                _logger.LogWarning(
+                    "Actualización de jerarquía/orden para privilegio {PrivilegeId} (/priv/update) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                    privId,
+                    statusCode,
+                    SanitizeForLog(privUpdateResult.Code));
+
+                return new SyncPrivilegesHierarchyResult(
+                    false,
+                    statusCode,
+                    null,
+                    new BackendErrorDto(statusCode, errorMessage));
+            }
+
+            if (newIdParent.HasValue) reparentedCount++;
+            if (newSortOrder.HasValue) reorderedCount++;
+        }
+
+        var refreshedList = await ListPrivilegesAsync(token, status: null, cancellationToken, effectiveSystemId);
+        if (!refreshedList.Success || refreshedList.Data is null)
+        {
+            return new SyncPrivilegesHierarchyResult(
+                false,
+                refreshedList.StatusCode,
+                null,
+                refreshedList.Error ?? new BackendErrorDto(refreshedList.StatusCode, "Los cambios fueron aplicados, pero no fue posible recargar los privilegios."));
+        }
+
+        var response = new SyncPrivilegesHierarchyResponseDto
+        {
+            IdSystem = effectiveSystemId,
+            Items = refreshedList.Data.Items,
+            ReparentedCount = reparentedCount,
+            ReorderedCount = reorderedCount
+        };
+
+        _logger.LogInformation(
+            "Organización de privilegios exitosa en sistema {SystemId} (reasignados: {ReparentedCount}, reordenados: {ReorderedCount}).",
+            effectiveSystemId,
+            reparentedCount,
+            reorderedCount);
+
+        return new SyncPrivilegesHierarchyResult(true, StatusCodes.Status200OK, response, null);
+    }
+
+    private static bool HasHierarchyCycle(Dictionary<int, int> parentMap)
+    {
+        foreach (var startId in parentMap.Keys)
+        {
+            var visited = new HashSet<int> { startId };
+            var current = parentMap[startId];
+            while (current > 0)
+            {
+                if (!visited.Add(current))
+                {
+                    return true;
+                }
+
+                if (!parentMap.TryGetValue(current, out var nextParent))
+                {
+                    break;
+                }
+
+                current = nextParent;
+            }
+        }
+
+        return false;
     }
 
     private static string? ValidatePrivilegePayload(

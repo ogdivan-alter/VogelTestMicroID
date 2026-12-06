@@ -31,87 +31,176 @@
         </p>
     </div>
 }
+else if (AdmPrivState.IsLoading)
+{
+    <div class="adm-priv-tree-loading" role="status" aria-live="polite">
+        <span class="vogel-spinner-small" aria-hidden="true"></span>
+        <span>Cargando árbol de privilegios del sistema...</span>
+    </div>
+}
 else
 {
-    <ListViewFrame TItem="PrivilegeAdminItemDto"
-                   PageSize="@AdmPrivState.PageSize"
-                   CurrentPage="@AdmPrivState.CurrentPage"
-                   TotalCount="@AdmPrivState.TotalFilteredCount"
-                   Data="@AdmPrivState.PagedItems"
-                   PageMethod="HandlePageChangedAsync"
-                   IsLoading="@AdmPrivState.IsLoading">
-        <HeaderContent>
-            <th scope="col">código</th>
-            <th scope="col">título</th>
-            <th scope="col">padre</th>
-            <th scope="col">grupo</th>
-            <th scope="col" class="text-center">estado</th>
-            <th scope="col" class="text-center"></th>
-        </HeaderContent>
-        <RowTemplate Context="item">
-            <td>
-                <span class="vogel-item-code">@item.Codename</span>
-            </td>
-            <td>@item.Title</td>
-            <td class="font-mono">@item.IdParent</td>
-            <td>
-                <span class="vogel-badge vogel-badge--muted">@item.GroupName</span>
-            </td>
-            <td class="text-center">
-                <input type="checkbox" checked="@IsActive(item)" disabled aria-label="Estado activo" />
-            </td>
-            <td class="text-center">
-                @if (IsActive(item))
+    <div class="adm-priv-tree-grid @(CanModify ? "adm-priv-tree-grid--with-order" : string.Empty)">
+        <!-- Panel Izquierdo: Árbol de Privilegios -->
+        <section class="adm-priv-tree-panel" aria-labelledby="heading-adm-priv-tree">
+            <div class="adm-priv-tree-panel__header">
+                <h3 id="heading-adm-priv-tree" class="adm-priv-tree-panel__title">Árbol de Privilegios</h3>
+                <span class="adm-priv-tree-panel__count">@AdmPrivState.TotalFilteredCount privilegios</span>
+            </div>
+
+            @if (CanModify)
+            {
+                <div id="dropZoneRoot"
+                     class="adm-priv-tree-root-drop @(IsRootDragOver ? "adm-priv-tree-root-drop--active" : string.Empty)"
+                     @ondragover="HandleRootDragOver"
+                     @ondragover:preventDefault="true"
+                     @ondragleave="HandleRootDragLeave"
+                     @ondrop="HandleDropOnRootAsync">
+                    Soltar aquí para mover a la Raíz (sin padre)
+                </div>
+            }
+
+            <div class="adm-priv-tree-wrap" role="tree" aria-label="Árbol de privilegios del sistema">
+                @if (RootNodes.Count == 0)
                 {
-                    @if (CanModify)
-                    {
-                        <button type="button"
-                                class="vogel-icon-btn vogel-icon-btn--edit"
-                                title="Editar privilegio"
-                                aria-label="Editar privilegio"
-                                @onclick="() => HandleEditClick(item)">
-                            <img src="icons/edit.svg"
-                                 alt=""
-                                 aria-hidden="true"
-                                 class="vogel-icon-btn__icon" />
-                        </button>
-                    }
-                    else if (CanRead)
-                    {
-                        <button type="button"
-                                class="vogel-icon-btn vogel-icon-btn--view"
-                                title="Ver detalle del privilegio"
-                                aria-label="Ver detalle del privilegio"
-                                @onclick="() => HandleViewClick(item)">
-                            <img src="icons/view.svg"
-                                 alt=""
-                                 aria-hidden="true"
-                                 class="vogel-icon-btn__icon" />
-                        </button>
-                    }
+                    <div class="adm-priv-tree-empty">No hay privilegios que coincidan con los filtros actuales.</div>
                 }
-                else if (IsInactive(item) && CanCreate)
+                else
                 {
-                    <button type="button"
-                            class="vogel-icon-btn vogel-icon-btn--reactivate"
-                            title="Reactivar privilegio"
-                            aria-label="Reactivar privilegio"
-                            disabled="@IsReactivating(item.IdPrivilege)"
-                            @onclick="() => HandleReactivateClickAsync(item)">
-                        @if (IsReactivating(item.IdPrivilege))
+                    <ul class="adm-priv-tree-root">
+                        @for (var i = 0; i < RootNodes.Count; i++)
                         {
-                            <span class="vogel-spinner-small adm-priv-list__spinner" aria-hidden="true"></span>
+                            var root = RootNodes[i];
+                            <AdmPrivTreeNode Node="@root"
+                                             SelectedPrivilegeId="@SelectedPrivilegeId"
+                                             DraggedPrivilegeId="@DraggedPrivilegeId"
+                                             CanModify="@CanModify"
+                                             IsBusy="@IsBusy"
+                                             IsLastSibling="@(i == RootNodes.Count - 1)"
+                                             OnSelectNode="HandleSelectNode"
+                                             OnDragStartNode="HandleDragStartNode"
+                                             OnDragEndNode="HandleDragEndNode"
+                                             OnDropOnNode="HandleDropOnNodeAsync"
+                                             OnDropReorderNode="HandleDropReorderNodeAsync" />
                         }
-                        else
-                        {
-                            <img src="icons/reactivate.svg"
-                                 alt=""
-                                 aria-hidden="true"
-                                 class="vogel-icon-btn__icon" />
-                        }
-                    </button>
+                    </ul>
                 }
-            </td>
-        </RowTemplate>
-    </ListViewFrame>
+            </div>
+        </section>
+
+        @if (CanModify)
+        {
+            <div class="adm-priv-tree-order-col" role="group" aria-label="Ordenar privilegio seleccionado">
+                <button type="button"
+                        id="btnMovePrivUp"
+                        class="vogel-icon-btn adm-priv-tree-order-btn"
+                        title="Subir privilegio seleccionado"
+                        aria-label="Subir privilegio seleccionado"
+                        disabled="@(!CanMoveSelectedUp)"
+                        @onclick="HandleMoveSelectedUpAsync">
+                    <img src="icons/chevron-up.svg" alt="" aria-hidden="true" class="vogel-icon-btn__icon" />
+                </button>
+                <button type="button"
+                        id="btnMovePrivDown"
+                        class="vogel-icon-btn adm-priv-tree-order-btn"
+                        title="Bajar privilegio seleccionado"
+                        aria-label="Bajar privilegio seleccionado"
+                        disabled="@(!CanMoveSelectedDown)"
+                        @onclick="HandleMoveSelectedDownAsync">
+                    <img src="icons/chevron-down.svg" alt="" aria-hidden="true" class="vogel-icon-btn__icon" />
+                </button>
+            </div>
+        }
+
+        <!-- Panel Derecho: Detalle y Acciones del Privilegio -->
+        <section class="adm-priv-tree-panel" aria-labelledby="heading-adm-priv-detail">
+            <div class="adm-priv-tree-panel__header">
+                <h3 id="heading-adm-priv-detail" class="adm-priv-tree-panel__title">Detalle y Acciones</h3>
+            </div>
+
+            @if (SelectedNode is null)
+            {
+                <div class="adm-priv-tree-empty-detail">
+                    Seleccione un privilegio del árbol para visualizar su detalle y ejecutar las acciones disponibles.
+                </div>
+            }
+            else
+            {
+                <div class="adm-priv-tree-detail">
+                    <div class="adm-priv-tree-detail__header">
+                        <div class="adm-priv-tree-detail__title">@SelectedNode.Title</div>
+                        <span class="adm-priv-tree-detail__status @(SelectedNode.IsActive ? "adm-priv-tree-detail__status--active" : "adm-priv-tree-detail__status--inactive")">
+                            @(SelectedNode.IsActive ? "Activo" : "Inactivo")
+                        </span>
+                    </div>
+
+                    <div class="adm-priv-tree-detail__meta">
+                        <span><strong>Código:</strong> @SelectedNode.Codename</span>
+                        <span><strong>Grupo:</strong> @SelectedNode.GroupName</span>
+                        <span><strong>Acción:</strong> @SelectedNode.Action</span>
+                        <span><strong>Padre:</strong> @GetParentDisplayName(SelectedNode)</span>
+                        <span><strong>Orden:</strong> @SelectedNode.SortOrder</span>
+                    </div>
+
+                    <div class="adm-priv-tree-detail__actions" role="group" aria-label="Acciones del privilegio seleccionado">
+                        @if (SelectedNode.IsActive)
+                        {
+                            @if (CanModify)
+                            {
+                                <button type="button"
+                                        id="btnEditSelectedPriv"
+                                        class="vogel-icon-btn vogel-icon-btn--edit"
+                                        title="Editar privilegio"
+                                        aria-label="Editar privilegio"
+                                        disabled="@IsBusy"
+                                        @onclick="() => HandleEditClick(SelectedNode.Item)">
+                                    <img src="icons/edit.svg"
+                                         alt=""
+                                         aria-hidden="true"
+                                         class="vogel-icon-btn__icon" />
+                                </button>
+                            }
+                            else if (CanRead)
+                            {
+                                <button type="button"
+                                        id="btnViewSelectedPriv"
+                                        class="vogel-icon-btn vogel-icon-btn--view"
+                                        title="Ver detalle del privilegio"
+                                        aria-label="Ver detalle del privilegio"
+                                        disabled="@IsBusy"
+                                        @onclick="() => HandleViewClick(SelectedNode.Item)">
+                                    <img src="icons/view.svg"
+                                         alt=""
+                                         aria-hidden="true"
+                                         class="vogel-icon-btn__icon" />
+                                </button>
+                            }
+                        }
+                        else if (SelectedNode.IsInactive && CanCreate)
+                        {
+                            <button type="button"
+                                    id="btnReactivateSelectedPriv"
+                                    class="vogel-icon-btn vogel-icon-btn--reactivate"
+                                    title="Reactivar privilegio"
+                                    aria-label="Reactivar privilegio"
+                                    disabled="@(IsReactivating(SelectedNode.IdPrivilege) || IsBusy)"
+                                    @onclick="() => HandleReactivateClickAsync(SelectedNode.Item)">
+                                @if (IsReactivating(SelectedNode.IdPrivilege))
+                                {
+                                    <span class="vogel-spinner-small adm-priv-list__spinner" aria-hidden="true"></span>
+                                }
+                                else
+                                {
+                                    <img src="icons/reactivate.svg"
+                                         alt=""
+                                         aria-hidden="true"
+                                         class="vogel-icon-btn__icon" />
+                                }
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+        </section>
+    </div>
 }

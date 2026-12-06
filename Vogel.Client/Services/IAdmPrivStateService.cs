@@ -181,6 +181,14 @@ public interface IAdmPrivStateService
     Task<PrivilegeOperationResult<ReactivatePrivilegeResponseDto>> ReactivateAsync(int id, int? targetSystemId = null);
 
     /// <summary>
+    /// Reorganiza la jerarquía y/o el orden de privilegios activos en el BFF (PUT api/privileges/hierarchy)
+    /// y actualiza el catálogo en memoria con la respuesta confirmada del servidor.
+    /// </summary>
+    Task<PrivilegeOperationResult<SyncPrivilegesHierarchyResponseDto>> SyncHierarchyAsync(
+        SyncPrivilegesHierarchyRequestDto request,
+        int? targetSystemId = null);
+
+    /// <summary>
     /// Limpia los mensajes de éxito y error publicados en el estado compartido.
     /// </summary>
     void ClearMessages();

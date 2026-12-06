@@ -1,0 +1,95 @@
+.adm-priv-tree-item {
+    margin-bottom: 0.2rem;
+}
+
+.adm-priv-tree-children {
+    list-style: none;
+    margin: 0 0 0 0.55rem;
+    padding: 0 0 0 1.35rem;
+    border-left: 1px dashed #cbd5e1;
+}
+
+.adm-priv-tree-drop-slot {
+    height: 6px;
+    margin: 1px 0;
+    border-radius: 4px;
+    background: transparent;
+    transition: background-color 0.12s ease, height 0.12s ease;
+}
+
+.adm-priv-tree-drop-slot--visible {
+    height: 8px;
+    background: rgba(148, 163, 184, 0.25);
+}
+
+.adm-priv-tree-drop-slot--active {
+    height: 10px;
+    background: #2563eb;
+}
+
+.adm-priv-tree-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0.55rem;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: #ffffff;
+}
+
+.adm-priv-tree-row--draggable {
+    cursor: grab;
+}
+
+.adm-priv-tree-row:hover {
+    background: #f1f5f9;
+}
+
+.adm-priv-tree-row--selected {
+    background: #eff6ff;
+    border-color: #93c5fd;
+}
+
+.adm-priv-tree-row--dragover {
+    background: #dbeafe;
+    border-color: #2563eb;
+}
+
+.adm-priv-tree-row--inactive .adm-priv-tree-row__title {
+    color: #991b1b;
+}
+
+.adm-priv-tree-row__select {
+    flex: 1;
+    background: transparent;
+    border: none;
+    padding: 0;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    cursor: pointer;
+    color: #0f172a;
+}
+
+.adm-priv-tree-row__title {
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+
+.adm-priv-tree-row__badge {
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 0.08rem 0.42rem;
+    border-radius: 999px;
+}
+
+.adm-priv-tree-row__badge--inactive {
+    color: #991b1b;
+    background: #fee2e2;
+}
+
+.adm-priv-tree-row__badge--orphan {
+    color: #92400e;
+    background: #fef3c7;
+}
