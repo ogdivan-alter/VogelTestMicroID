@@ -658,7 +658,8 @@ public sealed class MicroIdPrivilegeAdminService : IPrivilegeAdminProviderServic
         }
 
         var activeParentMap = currentListResult.Data.Items
-            .Where(i => string.Equals(i.Status, "A", StringComparison.OrdinalIgnoreCase))
+            .Where(i => i.IdSystem == effectiveSystemId &&
+                        string.Equals(i.Status, "A", StringComparison.OrdinalIgnoreCase))
             .ToDictionary(i => i.IdPrivilege, i => i.IdParent > 0 ? i.IdParent : 0);
 
         var reparentMap = new Dictionary<int, int>();
@@ -703,11 +704,17 @@ public sealed class MicroIdPrivilegeAdminService : IPrivilegeAdminProviderServic
                     new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, $"El privilegio padre destino {reparent.NewIdParent} no existe, está inactivo o no pertenece al sistema seleccionado."));
             }
 
-            activeParentMap[reparent.IdPrivilege] = reparent.NewIdParent;
-            if (reparentMap.TryAdd(reparent.IdPrivilege, reparent.NewIdParent))
+            if (!reparentMap.TryAdd(reparent.IdPrivilege, reparent.NewIdParent))
             {
-                updateOrderIds.Add(reparent.IdPrivilege);
+                return new SyncPrivilegesHierarchyResult(
+                    false,
+                    StatusCodes.Status400BadRequest,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status400BadRequest, "Existen privilegios duplicados en la lista de cambios de jerarquía."));
             }
+
+            activeParentMap[reparent.IdPrivilege] = reparent.NewIdParent;
+            updateOrderIds.Add(reparent.IdPrivilege);
         }
 
         if (reparentItems.Count > 0 && HasHierarchyCycle(activeParentMap))
@@ -748,7 +755,16 @@ public sealed class MicroIdPrivilegeAdminService : IPrivilegeAdminProviderServic
                     new BackendErrorDto(StatusCodes.Status400BadRequest, "El orden del privilegio debe ser mayor o igual a 0."));
             }
 
-            if (sortOrderMap.TryAdd(sortChange.IdPrivilege, sortChange.NewSortOrder) && !reparentMap.ContainsKey(sortChange.IdPrivilege))
+            if (!sortOrderMap.TryAdd(sortChange.IdPrivilege, sortChange.NewSortOrder))
+            {
+                return new SyncPrivilegesHierarchyResult(
+                    false,
+                    StatusCodes.Status400BadRequest,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status400BadRequest, "Existen privilegios duplicados en la lista de cambios de orden."));
+            }
+
+            if (!reparentMap.ContainsKey(sortChange.IdPrivilege))
             {
                 updateOrderIds.Add(sortChange.IdPrivilege);
             }

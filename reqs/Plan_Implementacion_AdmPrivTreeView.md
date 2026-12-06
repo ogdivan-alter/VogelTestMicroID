@@ -8,7 +8,7 @@
 | Fase 2 | Backend BFF (`Vogel.Server`: `IPrivilegeAdminProviderService`, `Api`/`Mock`, `PrivilegesController`) | `[x]` Completada |
 | Fase 3 | Frontend Blazor Code-Behind (`Vogel.Client`: `AdmPrivStateService`, `AdmPrivTreeNode`, `AdmPrivList`) | `[x]` Completada |
 | Fase 4 | Pruebas Unitarias (`Vogel.Tests`) y compilación limpia | `[x]` Completada |
-| Fase 5 | Auditoría InfoSec (`vogel-infosec-guardian`) | `[ ]` Pendiente |
+| Fase 5 | Auditoría InfoSec (`vogel-infosec-guardian`) | `[x]` Completada |
 | Fase 6 | Verificación QA End-to-End contra MicroID y Mock (`vogel-qa-verifier`) | `[ ]` Pendiente |
 
 ---
@@ -34,8 +34,8 @@
 - `[x]` **T4.3:** Ejecutar `dotnet build Vogel.slnx` (0 errores, 0 advertencias) y `dotnet test Vogel.slnx --no-build` (100% superado).
 
 ## Fase 5: Auditoría InfoSec
-- `[ ]` **T5.1:** Invocar a `vogel-infosec-guardian` para auditar `PUT /api/privileges/hierarchy`, autorización fail-closed, anti-BOLA/IDOR, anti-ciclos, ausencia en DOM y ausencia de XSS/exposición técnica.
-- `[ ]` **T5.2:** Aplicar remediaciones si existieran hallazgos.
+- `[x]` **T5.1:** Invocar a `vogel-infosec-guardian` para auditar `PUT /api/privileges/hierarchy`, autorización fail-closed, anti-BOLA/IDOR, anti-ciclos, ausencia en DOM y ausencia de XSS/exposición técnica.
+- `[x]` **T5.2:** Aplicar remediaciones si existieran hallazgos.
 
 ## Fase 6: Verificación QA End-to-End
 - `[ ]` **T6.1:** Invocar a `vogel-qa-verifier` para validar compilación, pruebas unitarias y flujo End-to-End contra MicroID (`http://localhost:8021`) y modo `Mock`.
@@ -49,3 +49,4 @@
 - *2026-12-06:* Fase 2 completada (`Vogel.Server`: `IPrivilegeAdminProviderService`, `MicroIdPrivilegeAdminService`, `MockPrivilegeAdminService`, `PrivilegesController` `PUT /api/privileges/hierarchy`).
 - *2026-12-06:* Fase 3 completada (`Vogel.Client`: `AdmPrivStateService.SyncHierarchyAsync`, `AdmPrivTreeNodeViewModel`, `AdmPrivTreeNode`, `AdmPrivList` en esquema de árbol con guardado inmediato).
 - *2026-12-06:* Fase 4 completada (`Vogel.Tests`: 8 nuevas pruebas en `PrivilegesControllerTests`, `PrivilegeAdminServicesTests` y `AdmPrivTreeViewClientTests`; `dotnet build -c Release` 0 errores/0 advertencias; `dotnet test` 350/350 en verde).
+- *2026-12-06:* Fase 5 completada (`vogel-infosec-guardian`: **APROBADO** — 0 Críticos, 0 Altos, 0 Medios; aplicado refuerzo Bajo de duplicados y filtro `IdSystem` en `SyncHierarchyAsync`).

@@ -568,6 +568,8 @@ public sealed class MockPrivilegeAdminService : IPrivilegeAdminProviderService
                 .ToDictionary(p => p.IdPrivilege);
 
             var parentMap = activeById.ToDictionary(kv => kv.Key, kv => kv.Value.IdParent > 0 ? kv.Value.IdParent : 0);
+            var seenReparentIds = new HashSet<int>();
+            var seenSortOrderIds = new HashSet<int>();
 
             foreach (var reparent in reparentItems)
             {
@@ -607,6 +609,15 @@ public sealed class MockPrivilegeAdminService : IPrivilegeAdminProviderService
                         new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, $"El privilegio padre destino {reparent.NewIdParent} no existe, está inactivo o no pertenece al sistema seleccionado."));
                 }
 
+                if (!seenReparentIds.Add(reparent.IdPrivilege))
+                {
+                    return new SyncPrivilegesHierarchyResult(
+                        false,
+                        StatusCodes.Status400BadRequest,
+                        null,
+                        new BackendErrorDto(StatusCodes.Status400BadRequest, "Existen privilegios duplicados en la lista de cambios de jerarquía."));
+                }
+
                 parentMap[reparent.IdPrivilege] = reparent.NewIdParent;
             }
 
@@ -637,6 +648,15 @@ public sealed class MockPrivilegeAdminService : IPrivilegeAdminProviderService
                         StatusCodes.Status422UnprocessableEntity,
                         null,
                         new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, $"El privilegio {sortChange.IdPrivilege} no existe, está inactivo o no pertenece al sistema seleccionado."));
+                }
+
+                if (!seenSortOrderIds.Add(sortChange.IdPrivilege))
+                {
+                    return new SyncPrivilegesHierarchyResult(
+                        false,
+                        StatusCodes.Status400BadRequest,
+                        null,
+                        new BackendErrorDto(StatusCodes.Status400BadRequest, "Existen privilegios duplicados en la lista de cambios de orden."));
                 }
 
                 if (sortChange.NewSortOrder < 0)
