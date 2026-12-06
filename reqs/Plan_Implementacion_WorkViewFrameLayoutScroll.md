@@ -4,7 +4,7 @@
 
 | Fase | Descripción | Estado |
 |---|---|---|
-| Fase 1 | Reestructuración de `WorkViewFrame` y `ListViewFrame` (`Vogel.Client`) | `[ ]` Pendiente |
+| Fase 1 | Reestructuración de `WorkViewFrame` y `ListViewFrame` (`Vogel.Client`) | `[x]` Completada |
 | Fase 2 | Ajustes CSS de layout fijo sin espacio superior y scroll aislado (`app.css`, `AdmPrivList`, `OpSecundariaListFrame`) | `[ ]` Pendiente |
 | Fase 3 | Pruebas Automatizadas (`Vogel.Tests`) y compilación limpia | `[ ]` Pendiente |
 | Fase 4 | Auditoría de Seguridad de la Información (`vogel-infosec-guardian`) | `[ ]` Pendiente |
@@ -13,11 +13,11 @@
 ---
 
 ## Fase 1: Reestructuración de `WorkViewFrame` y `ListViewFrame` (`Vogel.Client`)
-- `[ ]` **T1.1:** Actualizar `Vogel.Client/Components/Frames/WorkViewFrame.razor` y `WorkViewFrame.razor.cs` (manteniendo esquema Code-Behind) para:
+- `[x]` **T1.1:** Actualizar `Vogel.Client/Components/Frames/WorkViewFrame.razor` y `WorkViewFrame.razor.cs` (manteniendo esquema Code-Behind) para:
   - Renderizar las secciones del cuerpo en el orden estricto `InfoFrame` → `CaptureFrame` → `FilterFrame` → `ListFrame` (más `ChildContent` opcional al final).
   - Extraer `FilterFrame` fuera de `.vogel-work-master-sticky`.
   - Condicionar el renderizado de `.vogel-work-master-sticky` (`HasMasterContent`) para evitar cajas vacías cuando `ShowInfo == false`, sin `_actionMessage` y con `ShowActionToolbar == false`.
-- `[ ]` **T1.2:** Revisar `Vogel.Client/Components/Frames/ListViewFrame.razor` y `Vogel.Client/Pages/Demo/WorkView.razor` para asegurar que el overlay de carga permanezca centrado sobre el área visible durante el scroll interno de `.vogel-list-view-frame__table-wrapper` y que los comentarios/estructura reflejen el orden estándar de `WorkViewFrame`.
+- `[x]` **T1.2:** Revisar `Vogel.Client/Components/Frames/ListViewFrame.razor` y `Vogel.Client/Pages/Demo/WorkView.razor` para asegurar que el overlay de carga permanezca centrado sobre el área visible durante el scroll interno de `.vogel-list-view-frame__table-wrapper` y que los comentarios/estructura reflejen el orden estándar de `WorkViewFrame`.
 
 ## Fase 2: Ajustes CSS de Layout Fijo y Scroll Aislado (`Vogel.Client`)
 - `[ ]` **T2.1:** Actualizar la sección 13 de `Vogel.Client/wwwroot/css/app.css` (`.vogel-work-view-frame`, `.vogel-work-view-frame__body`, `.vogel-work-view-frame__container`, `.vogel-work-master-sticky`, `.vogel-work-section`):
@@ -49,3 +49,5 @@
 
 ## Registro de Seguimiento
 - *2026-12-06:* Creación de la rama dedicada `workviewframe-layout-scroll` desde `origin/main`, análisis técnico de `WorkViewFrame`, `HeaderWork`, `InfoViewFrame`, `ListViewFrame`, `MainLayout`, `app.css`, vistas administrativas (`AdmSystem`, `AdmRole`, `AdmUser`, `AdmPriv`) y generación de los 2 documentos base en `reqs/` pendientes de aprobación del usuario.
+- *2026-12-06:* Commit inicial de documentos base en `reqs/` junto con la eliminación del filtro por autorregistro en `AdmSystemFilter.razor` (`2f47079`).
+- *2026-12-06:* Fase 1 completada (`WorkViewFrame.razor` / `.razor.cs` reordenado a `Info` → `Capture` → `Filter` → `List` con `HasMasterContent`; overlay de carga en `ListViewFrame.razor` fijado al contenedor externo).

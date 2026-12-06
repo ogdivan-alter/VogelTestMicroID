@@ -2,17 +2,17 @@
 @namespace Vogel.Client.Components
 
 <div class="vogel-list-view-frame @CustomClass">
-    <div class="vogel-list-view-frame__table-wrapper">
-        @if (IsLoading)
-        {
-            <div class="vogel-list-view-frame__overlay" aria-live="polite">
-                <div class="vogel-list-view-frame__spinner-wrapper">
-                    <span class="vogel-spinner"></span>
-                    <span class="vogel-list-view-frame__loading-text">Cargando registros...</span>
-                </div>
+    @if (IsLoading)
+    {
+        <div class="vogel-list-view-frame__overlay" aria-live="polite">
+            <div class="vogel-list-view-frame__spinner-wrapper">
+                <span class="vogel-spinner"></span>
+                <span class="vogel-list-view-frame__loading-text">Cargando registros...</span>
             </div>
-        }
+        </div>
+    }
 
+    <div class="vogel-list-view-frame__table-wrapper">
         <table class="vogel-table" role="grid">
             @if (HeaderContent != null)
             {
