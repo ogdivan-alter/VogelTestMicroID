@@ -9,7 +9,7 @@
 | Fase 3 | Frontend Blazor Code-Behind (`Vogel.Client`: `AdmPrivStateService`, `AdmPrivTreeNode`, `AdmPrivList`) | `[x]` Completada |
 | Fase 4 | Pruebas Unitarias (`Vogel.Tests`) y compilación limpia | `[x]` Completada |
 | Fase 5 | Auditoría InfoSec (`vogel-infosec-guardian`) | `[x]` Completada |
-| Fase 6 | Verificación QA End-to-End contra MicroID y Mock (`vogel-qa-verifier`) | `[ ]` Pendiente |
+| Fase 6 | Verificación QA End-to-End contra MicroID y Mock (`vogel-qa-verifier`) | `[x]` Completada |
 
 ---
 
@@ -38,8 +38,8 @@
 - `[x]` **T5.2:** Aplicar remediaciones si existieran hallazgos.
 
 ## Fase 6: Verificación QA End-to-End
-- `[ ]` **T6.1:** Invocar a `vogel-qa-verifier` para validar compilación, pruebas unitarias y flujo End-to-End contra MicroID (`http://localhost:8021`) y modo `Mock`.
-- `[ ]` **T6.2:** Registrar resultados observados en el seguimiento del plan.
+- `[x]` **T6.1:** Invocar a `vogel-qa-verifier` para validar compilación, pruebas unitarias y flujo End-to-End contra MicroID (`http://localhost:8021`) y modo `Mock`.
+- `[x]` **T6.2:** Registrar resultados observados en el seguimiento del plan.
 
 ---
 
@@ -50,3 +50,4 @@
 - *2026-12-06:* Fase 3 completada (`Vogel.Client`: `AdmPrivStateService.SyncHierarchyAsync`, `AdmPrivTreeNodeViewModel`, `AdmPrivTreeNode`, `AdmPrivList` en esquema de árbol con guardado inmediato).
 - *2026-12-06:* Fase 4 completada (`Vogel.Tests`: 8 nuevas pruebas en `PrivilegesControllerTests`, `PrivilegeAdminServicesTests` y `AdmPrivTreeViewClientTests`; `dotnet build -c Release` 0 errores/0 advertencias; `dotnet test` 350/350 en verde).
 - *2026-12-06:* Fase 5 completada (`vogel-infosec-guardian`: **APROBADO** — 0 Críticos, 0 Altos, 0 Medios; aplicado refuerzo Bajo de duplicados y filtro `IdSystem` en `SyncHierarchyAsync`).
+- *2026-12-06:* Fase 6 completada (`vogel-qa-verifier`: **APROBADO** — `dotnet build -c Release` 0 errores/0 advertencias; `dotnet test` 350/350; modo `Api`: `PUT /api/privileges/hierarchy` sin token `401` + cabeceras de seguridad, `GET /admsec/priv` `200 OK`; modo `Mock`: login `200`, `GET /api/privileges` con `sortOrder`, `PUT /api/privileges/hierarchy` `reorderedCount=2` persistido, `newSortOrder=-1` -> `400`, autorreferencia -> `400`, ciclo jerárquico -> `422`; `MICROID` limpio y 0 procesos residuales).
