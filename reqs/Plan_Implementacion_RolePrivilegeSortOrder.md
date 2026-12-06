@@ -5,7 +5,7 @@
 | Fase | Descripción | Estado |
 |---|---|---|
 | Fase 1 | Contratos compartidos (`Vogel.Shared`) y `MockDataService` | `[x]` Completada |
-| Fase 2 | Backend BFF (`Vogel.Server`: modelos MicroID, servicio y controlador) | `[ ]` Pendiente |
+| Fase 2 | Backend BFF (`Vogel.Server`: modelos MicroID, servicio y controlador) | `[x]` Completada |
 | Fase 3 | Frontend Blazor Code-Behind (`Vogel.Client`: ícono, tree node y modal) | `[ ]` Pendiente |
 | Fase 4 | Pruebas Unitarias (`Vogel.Tests`) y compilación limpia | `[ ]` Pendiente |
 | Fase 5 | Auditoría InfoSec (`vogel-infosec-guardian`) | `[ ]` Pendiente |
@@ -19,9 +19,9 @@
 - `[x]` **T1.3:** Actualizar `MockDataService` (`BuildRolePrivilegeNodesUnsafe` y `SyncRolePrivilegesAsync`) para ordenar por `SortOrder` y validar/aplicar `SortOrderChanges`.
 
 ## Fase 2: Backend BFF (`Vogel.Server`)
-- `[ ]` **T2.1:** Agregar `SortOrder` (`[JsonPropertyName("sort_order")]`) en `MicroIdPrivilegeDetailResponse`, `MicroIdCreatePrivilegeRequest`, `MicroIdUpdatePrivilegeRequest` y `MicroIdRolePrivilegeItemResponse`.
-- `[ ]` **T2.2:** Actualizar `MicroIdRoleAdminService` (`GetRolePrivilegesTreeAsync` y `SyncRolePrivilegesAsync`) para mapear/ordenar por `SortOrder` y persistir `SortOrderChanges` (consolidando `IdParent` + `SortOrder` por privilegio hacia `priv/update`).
-- `[ ]` **T2.3:** Actualizar `RolesController.SyncPrivileges` para exigir `PrivilegeAction.Modify` sobre `/admsec/priv` también cuando se envíe `SortOrderChanges`.
+- `[x]` **T2.1:** Agregar `SortOrder` (`[JsonPropertyName("sort_order")]`) en `MicroIdPrivilegeDetailResponse`, `MicroIdCreatePrivilegeRequest`, `MicroIdUpdatePrivilegeRequest` y `MicroIdRolePrivilegeItemResponse`.
+- `[x]` **T2.2:** Actualizar `MicroIdRoleAdminService` (`GetRolePrivilegesTreeAsync` y `SyncRolePrivilegesAsync`) para mapear/ordenar por `SortOrder` y persistir `SortOrderChanges` (consolidando `IdParent` + `SortOrder` por privilegio hacia `priv/update`).
+- `[x]` **T2.3:** Actualizar `RolesController.SyncPrivileges` para exigir `PrivilegeAction.Modify` sobre `/admsec/priv` también cuando se envíe `SortOrderChanges`.
 
 ## Fase 3: Frontend Blazor Code-Behind (`Vogel.Client`)
 - `[ ]` **T3.1:** Crear `Vogel.Client/wwwroot/icons/chevron-up.svg` acorde al catálogo oficial de íconos.
@@ -47,3 +47,4 @@
 ## Registro de Seguimiento
 - *2026-12-06:* Creación de rama `role-privilege-sort-order` y generación de documentos de requerimiento y plan para aprobación.
 - *2026-12-06:* Fase 1 completada (`Vogel.Shared`: `PrivilegeAdminDtos`, `RoleAdminDtos`, `MockDataService`).
+- *2026-12-06:* Fase 2 completada (`Vogel.Server`: modelos MicroID, `MicroIdRoleAdminService`, `MockRoleAdminService`, `RolesController`).

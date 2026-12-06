@@ -671,6 +671,7 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
                 Title = item.Title,
                 Action = item.Action,
                 Icon = item.Icon,
+                SortOrder = item.SortOrder,
                 Status = item.Status,
                 IsAssigned = true,
                 Access = MapAccessToDto(item.Access)
@@ -696,6 +697,7 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
                 Title = item.Title,
                 Action = item.Action,
                 Icon = item.Icon,
+                SortOrder = item.SortOrder,
                 Status = item.Status,
                 IsAssigned = false,
                 Access = PrivilegeAccessDto.None()
@@ -704,9 +706,11 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
 
         var orderedItems = nodesById.Values
             .OrderBy(n => n.IdParent)
+            .ThenBy(n => n.SortOrder)
             .ThenBy(n => n.GroupName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(n => n.Title, StringComparer.OrdinalIgnoreCase)
             .ThenBy(n => n.Codename, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(n => n.IdPrivilege)
             .ToList();
 
         var response = new RolePrivilegesTreeResponseDto
@@ -757,18 +761,24 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
         var updateItems = request.UpdatePrivileges ?? new List<RolePrivilegeMutationItemDto>();
         var removeIds = (request.RemovePrivilegeIds ?? new List<int>()).Distinct().ToList();
         var reparentItems = request.ReparentChanges ?? new List<PrivilegeReparentItemDto>();
+        var sortOrderItems = request.SortOrderChanges ?? new List<PrivilegeSortOrderItemDto>();
 
-        if (addItems.Count == 0 && updateItems.Count == 0 && removeIds.Count == 0 && reparentItems.Count == 0)
+        if (addItems.Count == 0 &&
+            updateItems.Count == 0 &&
+            removeIds.Count == 0 &&
+            reparentItems.Count == 0 &&
+            sortOrderItems.Count == 0)
         {
             return new SyncRolePrivilegesResult(
                 false,
                 StatusCodes.Status400BadRequest,
                 null,
-                new BackendErrorDto(StatusCodes.Status400BadRequest, "Debe especificar al menos un cambio sobre privilegios o jerarquía."));
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "Debe especificar al menos un cambio sobre privilegios, jerarquía u orden."));
         }
 
         if (addItems.Count + updateItems.Count + removeIds.Count > SyncRolePrivilegesRequestDto.MaxPrivilegesPerSync ||
-            reparentItems.Count > SyncRolePrivilegesRequestDto.MaxPrivilegesPerSync)
+            reparentItems.Count > SyncRolePrivilegesRequestDto.MaxPrivilegesPerSync ||
+            sortOrderItems.Count > SyncRolePrivilegesRequestDto.MaxPrivilegesPerSync)
         {
             return new SyncRolePrivilegesResult(
                 false,
@@ -790,7 +800,8 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
         }
 
         var reparentedCount = 0;
-        if (reparentItems.Count > 0)
+        var reorderedCount = 0;
+        if (reparentItems.Count > 0 || sortOrderItems.Count > 0)
         {
             var currentTreeResult = await GetRolePrivilegesTreeAsync(token, idRole, cancellationToken, effectiveSystemId);
             if (!currentTreeResult.Success || currentTreeResult.Data is null)
@@ -803,6 +814,9 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
             }
 
             var parentMap = currentTreeResult.Data.Items.ToDictionary(i => i.IdPrivilege, i => i.IdParent);
+            var reparentMap = new Dictionary<int, int>();
+            var sortOrderMap = new Dictionary<int, int>();
+            var updateOrderIds = new List<int>();
 
             foreach (var reparent in reparentItems)
             {
@@ -834,9 +848,13 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
                 }
 
                 parentMap[reparent.IdPrivilege] = reparent.NewIdParent;
+                if (reparentMap.TryAdd(reparent.IdPrivilege, reparent.NewIdParent))
+                {
+                    updateOrderIds.Add(reparent.IdPrivilege);
+                }
             }
 
-            if (HasHierarchyCycle(parentMap))
+            if (reparentItems.Count > 0 && HasHierarchyCycle(parentMap))
             {
                 return new SyncRolePrivilegesResult(
                     false,
@@ -845,30 +863,59 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
                     new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "La reasignación solicitada generaría una jerarquía circular entre privilegios."));
             }
 
-            foreach (var reparent in reparentItems)
+            foreach (var sortChange in sortOrderItems)
             {
-                var reparentResult = await _apiClient.PostAsync<MicroIdUpdatePrivilegeRequest, MicroIdUpdatePrivilegeResponse>(
+                if (!parentMap.ContainsKey(sortChange.IdPrivilege))
+                {
+                    return new SyncRolePrivilegesResult(
+                        false,
+                        StatusCodes.Status422UnprocessableEntity,
+                        null,
+                        new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, $"El privilegio {sortChange.IdPrivilege} no existe, está inactivo o no pertenece al sistema del rol."));
+                }
+
+                if (sortChange.NewSortOrder < 0)
+                {
+                    return new SyncRolePrivilegesResult(
+                        false,
+                        StatusCodes.Status400BadRequest,
+                        null,
+                        new BackendErrorDto(StatusCodes.Status400BadRequest, "El orden del privilegio (sort_order) debe ser mayor o igual a 0."));
+                }
+
+                if (sortOrderMap.TryAdd(sortChange.IdPrivilege, sortChange.NewSortOrder) && !reparentMap.ContainsKey(sortChange.IdPrivilege))
+                {
+                    updateOrderIds.Add(sortChange.IdPrivilege);
+                }
+            }
+
+            foreach (var privId in updateOrderIds)
+            {
+                int? newIdParent = reparentMap.TryGetValue(privId, out var p) ? p : null;
+                int? newSortOrder = sortOrderMap.TryGetValue(privId, out var s) ? s : null;
+
+                var privUpdateResult = await _apiClient.PostAsync<MicroIdUpdatePrivilegeRequest, MicroIdUpdatePrivilegeResponse>(
                     "priv/update",
                     new MicroIdUpdatePrivilegeRequest(
-                        IdPrivilege: reparent.IdPrivilege,
-                        IdParent: reparent.NewIdParent),
+                        IdPrivilege: privId,
+                        IdParent: newIdParent,
+                        SortOrder: newSortOrder),
                     bearerToken: token,
                     cancellationToken: cancellationToken);
 
-                if (!reparentResult.IsSuccess || reparentResult.Data is null)
+                if (!privUpdateResult.IsSuccess || privUpdateResult.Data is null)
                 {
                     var (statusCode, errorMessage) = MapOperationError(
-                        reparentResult.Code,
-                        reparentResult.StatusCode,
-                        reparentResult.Message,
+                        privUpdateResult.Code,
+                        privUpdateResult.StatusCode,
+                        privUpdateResult.Message,
                         notFoundOnInactiveMaster: false);
 
                     _logger.LogWarning(
-                        "Reasignación de padre para privilegio {PrivilegeId} -> {NewParentId} (/priv/update) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
-                        reparent.IdPrivilege,
-                        reparent.NewIdParent,
+                        "Actualización de jerarquía/orden para privilegio {PrivilegeId} (/priv/update) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                        privId,
                         statusCode,
-                        SanitizeForLog(reparentResult.Code));
+                        SanitizeForLog(privUpdateResult.Code));
 
                     return new SyncRolePrivilegesResult(
                         false,
@@ -877,7 +924,8 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
                         new BackendErrorDto(statusCode, errorMessage));
                 }
 
-                reparentedCount++;
+                if (newIdParent.HasValue) reparentedCount++;
+                if (newSortOrder.HasValue) reorderedCount++;
             }
         }
 
@@ -1019,17 +1067,19 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
             AddedCount = addedCount,
             UpdatedCount = updatedCount,
             RemovedCount = removedCount,
-            ReparentedCount = reparentedCount
+            ReparentedCount = reparentedCount,
+            ReorderedCount = reorderedCount
         };
 
         _logger.LogInformation(
-            "Sincronización de privilegios exitosa para rol {RoleId} en sistema {SystemId} (agregados: {AddedCount}, actualizados: {UpdatedCount}, removidos: {RemovedCount}, reasignados: {ReparentedCount}).",
+            "Sincronización de privilegios exitosa para rol {RoleId} en sistema {SystemId} (agregados: {AddedCount}, actualizados: {UpdatedCount}, removidos: {RemovedCount}, reasignados: {ReparentedCount}, reordenados: {ReorderedCount}).",
             idRole,
             effectiveSystemId,
             addedCount,
             updatedCount,
             removedCount,
-            reparentedCount);
+            reparentedCount,
+            reorderedCount);
 
         return new SyncRolePrivilegesResult(true, StatusCodes.Status200OK, response, null);
     }

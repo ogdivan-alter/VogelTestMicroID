@@ -33,7 +33,8 @@ public sealed record MicroIdPrivilegeDetailResponse(
     [property: JsonPropertyName("date_creation")] DateTimeOffset DateCreation,
     [property: JsonPropertyName("user_creation")] string UserCreation,
     [property: JsonPropertyName("date_modification")] DateTimeOffset? DateModification = null,
-    [property: JsonPropertyName("user_modification")] string? UserModification = null);
+    [property: JsonPropertyName("user_modification")] string? UserModification = null,
+    [property: JsonPropertyName("sort_order")] int SortOrder = 0);
 
 /// <summary>
 /// Respuesta de POST /priv/list en MicroID.
@@ -59,7 +60,8 @@ public sealed record MicroIdCreatePrivilegeRequest(
     [property: JsonPropertyName("group_name")] string GroupName = "",
     [property: JsonPropertyName("title")] string Title = "",
     [property: JsonPropertyName("action")] string Action = "",
-    [property: JsonPropertyName("icon")] string? Icon = null);
+    [property: JsonPropertyName("icon")] string? Icon = null,
+    [property: JsonPropertyName("sort_order")] int? SortOrder = null);
 
 /// <summary>
 /// Respuesta de POST /priv/create en MicroID.
@@ -80,7 +82,8 @@ public sealed record MicroIdUpdatePrivilegeRequest(
     [property: JsonPropertyName("group_name")] string? GroupName = null,
     [property: JsonPropertyName("title")] string? Title = null,
     [property: JsonPropertyName("action")] string? Action = null,
-    [property: JsonPropertyName("icon")] string? Icon = null);
+    [property: JsonPropertyName("icon")] string? Icon = null,
+    [property: JsonPropertyName("sort_order")] int? SortOrder = null);
 
 /// <summary>
 /// Respuesta de POST /priv/update en MicroID.

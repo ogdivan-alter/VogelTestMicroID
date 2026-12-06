@@ -356,7 +356,7 @@ public class RolesController : ControllerBase
                 firstError ?? "La solicitud de sincronización de privilegios no es válida."));
         }
 
-        if (request.ReparentChanges is { Count: > 0 })
+        if (request.ReparentChanges is { Count: > 0 } || request.SortOrderChanges is { Count: > 0 })
         {
             var privAuthResult = await _privilegeAuthorization.AuthorizeByActionAsync(
                 token,
@@ -367,7 +367,7 @@ public class RolesController : ControllerBase
             if (!privAuthResult.IsAuthorized)
             {
                 _logger.LogWarning(
-                    "Intento de reasignar jerarquía de privilegios (ReparentChanges) en PUT /api/roles/{RoleId}/privileges denegado: falta permiso Modify sobre {PrivModule}.",
+                    "Intento de reasignar jerarquía u orden de privilegios (ReparentChanges/SortOrderChanges) en PUT /api/roles/{RoleId}/privileges denegado: falta permiso Modify sobre {PrivModule}.",
                     id,
                     PrivilegeModuleAction);
 
@@ -375,7 +375,7 @@ public class RolesController : ControllerBase
                     privAuthResult.StatusCode,
                     privAuthResult.Error ?? new BackendErrorDto(
                         privAuthResult.StatusCode,
-                        "No cuenta con permiso de edición sobre Privilegios para reorganizar la jerarquía."));
+                        "No cuenta con permiso de edición sobre Privilegios para reorganizar la jerarquía o el orden."));
             }
         }
 
