@@ -616,29 +616,35 @@ public partial class AdmRolePrivilegesModal : ComponentBase
             return false;
         }
 
-        if (newParentId == draggedId)
+        var normalizedParent = newParentId > 0 ? newParentId : 0;
+        if (normalizedParent == draggedId)
         {
             ErrorMessage = "No es posible asignar un privilegio como padre de sí mismo.";
             return false;
         }
 
-        if (newParentId > 0)
+        if (normalizedParent > 0)
         {
-            if (!_nodesById.ContainsKey(newParentId))
+            if (!_nodesById.ContainsKey(normalizedParent))
             {
                 ErrorMessage = "El privilegio padre destino no está disponible.";
                 return false;
             }
 
-            if (IsDescendantOf(candidateId: newParentId, ancestorId: draggedId))
+            if (IsDescendantOf(candidateId: normalizedParent, ancestorId: draggedId))
             {
                 ErrorMessage = "No es posible mover un privilegio dentro de uno de sus propios descendientes.";
                 return false;
             }
         }
 
+        if (draggedNode.IdParent == normalizedParent)
+        {
+            return false;
+        }
+
         ErrorMessage = null;
-        draggedNode.IdParent = newParentId > 0 ? newParentId : 0;
+        draggedNode.IdParent = normalizedParent;
         RebuildTree();
         SelectedPrivilegeId = draggedId;
         return true;

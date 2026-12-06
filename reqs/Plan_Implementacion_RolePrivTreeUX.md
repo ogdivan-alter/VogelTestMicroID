@@ -10,7 +10,7 @@
 
 | Fase | Descripción | Estado | Responsable |
 | --- | --- | --- | --- |
-| Fase 1 | Corrección de aislamiento CSS y paridad visual/interactiva del árbol en `AdmRole` | `[ ]` Pendiente | Desarrollo Frontend (`Vogel.Client`) |
+| Fase 1 | Corrección de aislamiento CSS y paridad visual/interactiva del árbol en `AdmRole` | `[x]` Completada | Desarrollo Frontend (`Vogel.Client`) |
 | Fase 2 | Pruebas unitarias y de regresión de componentes (`Vogel.Tests`) | `[ ]` Pendiente | Desarrollo / Testing |
 | Fase 3 | Auditoría de Seguridad de la Información (InfoSec) | `[ ]` Pendiente | `vogel-infosec-guardian` |
 | Fase 4 | Verificación QA End-to-End (funcional y visual comparativa en navegador) | `[ ]` Pendiente | `vogel-qa-verifier` |
@@ -19,10 +19,10 @@
 
 ## Fase 1: Corrección de Aislamiento CSS y Paridad Visual/Interactiva (`Vogel.Client`)
 
-- `[ ]` **T1.1** Actualizar `Vogel.Client/Pages/TreeWork/AdmTools/AdmSecurity/AdmRole/RolePrivilegeTreeNode.razor.css` incorporando todas las reglas de estilo del nodo recursivo (`.adm-role-tree-item`, `.adm-role-tree-children`, `.adm-role-tree-row`, `.adm-role-tree-row--draggable`, `.adm-role-tree-row:hover`, `.adm-role-tree-row--selected`, `.adm-role-tree-row--dragover`, `.adm-role-tree-row__checkbox` y `:disabled`, `.adm-role-tree-row__select`, `.adm-role-tree-row__title`, `.adm-role-tree-row__badge`) alineadas con `AdmPrivTreeNode.razor.css`.
-- `[ ]` **T1.2** Limpiar `Vogel.Client/Pages/TreeWork/AdmTools/AdmSecurity/AdmRole/AdmRolePrivilegesModal.razor.css` eliminando las reglas inaplicables/huérfanas de nodos hijos (`.adm-role-tree-children`, `.adm-role-tree-item`, `.adm-role-tree-row*`, `.adm-role-tree-row__meta`) y conservando únicamente `.adm-role-tree-root`.
-- `[ ]` **T1.3** Revisar `Vogel.Client/Pages/TreeWork/AdmTools/AdmSecurity/AdmRole/AdmRolePrivilegesModal.razor.cs` y agregar la guarda de no-op en `TryReparentNode` cuando `draggedNode.IdParent == normalizedParent` (equivalente a `AdmPrivList.TryReparentNodeAsync`).
-- `[ ]` **T1.4** Compilar la solución completa (`dotnet build`) verificando cero errores y cero advertencias nuevas.
+- `[x]` **T1.1** Actualizar `Vogel.Client/Pages/TreeWork/AdmTools/AdmSecurity/AdmRole/RolePrivilegeTreeNode.razor.css` incorporando todas las reglas de estilo del nodo recursivo (`.adm-role-tree-item`, `.adm-role-tree-children`, `.adm-role-tree-row`, `.adm-role-tree-row--draggable`, `.adm-role-tree-row:hover`, `.adm-role-tree-row--selected`, `.adm-role-tree-row--dragover`, `.adm-role-tree-row__checkbox` y `:disabled`, `.adm-role-tree-row__select`, `.adm-role-tree-row__title`, `.adm-role-tree-row__badge`) alineadas con `AdmPrivTreeNode.razor.css`.
+- `[x]` **T1.2** Limpiar `Vogel.Client/Pages/TreeWork/AdmTools/AdmSecurity/AdmRole/AdmRolePrivilegesModal.razor.css` eliminando las reglas inaplicables/huérfanas de nodos hijos (`.adm-role-tree-children`, `.adm-role-tree-item`, `.adm-role-tree-row*`, `.adm-role-tree-row__meta`) y conservando únicamente `.adm-role-tree-root`.
+- `[x]` **T1.3** Revisar `Vogel.Client/Pages/TreeWork/AdmTools/AdmSecurity/AdmRole/AdmRolePrivilegesModal.razor.cs` y agregar la guarda de no-op en `TryReparentNode` cuando `draggedNode.IdParent == normalizedParent` (equivalente a `AdmPrivList.TryReparentNodeAsync`).
+- `[x]` **T1.4** Compilar la solución completa (`dotnet build`) verificando cero errores y cero advertencias nuevas.
 
 ---
 
@@ -57,3 +57,4 @@
 | Fecha | Fase / Tarea | Evento / Resultado |
 | --- | --- | --- |
 | 2026-12-06 | Levantamiento | Issue #25 analizado, rama `role-priv-tree-ux` creada desde `origin/main` y documentación formalizada en `reqs/`. |
+| 2026-12-06 | Fase 1 | Reglas CSS del nodo movidas a `RolePrivilegeTreeNode.razor.css` en paridad con `AdmPrivTreeNode.razor.css`, eliminadas reglas huérfanas de `AdmRolePrivilegesModal.razor.css` y agregada guarda no-op en `TryReparentNode`. |

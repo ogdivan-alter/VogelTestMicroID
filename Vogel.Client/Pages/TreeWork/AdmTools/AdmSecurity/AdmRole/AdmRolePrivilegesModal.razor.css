@@ -182,86 +182,10 @@
     flex: 1;
 }
 
-.adm-role-tree-root,
-.adm-role-tree-children {
+.adm-role-tree-root {
     list-style: none;
     margin: 0;
     padding: 0;
-}
-
-.adm-role-tree-children {
-    padding-left: 1.35rem;
-    border-left: 1px dashed #cbd5e1;
-    margin-left: 0.55rem;
-}
-
-.adm-role-tree-item {
-    margin-bottom: 0.25rem;
-}
-
-.adm-role-tree-row {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.35rem 0.5rem;
-    border-radius: 6px;
-    border: 1px solid transparent;
-}
-
-.adm-role-tree-row--draggable {
-    cursor: grab;
-}
-
-.adm-role-tree-row:hover {
-    background: #f1f5f9;
-}
-
-.adm-role-tree-row--selected {
-    background: #eff6ff;
-    border-color: #93c5fd;
-}
-
-.adm-role-tree-row--dragover {
-    background: #dbeafe;
-    border-color: #2563eb;
-}
-
-.adm-role-tree-row__checkbox {
-    width: 16px;
-    height: 16px;
-    cursor: pointer;
-}
-
-.adm-role-tree-row__select {
-    flex: 1;
-    background: transparent;
-    border: none;
-    padding: 0;
-    text-align: left;
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    cursor: pointer;
-    color: #0f172a;
-}
-
-.adm-role-tree-row__title {
-    font-size: 0.88rem;
-    font-weight: 600;
-}
-
-.adm-role-tree-row__meta {
-    font-size: 0.76rem;
-    color: #64748b;
-}
-
-.adm-role-tree-row__badge {
-    font-size: 0.68rem;
-    font-weight: 700;
-    color: #92400e;
-    background: #fef3c7;
-    padding: 0.08rem 0.4rem;
-    border-radius: 999px;
 }
 
 .adm-role-privs-empty,
