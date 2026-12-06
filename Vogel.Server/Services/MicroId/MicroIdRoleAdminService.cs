@@ -559,6 +559,537 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
         return new ReactivateRoleResult(true, StatusCodes.Status200OK, response, null);
     }
 
+    public async Task<RolePrivilegesTreeResult> GetRolePrivilegesTreeAsync(
+        string token,
+        int idRole,
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new RolePrivilegesTreeResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        if (idRole <= 0)
+        {
+            return new RolePrivilegesTreeResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del rol debe ser mayor a 0."));
+        }
+
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
+
+        var ownershipFailure = await VerifyActiveRoleOwnershipAsync(token, idRole, effectiveSystemId, cancellationToken);
+        if (ownershipFailure is not null)
+        {
+            return new RolePrivilegesTreeResult(
+                false,
+                ownershipFailure.Value.StatusCode,
+                null,
+                ownershipFailure.Value.Error);
+        }
+
+        var assignedTask = _apiClient.PostAsync<MicroIdListRolePrivilegesRequest, MicroIdListRolePrivilegesResponse>(
+            "role/listpriv",
+            new MicroIdListRolePrivilegesRequest(
+                IdSystem: effectiveSystemId,
+                IdRole: idRole),
+            bearerToken: token,
+            cancellationToken: cancellationToken);
+
+        var availableTask = _apiClient.PostAsync<MicroIdOpListRolePrivilegesRequest, MicroIdOpListRolePrivilegesResponse>(
+            "role/oplistpriv",
+            new MicroIdOpListRolePrivilegesRequest(
+                IdSystem: effectiveSystemId,
+                IdRole: idRole),
+            bearerToken: token,
+            cancellationToken: cancellationToken);
+
+        await Task.WhenAll(assignedTask, availableTask);
+
+        var assignedResult = await assignedTask;
+        if (!assignedResult.IsSuccess || assignedResult.Data is null)
+        {
+            var (statusCode, errorMessage) = MapOperationError(
+                assignedResult.Code,
+                assignedResult.StatusCode,
+                assignedResult.Message,
+                notFoundOnInactiveMaster: true);
+
+            _logger.LogWarning(
+                "Consulta de privilegios asignados para rol {RoleId} en MicroID (/role/listpriv) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                idRole,
+                statusCode,
+                SanitizeForLog(assignedResult.Code));
+
+            return new RolePrivilegesTreeResult(
+                false,
+                statusCode,
+                null,
+                new BackendErrorDto(statusCode, errorMessage));
+        }
+
+        var availableResult = await availableTask;
+        if (!availableResult.IsSuccess || availableResult.Data is null)
+        {
+            var (statusCode, errorMessage) = MapOperationError(
+                availableResult.Code,
+                availableResult.StatusCode,
+                availableResult.Message,
+                notFoundOnInactiveMaster: true);
+
+            _logger.LogWarning(
+                "Consulta de privilegios disponibles para rol {RoleId} en MicroID (/role/oplistpriv) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                idRole,
+                statusCode,
+                SanitizeForLog(availableResult.Code));
+
+            return new RolePrivilegesTreeResult(
+                false,
+                statusCode,
+                null,
+                new BackendErrorDto(statusCode, errorMessage));
+        }
+
+        var nodesById = new Dictionary<int, RolePrivilegeNodeDto>();
+
+        foreach (var item in assignedResult.Data.Items.Where(p => string.Equals(p.Status, "A", StringComparison.OrdinalIgnoreCase)))
+        {
+            nodesById[item.IdPrivilege] = new RolePrivilegeNodeDto
+            {
+                IdPrivilege = item.IdPrivilege,
+                IdSystem = effectiveSystemId,
+                IdParent = item.IdParent > 0 ? item.IdParent : 0,
+                Codename = item.Codename,
+                GroupName = item.GroupName,
+                Title = item.Title,
+                Action = item.Action,
+                Icon = item.Icon,
+                Status = item.Status,
+                IsAssigned = true,
+                Access = MapAccessToDto(item.Access)
+            };
+        }
+
+        foreach (var item in availableResult.Data.Items.Where(p =>
+                     p.IdSystem == effectiveSystemId &&
+                     string.Equals(p.Status, "A", StringComparison.OrdinalIgnoreCase)))
+        {
+            if (nodesById.ContainsKey(item.IdPrivilege))
+            {
+                continue;
+            }
+
+            nodesById[item.IdPrivilege] = new RolePrivilegeNodeDto
+            {
+                IdPrivilege = item.IdPrivilege,
+                IdSystem = item.IdSystem,
+                IdParent = item.IdParent > 0 ? item.IdParent : 0,
+                Codename = item.Codename,
+                GroupName = item.GroupName,
+                Title = item.Title,
+                Action = item.Action,
+                Icon = item.Icon,
+                Status = item.Status,
+                IsAssigned = false,
+                Access = PrivilegeAccessDto.None()
+            };
+        }
+
+        var orderedItems = nodesById.Values
+            .OrderBy(n => n.IdParent)
+            .ThenBy(n => n.GroupName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(n => n.Title, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(n => n.Codename, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var response = new RolePrivilegesTreeResponseDto
+        {
+            IdRole = idRole,
+            IdSystem = effectiveSystemId,
+            Items = orderedItems
+        };
+
+        return new RolePrivilegesTreeResult(true, StatusCodes.Status200OK, response, null);
+    }
+
+    public async Task<SyncRolePrivilegesResult> SyncRolePrivilegesAsync(
+        string token,
+        int idRole,
+        SyncRolePrivilegesRequestDto request,
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new SyncRolePrivilegesResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        if (idRole <= 0)
+        {
+            return new SyncRolePrivilegesResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del rol debe ser mayor a 0."));
+        }
+
+        if (request is null)
+        {
+            return new SyncRolePrivilegesResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "La solicitud de sincronización de privilegios es obligatoria."));
+        }
+
+        var addItems = request.AddPrivileges ?? new List<RolePrivilegeMutationItemDto>();
+        var updateItems = request.UpdatePrivileges ?? new List<RolePrivilegeMutationItemDto>();
+        var removeIds = (request.RemovePrivilegeIds ?? new List<int>()).Distinct().ToList();
+        var reparentItems = request.ReparentChanges ?? new List<PrivilegeReparentItemDto>();
+
+        if (addItems.Count == 0 && updateItems.Count == 0 && removeIds.Count == 0 && reparentItems.Count == 0)
+        {
+            return new SyncRolePrivilegesResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "Debe especificar al menos un cambio sobre privilegios o jerarquía."));
+        }
+
+        if (addItems.Count + updateItems.Count + removeIds.Count > SyncRolePrivilegesRequestDto.MaxPrivilegesPerSync ||
+            reparentItems.Count > SyncRolePrivilegesRequestDto.MaxPrivilegesPerSync)
+        {
+            return new SyncRolePrivilegesResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, $"No se pueden procesar más de {SyncRolePrivilegesRequestDto.MaxPrivilegesPerSync} privilegios por operación."));
+        }
+
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
+
+        var ownershipFailure = await VerifyActiveRoleOwnershipAsync(token, idRole, effectiveSystemId, cancellationToken);
+        if (ownershipFailure is not null)
+        {
+            return new SyncRolePrivilegesResult(
+                false,
+                ownershipFailure.Value.StatusCode,
+                null,
+                ownershipFailure.Value.Error);
+        }
+
+        var reparentedCount = 0;
+        if (reparentItems.Count > 0)
+        {
+            var currentTreeResult = await GetRolePrivilegesTreeAsync(token, idRole, cancellationToken, effectiveSystemId);
+            if (!currentTreeResult.Success || currentTreeResult.Data is null)
+            {
+                return new SyncRolePrivilegesResult(
+                    false,
+                    currentTreeResult.StatusCode,
+                    null,
+                    currentTreeResult.Error ?? new BackendErrorDto(currentTreeResult.StatusCode, "No fue posible validar la jerarquía actual de privilegios."));
+            }
+
+            var parentMap = currentTreeResult.Data.Items.ToDictionary(i => i.IdPrivilege, i => i.IdParent);
+
+            foreach (var reparent in reparentItems)
+            {
+                if (!parentMap.ContainsKey(reparent.IdPrivilege))
+                {
+                    return new SyncRolePrivilegesResult(
+                        false,
+                        StatusCodes.Status422UnprocessableEntity,
+                        null,
+                        new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, $"El privilegio {reparent.IdPrivilege} no existe, está inactivo o no pertenece al sistema del rol."));
+                }
+
+                if (reparent.NewIdParent < 0 || reparent.NewIdParent == reparent.IdPrivilege)
+                {
+                    return new SyncRolePrivilegesResult(
+                        false,
+                        StatusCodes.Status400BadRequest,
+                        null,
+                        new BackendErrorDto(StatusCodes.Status400BadRequest, "El privilegio padre destino no es válido."));
+                }
+
+                if (reparent.NewIdParent > 0 && !parentMap.ContainsKey(reparent.NewIdParent))
+                {
+                    return new SyncRolePrivilegesResult(
+                        false,
+                        StatusCodes.Status422UnprocessableEntity,
+                        null,
+                        new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, $"El privilegio padre destino {reparent.NewIdParent} no existe, está inactivo o no pertenece al sistema del rol."));
+                }
+
+                parentMap[reparent.IdPrivilege] = reparent.NewIdParent;
+            }
+
+            if (HasHierarchyCycle(parentMap))
+            {
+                return new SyncRolePrivilegesResult(
+                    false,
+                    StatusCodes.Status422UnprocessableEntity,
+                    null,
+                    new BackendErrorDto(StatusCodes.Status422UnprocessableEntity, "La reasignación solicitada generaría una jerarquía circular entre privilegios."));
+            }
+
+            foreach (var reparent in reparentItems)
+            {
+                var reparentResult = await _apiClient.PostAsync<MicroIdUpdatePrivilegeRequest, MicroIdUpdatePrivilegeResponse>(
+                    "priv/update",
+                    new MicroIdUpdatePrivilegeRequest(
+                        IdPrivilege: reparent.IdPrivilege,
+                        IdParent: reparent.NewIdParent),
+                    bearerToken: token,
+                    cancellationToken: cancellationToken);
+
+                if (!reparentResult.IsSuccess || reparentResult.Data is null)
+                {
+                    var (statusCode, errorMessage) = MapOperationError(
+                        reparentResult.Code,
+                        reparentResult.StatusCode,
+                        reparentResult.Message,
+                        notFoundOnInactiveMaster: false);
+
+                    _logger.LogWarning(
+                        "Reasignación de padre para privilegio {PrivilegeId} -> {NewParentId} (/priv/update) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                        reparent.IdPrivilege,
+                        reparent.NewIdParent,
+                        statusCode,
+                        SanitizeForLog(reparentResult.Code));
+
+                    return new SyncRolePrivilegesResult(
+                        false,
+                        statusCode,
+                        null,
+                        new BackendErrorDto(statusCode, errorMessage));
+                }
+
+                reparentedCount++;
+            }
+        }
+
+        var removedCount = 0;
+        if (removeIds.Count > 0)
+        {
+            var removeResult = await _apiClient.PostAsync<MicroIdRemovePrivilegeFromRoleRequest, MicroIdRemovePrivilegeFromRoleResponse>(
+                "role/remove",
+                new MicroIdRemovePrivilegeFromRoleRequest(
+                    IdRole: idRole,
+                    IdPrivileges: removeIds),
+                bearerToken: token,
+                cancellationToken: cancellationToken);
+
+            if (!removeResult.IsSuccess || removeResult.Data is null)
+            {
+                var (statusCode, errorMessage) = MapOperationError(
+                    removeResult.Code,
+                    removeResult.StatusCode,
+                    removeResult.Message,
+                    notFoundOnInactiveMaster: false);
+
+                _logger.LogWarning(
+                    "Desasociación de privilegios del rol {RoleId} (/role/remove) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                    idRole,
+                    statusCode,
+                    SanitizeForLog(removeResult.Code));
+
+                return new SyncRolePrivilegesResult(
+                    false,
+                    statusCode,
+                    null,
+                    new BackendErrorDto(statusCode, errorMessage));
+            }
+
+            removedCount = removeResult.Data.RemovedPrivileges?.Count ?? 0;
+        }
+
+        var addedCount = 0;
+        if (addItems.Count > 0)
+        {
+            var addPayload = addItems
+                .Select(i => new MicroIdRolePrivilegeMutationItem(
+                    IdPrivilege: i.IdPrivilege,
+                    Access: MapAccessToMicroId(i.Access)))
+                .ToList();
+
+            var addResult = await _apiClient.PostAsync<MicroIdAddPrivilegeToRoleRequest, MicroIdAddPrivilegeToRoleResponse>(
+                "role/add",
+                new MicroIdAddPrivilegeToRoleRequest(
+                    IdRole: idRole,
+                    Privileges: addPayload),
+                bearerToken: token,
+                cancellationToken: cancellationToken);
+
+            if (!addResult.IsSuccess || addResult.Data is null)
+            {
+                var (statusCode, errorMessage) = MapOperationError(
+                    addResult.Code,
+                    addResult.StatusCode,
+                    addResult.Message,
+                    notFoundOnInactiveMaster: false);
+
+                _logger.LogWarning(
+                    "Asociación de privilegios al rol {RoleId} (/role/add) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                    idRole,
+                    statusCode,
+                    SanitizeForLog(addResult.Code));
+
+                return new SyncRolePrivilegesResult(
+                    false,
+                    statusCode,
+                    null,
+                    new BackendErrorDto(statusCode, errorMessage));
+            }
+
+            addedCount = addResult.Data.ProcessedPrivileges?.Count ?? 0;
+        }
+
+        var updatedCount = 0;
+        if (updateItems.Count > 0)
+        {
+            var updatePayload = updateItems
+                .Select(i => new MicroIdRolePrivilegeMutationItem(
+                    IdPrivilege: i.IdPrivilege,
+                    Access: MapAccessToMicroId(i.Access)))
+                .ToList();
+
+            var updateResult = await _apiClient.PostAsync<MicroIdUpdatePrivilegeOfRoleRequest, MicroIdUpdatePrivilegeOfRoleResponse>(
+                "role/updatepriv",
+                new MicroIdUpdatePrivilegeOfRoleRequest(
+                    IdSystem: effectiveSystemId,
+                    IdRole: idRole,
+                    Privileges: updatePayload),
+                bearerToken: token,
+                cancellationToken: cancellationToken);
+
+            if (!updateResult.IsSuccess || updateResult.Data is null)
+            {
+                var (statusCode, errorMessage) = MapOperationError(
+                    updateResult.Code,
+                    updateResult.StatusCode,
+                    updateResult.Message,
+                    notFoundOnInactiveMaster: false);
+
+                _logger.LogWarning(
+                    "Actualización de permisos granulares del rol {RoleId} (/role/updatepriv) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                    idRole,
+                    statusCode,
+                    SanitizeForLog(updateResult.Code));
+
+                return new SyncRolePrivilegesResult(
+                    false,
+                    statusCode,
+                    null,
+                    new BackendErrorDto(statusCode, errorMessage));
+            }
+
+            updatedCount = updateResult.Data.TotalUpdated;
+        }
+
+        var refreshedTreeResult = await GetRolePrivilegesTreeAsync(token, idRole, cancellationToken, effectiveSystemId);
+        if (!refreshedTreeResult.Success || refreshedTreeResult.Data is null)
+        {
+            return new SyncRolePrivilegesResult(
+                false,
+                refreshedTreeResult.StatusCode,
+                null,
+                refreshedTreeResult.Error ?? new BackendErrorDto(
+                    refreshedTreeResult.StatusCode,
+                    "Los cambios fueron aplicados, pero no fue posible recargar el árbol de privilegios del rol."));
+        }
+
+        var response = new SyncRolePrivilegesResponseDto
+        {
+            IdRole = idRole,
+            IdSystem = effectiveSystemId,
+            Items = refreshedTreeResult.Data.Items,
+            AddedCount = addedCount,
+            UpdatedCount = updatedCount,
+            RemovedCount = removedCount,
+            ReparentedCount = reparentedCount
+        };
+
+        _logger.LogInformation(
+            "Sincronización de privilegios exitosa para rol {RoleId} en sistema {SystemId} (agregados: {AddedCount}, actualizados: {UpdatedCount}, removidos: {RemovedCount}, reasignados: {ReparentedCount}).",
+            idRole,
+            effectiveSystemId,
+            addedCount,
+            updatedCount,
+            removedCount,
+            reparentedCount);
+
+        return new SyncRolePrivilegesResult(true, StatusCodes.Status200OK, response, null);
+    }
+
+    private static PrivilegeAccessDto MapAccessToDto(MicroIdPrivilegeAccess? access)
+    {
+        return access is null
+            ? PrivilegeAccessDto.None()
+            : new PrivilegeAccessDto
+            {
+                Read = access.Read,
+                Create = access.Create,
+                Modify = access.Modify,
+                Delete = access.Delete,
+                Validate = access.Validate,
+                Execute = access.Execute,
+                Approve = access.Approve
+            };
+    }
+
+    private static MicroIdPrivilegeAccess MapAccessToMicroId(PrivilegeAccessDto? access)
+    {
+        return access is null
+            ? new MicroIdPrivilegeAccess()
+            : new MicroIdPrivilegeAccess(
+                Create: access.Create,
+                Modify: access.Modify,
+                Read: access.Read,
+                Delete: access.Delete,
+                Validate: access.Validate,
+                Execute: access.Execute,
+                Approve: access.Approve);
+    }
+
+    private static bool HasHierarchyCycle(IReadOnlyDictionary<int, int> parentMap)
+    {
+        foreach (var nodeId in parentMap.Keys)
+        {
+            var visited = new HashSet<int> { nodeId };
+            var current = parentMap[nodeId];
+
+            while (current > 0)
+            {
+                if (!visited.Add(current))
+                {
+                    return true;
+                }
+
+                if (!parentMap.TryGetValue(current, out var nextParent))
+                {
+                    break;
+                }
+
+                current = nextParent;
+            }
+        }
+
+        return false;
+    }
+
     private async Task<(int StatusCode, BackendErrorDto Error)?> VerifyActiveRoleOwnershipAsync(
         string token,
         int idRole,

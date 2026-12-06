@@ -364,5 +364,11 @@ public class AdmUserMultisystemTests
         { Calls++; return Task.FromResult(new UserAdminSystemsResult(true, 200, new UserSystemsResponseDto(), null)); }
         public Task<UserAdminSyncSystemsResult> SyncUserSystemsAsync(string token, int idUser, SyncUserSystemsRequestDto request, CancellationToken cancellationToken = default)
         { Calls++; return Task.FromResult(new UserAdminSyncSystemsResult(true, 200, new SyncUserSystemsResponseDto(), null)); }
+        public Task<UserAdminAssignableRolesResult> ListAssignableRolesAsync(string token, CancellationToken cancellationToken = default)
+        { Calls++; return Task.FromResult(new UserAdminAssignableRolesResult(true, 200, new List<UserRoleAssignmentItemDto>(), null)); }
+        public Task<UserAdminRolesResult> GetUserRolesAsync(string token, int idUser, CancellationToken cancellationToken = default)
+        { Calls++; return Task.FromResult(new UserAdminRolesResult(true, 200, new UserRolesResponseDto { IdUser = idUser }, null)); }
+        public Task<UserAdminSyncRolesResult> SyncUserRolesAsync(string token, int idUser, SyncUserRolesRequestDto request, CancellationToken cancellationToken = default)
+        { Calls++; return Task.FromResult(new UserAdminSyncRolesResult(true, 200, new SyncUserRolesResponseDto { IdUser = idUser }, null)); }
     }
 }

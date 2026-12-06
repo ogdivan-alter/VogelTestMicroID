@@ -12,8 +12,8 @@
 |---|---|---|---|
 | **Fase 0** | Levantamiento, rama Git y documentación en `reqs/` | Completada | Analista de Requerimientos |
 | **Fase 1** | Contratos compartidos en `Vogel.Shared` y soporte en `MockDataService` | Completada | Backend / Shared |
-| **Fase 2** | BFF Backend (`Vogel.Server`): Interfaces, Controladores, Proveedores `Api` (MicroID) y `Mock` | En progreso | Backend |
-| **Fase 3** | Frontend Blazor (`Vogel.Client`): Estado, `AdmUserRolesModal` y botón `"Ver Roles"` en `AdmUserForm` | Pendiente | Frontend |
+| **Fase 2** | BFF Backend (`Vogel.Server`): Interfaces, Controladores, Proveedores `Api` (MicroID) y `Mock` | Completada | Backend |
+| **Fase 3** | Frontend Blazor (`Vogel.Client`): Estado, `AdmUserRolesModal` y botón `"Ver Roles"` en `AdmUserForm` | En progreso | Frontend |
 | **Fase 4** | Frontend Blazor (`Vogel.Client`): Estado, `AdmRolePrivilegesModal` (Árbol + Drag & Drop + Panel Granular) y botón `"Ver Privilegios"` en `AdmRoleForm` | Pendiente | Frontend |
 | **Fase 5** | Pruebas automatizadas en `Vogel.Tests` (Backend `Api`/`Mock`, Controladores/RBAC y bUnit Frontend) | Pendiente | Desarrollo / QA |
 | **Fase 6** | Auditoría de Seguridad de la Información (`vogel-infosec-guardian`) y remediación | Pendiente | `vogel-infosec-guardian` |
@@ -47,29 +47,29 @@
 ---
 
 ### Fase 2: BFF Backend (`Vogel.Server`) — Desacoplado, `Api` (MicroID) y `Mock`
-- [ ] **T2.1** Extender `IUserAdminProviderService` con:
+- [x] **T2.1** Extender `IUserAdminProviderService` con:
   - `ListAssignableRolesAsync(token, cancellationToken)`
   - `GetUserRolesAsync(token, idUser, cancellationToken)`
   - `SyncUserRolesAsync(token, idUser, request, cancellationToken)`
-- [ ] **T2.2** Extender `IRoleAdminProviderService` con:
+- [x] **T2.2** Extender `IRoleAdminProviderService` con:
   - `GetRolePrivilegesTreeAsync(token, idRole, cancellationToken, targetSystemId)`
   - `SyncRolePrivilegesAsync(token, idRole, request, cancellationToken, targetSystemId)`
-- [ ] **T2.3** Agregar modelos de transporte MicroID en `Vogel.Server/Models/MicroId/MicroIdUserModels.cs` y `MicroIdRoleModels.cs`:
+- [x] **T2.3** Agregar modelos de transporte MicroID en `Vogel.Server/Models/MicroId/MicroIdUserModels.cs` y `MicroIdRoleModels.cs`:
   - Contratos para `/user/listrole`, `/user/oplistrole`, `/user/addrole`, `/user/removerole`.
   - Contratos para `/role/listpriv`, `/role/oplistpriv`, `/role/add`, `/role/updatepriv`, `/role/remove` y `PrivilegeAccess` JSONB.
-- [ ] **T2.4** Implementar los nuevos métodos en `MicroIdUserAdminService` y `MockUserAdminService`.
-- [ ] **T2.5** Implementar los nuevos métodos en `MicroIdRoleAdminService` y `MockRoleAdminService`:
+- [x] **T2.4** Implementar los nuevos métodos en `MicroIdUserAdminService` y `MockUserAdminService`.
+- [x] **T2.5** Implementar los nuevos métodos en `MicroIdRoleAdminService` y `MockRoleAdminService`:
   - Unificación de `listpriv` + `oplistpriv` en `RolePrivilegesTreeResponseDto`.
   - Validación de ciclos sobre el grafo resultante antes de aplicar `ReparentChanges`.
   - Orquestación segura en `SyncRolePrivilegesAsync`: `POST /priv/update` (reparent, `0` para raíz) → `POST /role/remove` → `POST /role/add` → `POST /role/updatepriv` → reconsulta consolidada.
-- [ ] **T2.6** Exponer endpoints en `UsersController`:
+- [x] **T2.6** Exponer endpoints en `UsersController`:
   - `GET /api/users/assignable-roles` (`IsSystemAdmin` + `Create` o `Modify` en `/admsec/user`).
   - `GET /api/users/{id:int}/roles` (`IsSystemAdmin` + `Modify` en `/admsec/user`).
   - `PUT /api/users/{id:int}/roles` (`AdminMutation`, `IsSystemAdmin` + `Modify`, permitiendo `Create` únicamente si `DisassociateRoleIds` está vacío).
-- [ ] **T2.7** Exponer endpoints en `RolesController`:
+- [x] **T2.7** Exponer endpoints en `RolesController`:
   - `GET /api/roles/{id:int}/privileges` (`AuthorizeAndResolveTargetSystemAsync` + `Modify` en `/admsec/role`).
   - `PUT /api/roles/{id:int}/privileges` (`AdminMutation`, `AuthorizeAndResolveTargetSystemAsync` + `Modify` en `/admsec/role` + verificación obligatoria de `Modify` en `/admsec/priv` cuando `ReparentChanges.Count > 0`).
-- [ ] **T2.8** Verificar compilación de `Vogel.Server`.
+- [x] **T2.8** Verificar compilación de `Vogel.Server`.
 
 ---
 
@@ -134,4 +134,6 @@
 |---|---|---|
 | 2026-12-04 | Fase 0 | Rama `adm-user-roles-privs` creada desde `main` (`07ad56a`). Contratos MicroID verificados en solo lectura y definiciones acordadas con el usuario. Documentos generados en `reqs/` pendientes de aprobación. |
 | 2026-12-05 | Fase 0 | Aprobación explícita del usuario recibida. Commit inicial de `reqs/` realizado. |
+| 2026-12-05 | Fase 1 | Completada (`Vogel.Shared`): DTOs para roles de usuario y privilegios de rol (`PrivilegeAccessDto`, `IValidatableObject`, `Max*=200`) y soporte thread-safe en `MockDataService`. Build 0 errores, 315/315 tests OK. |
+| 2026-12-05 | Fase 2 | Completada (`Vogel.Server`): proveedores `MicroId*` y `Mock*` para roles de usuario y árbol/permisos/reparent de privilegios de rol, endpoints RBAC en `UsersController` y `RolesController`, stubs de pruebas actualizados. Build 0 errores, 315/315 tests OK. |
 | 2026-12-05 | Fase 1 | Contratos compartidos en `Vogel.Shared` (`UserAdminDtos.cs`, `RoleAdminDtos.cs`) y soporte completo thread-safe en `IMockDataService` / `MockDataService` implementados. `dotnet build` (0 errores, 0 advertencias) y `dotnet test` (315/315 en verde). |

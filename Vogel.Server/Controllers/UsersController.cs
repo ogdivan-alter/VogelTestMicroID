@@ -454,6 +454,110 @@ public class UsersController : ControllerBase
         return Ok(result.Data);
     }
 
+    [HttpGet("assignable-roles")]
+    public async Task<IActionResult> ListAssignableRoles()
+    {
+        var token = ExtractSessionToken();
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            _logger.LogWarning("Solicitud a GET /api/users/assignable-roles rechazada: token de sesión no proporcionado.");
+            return Unauthorized(new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        var authFailure = await AuthorizeAnyModuleActionAsync(token, PrivilegeAction.Create, PrivilegeAction.Modify);
+        if (authFailure is not null)
+        {
+            return authFailure;
+        }
+
+        var result = await _userAdminProvider.ListAssignableRolesAsync(token, HttpContext.RequestAborted);
+        if (!result.Success || result.Data is null)
+        {
+            return StatusCode(
+                result.StatusCode,
+                result.Error ?? new BackendErrorDto(result.StatusCode, "Error al consultar los roles asignables del sistema."));
+        }
+
+        return Ok(result.Data);
+    }
+
+    [HttpGet("{id:int}/roles")]
+    public async Task<IActionResult> GetRoles(int id)
+    {
+        var token = ExtractSessionToken();
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            _logger.LogWarning("Solicitud a GET /api/users/{UserId}/roles rechazada: token de sesión no proporcionado.", id);
+            return Unauthorized(new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        var authFailure = await AuthorizeModuleActionAsync(token, PrivilegeAction.Modify);
+        if (authFailure is not null)
+        {
+            return authFailure;
+        }
+
+        if (id <= 0)
+        {
+            return BadRequest(new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
+        }
+
+        var result = await _userAdminProvider.GetUserRolesAsync(token, id, HttpContext.RequestAborted);
+        if (!result.Success || result.Data is null)
+        {
+            return StatusCode(
+                result.StatusCode,
+                result.Error ?? new BackendErrorDto(result.StatusCode, "Error al consultar los roles del usuario."));
+        }
+
+        return Ok(result.Data);
+    }
+
+    [HttpPut("{id:int}/roles")]
+    [EnableRateLimiting("AdminMutation")]
+    public async Task<IActionResult> SyncRoles(int id, [FromBody] SyncUserRolesRequestDto? request)
+    {
+        var token = ExtractSessionToken();
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            _logger.LogWarning("Solicitud a PUT /api/users/{UserId}/roles rechazada: token de sesión no proporcionado.", id);
+            return Unauthorized(new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        var hasDisassociations = request?.DisassociateRoleIds is { Count: > 0 };
+        var authFailure = hasDisassociations
+            ? await AuthorizeModuleActionAsync(token, PrivilegeAction.Modify)
+            : await AuthorizeAnyModuleActionAsync(token, PrivilegeAction.Modify, PrivilegeAction.Create);
+
+        if (authFailure is not null)
+        {
+            return authFailure;
+        }
+
+        if (id <= 0)
+        {
+            return BadRequest(new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
+        }
+
+        var validationError = ValidateSyncRolesPayload(request);
+        if (validationError is not null || request is null || !ModelState.IsValid)
+        {
+            return BadRequest(new BackendErrorDto(
+                StatusCodes.Status400BadRequest,
+                validationError ?? ExtractFirstModelStateError() ?? "La solicitud de sincronización de roles no es válida."));
+        }
+
+        var result = await _userAdminProvider.SyncUserRolesAsync(token, id, request, HttpContext.RequestAborted);
+        if (!result.Success || result.Data is null)
+        {
+            return StatusCode(
+                result.StatusCode,
+                result.Error ?? new BackendErrorDto(result.StatusCode, "Error al actualizar los roles del usuario."));
+        }
+
+        return Ok(result.Data);
+    }
+
     private async Task<IActionResult?> AuthorizeModuleActionAsync(
         string token,
         PrivilegeAction requiredAction)
@@ -487,6 +591,51 @@ public class UsersController : ControllerBase
         }
 
         return null;
+    }
+
+    private async Task<IActionResult?> AuthorizeAnyModuleActionAsync(
+        string token,
+        params PrivilegeAction[] allowedActions)
+    {
+        var adminAuth = await _systemAdminAuthorization.AuthorizeConfiguredSystemAdminAsync(
+            token,
+            HttpContext.RequestAborted);
+
+        if (!adminAuth.IsAuthorized)
+        {
+            return StatusCode(
+                adminAuth.StatusCode,
+                adminAuth.Error ?? new BackendErrorDto(
+                    adminAuth.StatusCode,
+                    "Acceso restringido exclusivamente a administradores del sistema."));
+        }
+
+        PrivilegeAuthorizationResult? lastFailure = null;
+        foreach (var action in allowedActions)
+        {
+            var authResult = await _privilegeAuthorization.AuthorizeByActionAsync(
+                token,
+                ModuleAction,
+                action,
+                HttpContext.RequestAborted);
+
+            if (authResult.IsAuthorized)
+            {
+                return null;
+            }
+
+            if (lastFailure is null || authResult.StatusCode == StatusCodes.Status401Unauthorized)
+            {
+                lastFailure = authResult;
+            }
+        }
+
+        var statusCode = lastFailure?.StatusCode ?? StatusCodes.Status403Forbidden;
+        return StatusCode(
+            statusCode,
+            lastFailure?.Error ?? new BackendErrorDto(
+                statusCode,
+                "No cuenta con permisos suficientes para realizar esta operación."));
     }
 
     private async Task<IActionResult?> AuthorizeMicroIdSystemsActionAsync(
@@ -640,6 +789,39 @@ public class UsersController : ControllerBase
         if (associateIds.Intersect(disassociateIds).Any())
         {
             return "No es posible asociar y desasociar el mismo sistema en la misma operación.";
+        }
+
+        return null;
+    }
+
+    private static string? ValidateSyncRolesPayload(SyncUserRolesRequestDto? request)
+    {
+        if (request is null)
+        {
+            return "La solicitud de sincronización de roles es obligatoria.";
+        }
+
+        var associateIds = request.AssociateRoleIds ?? new List<int>();
+        var disassociateIds = request.DisassociateRoleIds ?? new List<int>();
+
+        if (associateIds.Count == 0 && disassociateIds.Count == 0)
+        {
+            return "Debe especificar al menos un rol para asociar o desasociar.";
+        }
+
+        if (associateIds.Count + disassociateIds.Count > SyncUserRolesRequestDto.MaxRolesPerSync)
+        {
+            return $"No se pueden procesar más de {SyncUserRolesRequestDto.MaxRolesPerSync} roles en una sola operación.";
+        }
+
+        if (associateIds.Any(id => id <= 0) || disassociateIds.Any(id => id <= 0))
+        {
+            return "Los roles seleccionados deben tener identificadores mayores a 0.";
+        }
+
+        if (associateIds.Intersect(disassociateIds).Any())
+        {
+            return "No es posible asociar y desasociar el mismo rol en la misma operación.";
         }
 
         return null;

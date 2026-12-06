@@ -1359,6 +1359,347 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
         return new UserAdminSyncSystemsResult(true, StatusCodes.Status200OK, response, null);
     }
 
+    public async Task<UserAdminAssignableRolesResult> ListAssignableRolesAsync(
+        string token,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new UserAdminAssignableRolesResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        var effectiveSystemId = _options.SystemNumericId;
+        var result = await _apiClient.PostAsync<MicroIdListRoleRequest, MicroIdListRoleResponse>(
+            "role/list",
+            new MicroIdListRoleRequest(
+                IdSystem: effectiveSystemId,
+                Filter: new MicroIdListRoleFilter(Status: "A")),
+            bearerToken: token,
+            cancellationToken: cancellationToken);
+
+        if (!result.IsSuccess || result.Data is null)
+        {
+            var (statusCode, errorMessage) = MapListError(result.Code, result.StatusCode);
+            _logger.LogWarning(
+                "Consulta de roles asignables en MicroID (/role/list) para sistema {SystemId} rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                effectiveSystemId,
+                statusCode,
+                SanitizeForLog(result.Code));
+
+            return new UserAdminAssignableRolesResult(
+                false,
+                statusCode,
+                null,
+                new BackendErrorDto(statusCode, errorMessage));
+        }
+
+        var roles = result.Data.Items
+            .Where(r => r.IdSystem == effectiveSystemId && string.Equals(r.Status, "A", StringComparison.OrdinalIgnoreCase))
+            .Select(MapToRoleAssignmentDto)
+            .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(r => r.Codename, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return new UserAdminAssignableRolesResult(true, StatusCodes.Status200OK, roles, null);
+    }
+
+    public async Task<UserAdminRolesResult> GetUserRolesAsync(
+        string token,
+        int idUser,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new UserAdminRolesResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        if (idUser <= 0)
+        {
+            return new UserAdminRolesResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
+        }
+
+        var effectiveSystemId = _options.SystemNumericId;
+
+        var assignedTask = _apiClient.PostAsync<MicroIdListUserRolesRequest, MicroIdListUserRolesResponse>(
+            "user/listrole",
+            new MicroIdListUserRolesRequest(
+                IdSystem: effectiveSystemId,
+                IdUser: idUser,
+                Filter: new MicroIdListUserRolesFilter(Status: "A")),
+            bearerToken: token,
+            cancellationToken: cancellationToken);
+
+        var availableTask = _apiClient.PostAsync<MicroIdOpListUserRolesRequest, MicroIdOpListUserRolesResponse>(
+            "user/oplistrole",
+            new MicroIdOpListUserRolesRequest(
+                IdSystem: effectiveSystemId,
+                IdUser: idUser),
+            bearerToken: token,
+            cancellationToken: cancellationToken);
+
+        await Task.WhenAll(assignedTask, availableTask);
+
+        var assignedResult = await assignedTask;
+        if (!assignedResult.IsSuccess || assignedResult.Data is null)
+        {
+            var (statusCode, errorMessage) = MapOperationError(
+                assignedResult.Code,
+                assignedResult.StatusCode,
+                assignedResult.Message,
+                notFoundOnInactiveMaster: true);
+
+            _logger.LogWarning(
+                "Consulta de roles asignados para usuario {UserId} en MicroID (/user/listrole) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                idUser,
+                statusCode,
+                SanitizeForLog(assignedResult.Code));
+
+            return new UserAdminRolesResult(
+                false,
+                statusCode,
+                null,
+                new BackendErrorDto(statusCode, errorMessage));
+        }
+
+        var availableResult = await availableTask;
+        if (!availableResult.IsSuccess || availableResult.Data is null)
+        {
+            var (statusCode, errorMessage) = MapOperationError(
+                availableResult.Code,
+                availableResult.StatusCode,
+                availableResult.Message,
+                notFoundOnInactiveMaster: true);
+
+            _logger.LogWarning(
+                "Consulta de roles disponibles para usuario {UserId} en MicroID (/user/oplistrole) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                idUser,
+                statusCode,
+                SanitizeForLog(availableResult.Code));
+
+            return new UserAdminRolesResult(
+                false,
+                statusCode,
+                null,
+                new BackendErrorDto(statusCode, errorMessage));
+        }
+
+        var assigned = assignedResult.Data.Items
+            .Where(r => r.IdSystem == effectiveSystemId && string.Equals(r.Status, "A", StringComparison.OrdinalIgnoreCase))
+            .Select(MapToRoleAssignmentDto)
+            .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(r => r.Codename, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var available = availableResult.Data.Items
+            .Where(r => r.IdSystem == effectiveSystemId && string.Equals(r.Status, "A", StringComparison.OrdinalIgnoreCase))
+            .Select(MapToRoleAssignmentDto)
+            .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(r => r.Codename, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var response = new UserRolesResponseDto
+        {
+            IdUser = idUser,
+            IdSystem = effectiveSystemId,
+            Assigned = assigned,
+            Available = available
+        };
+
+        return new UserAdminRolesResult(true, StatusCodes.Status200OK, response, null);
+    }
+
+    public async Task<UserAdminSyncRolesResult> SyncUserRolesAsync(
+        string token,
+        int idUser,
+        SyncUserRolesRequestDto request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new UserAdminSyncRolesResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        if (idUser <= 0)
+        {
+            return new UserAdminSyncRolesResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
+        }
+
+        if (request is null)
+        {
+            return new UserAdminSyncRolesResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "La solicitud de sincronización de roles es obligatoria."));
+        }
+
+        var associateIds = (request.AssociateRoleIds ?? new List<int>()).Distinct().ToList();
+        var disassociateIds = (request.DisassociateRoleIds ?? new List<int>()).Distinct().ToList();
+
+        if (associateIds.Count == 0 && disassociateIds.Count == 0)
+        {
+            return new UserAdminSyncRolesResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "Debe especificar al menos un rol para asociar o desasociar."));
+        }
+
+        if (associateIds.Count + disassociateIds.Count > SyncUserRolesRequestDto.MaxRolesPerSync)
+        {
+            return new UserAdminSyncRolesResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, $"No se pueden procesar más de {SyncUserRolesRequestDto.MaxRolesPerSync} roles en una sola operación."));
+        }
+
+        if (associateIds.Any(id => id <= 0) || disassociateIds.Any(id => id <= 0))
+        {
+            return new UserAdminSyncRolesResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "Los identificadores de roles seleccionados deben ser mayores a 0."));
+        }
+
+        if (associateIds.Intersect(disassociateIds).Any())
+        {
+            return new UserAdminSyncRolesResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "No es posible asociar y desasociar el mismo rol en la misma operación."));
+        }
+
+        var effectiveSystemId = _options.SystemNumericId;
+        var addedCount = 0;
+        var removedCount = 0;
+
+        if (associateIds.Count > 0)
+        {
+            var addResult = await _apiClient.PostAsync<MicroIdAddRoleToUserRequest, MicroIdAddRoleToUserResponse>(
+                "user/addrole",
+                new MicroIdAddRoleToUserRequest(
+                    IdSystem: effectiveSystemId,
+                    IdUser: idUser,
+                    IdRoles: associateIds),
+                bearerToken: token,
+                cancellationToken: cancellationToken);
+
+            if (!addResult.IsSuccess || addResult.Data is null)
+            {
+                var (statusCode, errorMessage) = MapOperationError(
+                    addResult.Code,
+                    addResult.StatusCode,
+                    addResult.Message,
+                    notFoundOnInactiveMaster: false);
+
+                _logger.LogWarning(
+                    "Asociación de roles para usuario {UserId} en sistema {SystemId} (/user/addrole) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                    idUser,
+                    effectiveSystemId,
+                    statusCode,
+                    SanitizeForLog(addResult.Code));
+
+                return new UserAdminSyncRolesResult(
+                    false,
+                    statusCode,
+                    null,
+                    new BackendErrorDto(statusCode, errorMessage));
+            }
+
+            addedCount = addResult.Data.AssignedRoles?.Count ?? 0;
+        }
+
+        if (disassociateIds.Count > 0)
+        {
+            var removeResult = await _apiClient.PostAsync<MicroIdRemoveRoleFromUserRequest, MicroIdRemoveRoleFromUserResponse>(
+                "user/removerole",
+                new MicroIdRemoveRoleFromUserRequest(
+                    IdSystem: effectiveSystemId,
+                    IdUser: idUser,
+                    IdRoles: disassociateIds),
+                bearerToken: token,
+                cancellationToken: cancellationToken);
+
+            if (!removeResult.IsSuccess || removeResult.Data is null)
+            {
+                var (statusCode, errorMessage) = MapOperationError(
+                    removeResult.Code,
+                    removeResult.StatusCode,
+                    removeResult.Message,
+                    notFoundOnInactiveMaster: false);
+
+                _logger.LogWarning(
+                    "Desasociación de roles para usuario {UserId} en sistema {SystemId} (/user/removerole) rechazada (StatusCode: {StatusCode}, Code: {Code}).",
+                    idUser,
+                    effectiveSystemId,
+                    statusCode,
+                    SanitizeForLog(removeResult.Code));
+
+                return new UserAdminSyncRolesResult(
+                    false,
+                    statusCode,
+                    null,
+                    new BackendErrorDto(statusCode, errorMessage));
+            }
+
+            removedCount = removeResult.Data.RemovedRoles?.Count ?? 0;
+        }
+
+        var updatedRolesResult = await GetUserRolesAsync(token, idUser, cancellationToken);
+        if (!updatedRolesResult.Success || updatedRolesResult.Data is null)
+        {
+            return new UserAdminSyncRolesResult(
+                false,
+                updatedRolesResult.StatusCode,
+                null,
+                updatedRolesResult.Error ?? new BackendErrorDto(
+                    updatedRolesResult.StatusCode,
+                    "Los cambios fueron aplicados, pero no fue posible recargar los roles del usuario."));
+        }
+
+        var response = new SyncUserRolesResponseDto
+        {
+            IdUser = idUser,
+            IdSystem = effectiveSystemId,
+            Assigned = updatedRolesResult.Data.Assigned,
+            Available = updatedRolesResult.Data.Available,
+            AddedCount = addedCount,
+            RemovedCount = removedCount
+        };
+
+        _logger.LogInformation(
+            "Sincronización de roles exitosa para usuario {UserId} en sistema {SystemId} (asociados: {AddedCount}, desasociados: {RemovedCount}).",
+            idUser,
+            effectiveSystemId,
+            addedCount,
+            removedCount);
+
+        return new UserAdminSyncRolesResult(true, StatusCodes.Status200OK, response, null);
+    }
+
     private async Task<(int StatusCode, BackendErrorDto Error)?> VerifyUserSystemLinkAsync(
         string token,
         int idUser,
@@ -1455,6 +1796,34 @@ public sealed class MicroIdUserAdminService : IUserAdminProviderService
             IdSystem = item.IdSystem,
             Alias = item.Alias,
             Name = item.Name,
+            Status = item.Status
+        };
+    }
+
+    private static UserRoleAssignmentItemDto MapToRoleAssignmentDto(MicroIdUserRoleItemResponse item)
+    {
+        return new UserRoleAssignmentItemDto
+        {
+            IdRole = item.IdRole,
+            IdSystem = item.IdSystem,
+            Codename = item.Codename,
+            Name = item.Name,
+            Description = item.Description,
+            IsAdmin = item.IsAdmin,
+            Status = item.Status
+        };
+    }
+
+    private static UserRoleAssignmentItemDto MapToRoleAssignmentDto(MicroIdRoleDetailResponse item)
+    {
+        return new UserRoleAssignmentItemDto
+        {
+            IdRole = item.IdRole,
+            IdSystem = item.IdSystem,
+            Codename = item.Codename,
+            Name = item.Name,
+            Description = item.Description,
+            IsAdmin = item.IsAdmin,
             Status = item.Status
         };
     }

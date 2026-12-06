@@ -18,6 +18,7 @@ namespace Vogel.Server.Controllers;
 public class RolesController : ControllerBase
 {
     private const string ModuleAction = "/admsec/role";
+    private const string PrivilegeModuleAction = "/admsec/priv";
 
     private const int MaxCodenameLength = 100;
     private const int MaxNameLength = 150;
@@ -281,6 +282,109 @@ public class RolesController : ControllerBase
             return StatusCode(
                 result.StatusCode,
                 result.Error ?? new BackendErrorDto(result.StatusCode, "Error al reactivar el rol."));
+        }
+
+        return Ok(result.Data);
+    }
+
+    [HttpGet("{id:int}/privileges")]
+    public async Task<IActionResult> GetPrivileges(int id, [FromQuery] int? idSystem = null)
+    {
+        var token = ExtractSessionToken();
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            _logger.LogWarning("Solicitud a GET /api/roles/{RoleId}/privileges rechazada: token de sesión no proporcionado.", id);
+            return Unauthorized(new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        var (targetSystemId, authFailure) = await AuthorizeModuleActionAsync(token, PrivilegeAction.Modify, idSystem);
+        if (authFailure is not null)
+        {
+            return authFailure;
+        }
+
+        if (id <= 0)
+        {
+            return BadRequest(new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del rol debe ser mayor a 0."));
+        }
+
+        var result = await _roleAdminProvider.GetRolePrivilegesTreeAsync(token, id, HttpContext.RequestAborted, targetSystemId);
+        if (!result.Success || result.Data is null)
+        {
+            return StatusCode(
+                result.StatusCode,
+                result.Error ?? new BackendErrorDto(result.StatusCode, "Error al consultar los privilegios del rol."));
+        }
+
+        return Ok(result.Data);
+    }
+
+    [HttpPut("{id:int}/privileges")]
+    [EnableRateLimiting("AdminMutation")]
+    public async Task<IActionResult> SyncPrivileges(
+        int id,
+        [FromBody] SyncRolePrivilegesRequestDto? request,
+        [FromQuery] int? idSystem = null)
+    {
+        var token = ExtractSessionToken();
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            _logger.LogWarning("Solicitud a PUT /api/roles/{RoleId}/privileges rechazada: token de sesión no proporcionado.", id);
+            return Unauthorized(new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        var (targetSystemId, authFailure) = await AuthorizeModuleActionAsync(token, PrivilegeAction.Modify, idSystem);
+        if (authFailure is not null)
+        {
+            return authFailure;
+        }
+
+        if (id <= 0)
+        {
+            return BadRequest(new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del rol debe ser mayor a 0."));
+        }
+
+        if (request is null || !ModelState.IsValid)
+        {
+            var firstError = ModelState.Values
+                .SelectMany(v => v.Errors)
+                .Select(e => e.ErrorMessage)
+                .FirstOrDefault(m => !string.IsNullOrWhiteSpace(m));
+
+            return BadRequest(new BackendErrorDto(
+                StatusCodes.Status400BadRequest,
+                firstError ?? "La solicitud de sincronización de privilegios no es válida."));
+        }
+
+        if (request.ReparentChanges is { Count: > 0 })
+        {
+            var privAuthResult = await _privilegeAuthorization.AuthorizeByActionAsync(
+                token,
+                PrivilegeModuleAction,
+                PrivilegeAction.Modify,
+                HttpContext.RequestAborted);
+
+            if (!privAuthResult.IsAuthorized)
+            {
+                _logger.LogWarning(
+                    "Intento de reasignar jerarquía de privilegios (ReparentChanges) en PUT /api/roles/{RoleId}/privileges denegado: falta permiso Modify sobre {PrivModule}.",
+                    id,
+                    PrivilegeModuleAction);
+
+                return StatusCode(
+                    privAuthResult.StatusCode,
+                    privAuthResult.Error ?? new BackendErrorDto(
+                        privAuthResult.StatusCode,
+                        "No cuenta con permiso de edición sobre Privilegios para reorganizar la jerarquía."));
+            }
+        }
+
+        var result = await _roleAdminProvider.SyncRolePrivilegesAsync(token, id, request, HttpContext.RequestAborted, targetSystemId);
+        if (!result.Success || result.Data is null)
+        {
+            return StatusCode(
+                result.StatusCode,
+                result.Error ?? new BackendErrorDto(result.StatusCode, "Error al actualizar los privilegios del rol."));
         }
 
         return Ok(result.Data);

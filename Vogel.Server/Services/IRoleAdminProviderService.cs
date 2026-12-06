@@ -57,6 +57,24 @@ public sealed record ReactivateRoleResult(
     BackendErrorDto? Error);
 
 /// <summary>
+/// Resultado normalizado de la consulta consolidada del árbol de privilegios y permisos de un rol en el BFF.
+/// </summary>
+public sealed record RolePrivilegesTreeResult(
+    bool Success,
+    int StatusCode,
+    RolePrivilegesTreeResponseDto? Data,
+    BackendErrorDto? Error);
+
+/// <summary>
+/// Resultado normalizado de la sincronización consolidada de privilegios y jerarquía de un rol en el BFF.
+/// </summary>
+public sealed record SyncRolePrivilegesResult(
+    bool Success,
+    int StatusCode,
+    SyncRolePrivilegesResponseDto? Data,
+    BackendErrorDto? Error);
+
+/// <summary>
 /// Abstracción genérica de proveedor para administración de roles del sistema configurado en el BFF.
 /// Permite intercambiar la fuente de datos (MicroID Api, Mock) sin acoplar el controlador.
 /// </summary>
@@ -98,6 +116,19 @@ public interface IRoleAdminProviderService
     Task<ReactivateRoleResult> ReactivateRoleAsync(
         string token,
         int idRole,
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null);
+
+    Task<RolePrivilegesTreeResult> GetRolePrivilegesTreeAsync(
+        string token,
+        int idRole,
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null);
+
+    Task<SyncRolePrivilegesResult> SyncRolePrivilegesAsync(
+        string token,
+        int idRole,
+        SyncRolePrivilegesRequestDto request,
         CancellationToken cancellationToken = default,
         int? targetSystemId = null);
 }

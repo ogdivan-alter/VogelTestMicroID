@@ -553,6 +553,136 @@ public sealed class MockRoleAdminService : IRoleAdminProviderService
         }
     }
 
+    public async Task<RolePrivilegesTreeResult> GetRolePrivilegesTreeAsync(
+        string token,
+        int idRole,
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new RolePrivilegesTreeResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        if (idRole <= 0)
+        {
+            return new RolePrivilegesTreeResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del rol debe ser mayor a 0."));
+        }
+
+        await EnsureInitializedAsync(cancellationToken);
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
+
+        RoleAdminItemDto? roleSnapshot;
+        await _syncLock.WaitAsync(cancellationToken);
+        try
+        {
+            roleSnapshot = _items.FirstOrDefault(r => r.IdRole == idRole);
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+
+        if (roleSnapshot is not null)
+        {
+            await _mockDataService.UpsertRoleAsync(CloneItem(roleSnapshot));
+        }
+
+        var result = await _mockDataService.GetRolePrivilegesTreeAsync(idRole, effectiveSystemId);
+        if (!result.Success || result.Data is null)
+        {
+            return new RolePrivilegesTreeResult(
+                false,
+                result.StatusCode,
+                null,
+                new BackendErrorDto(result.StatusCode, result.ErrorMessage ?? "Error al consultar los privilegios del rol."));
+        }
+
+        return new RolePrivilegesTreeResult(true, StatusCodes.Status200OK, result.Data, null);
+    }
+
+    public async Task<SyncRolePrivilegesResult> SyncRolePrivilegesAsync(
+        string token,
+        int idRole,
+        SyncRolePrivilegesRequestDto request,
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new SyncRolePrivilegesResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        if (idRole <= 0)
+        {
+            return new SyncRolePrivilegesResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del rol debe ser mayor a 0."));
+        }
+
+        if (request is null)
+        {
+            return new SyncRolePrivilegesResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "La solicitud de sincronización de privilegios es obligatoria."));
+        }
+
+        await EnsureInitializedAsync(cancellationToken);
+        var effectiveSystemId = ResolveEffectiveSystemId(targetSystemId);
+
+        RoleAdminItemDto? roleSnapshot;
+        await _syncLock.WaitAsync(cancellationToken);
+        try
+        {
+            roleSnapshot = _items.FirstOrDefault(r => r.IdRole == idRole);
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+
+        if (roleSnapshot is not null)
+        {
+            await _mockDataService.UpsertRoleAsync(CloneItem(roleSnapshot));
+        }
+
+        var result = await _mockDataService.SyncRolePrivilegesAsync(idRole, request, effectiveSystemId);
+        if (!result.Success || result.Data is null)
+        {
+            return new SyncRolePrivilegesResult(
+                false,
+                result.StatusCode,
+                null,
+                new BackendErrorDto(result.StatusCode, result.ErrorMessage ?? "No fue posible sincronizar los privilegios del rol."));
+        }
+
+        _logger.LogInformation(
+            "Sincronización de privilegios exitosa para rol {RoleId} en proveedor Mock BFF (agregados: {AddedCount}, actualizados: {UpdatedCount}, removidos: {RemovedCount}, reasignados: {ReparentedCount}).",
+            idRole,
+            result.Data.AddedCount,
+            result.Data.UpdatedCount,
+            result.Data.RemovedCount,
+            result.Data.ReparentedCount);
+
+        return new SyncRolePrivilegesResult(true, StatusCodes.Status200OK, result.Data, null);
+    }
+
     private static int ResolveEffectiveSystemId(int? targetSystemId) =>
         targetSystemId is > 0 ? targetSystemId.Value : MockSystemId;
 
