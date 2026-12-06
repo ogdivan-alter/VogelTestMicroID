@@ -26,6 +26,12 @@ public partial class RolePrivilegeTreeNode : ComponentBase
     public bool IsSaving { get; set; }
 
     [Parameter]
+    public bool IsFirstSibling { get; set; }
+
+    [Parameter]
+    public bool IsLastSibling { get; set; }
+
+    [Parameter]
     public EventCallback<(int IdPrivilege, bool IsAssigned)> OnToggleAssign { get; set; }
 
     [Parameter]
@@ -40,9 +46,21 @@ public partial class RolePrivilegeTreeNode : ComponentBase
     [Parameter]
     public EventCallback<int> OnDropOnNode { get; set; }
 
+    [Parameter]
+    public EventCallback<int> OnMoveUpNode { get; set; }
+
+    [Parameter]
+    public EventCallback<int> OnMoveDownNode { get; set; }
+
+    [Parameter]
+    public EventCallback<(int TargetPrivilegeId, bool InsertAfter)> OnDropReorderNode { get; set; }
+
     protected bool IsDragOver { get; private set; }
+    protected bool IsDropBeforeOver { get; private set; }
+    protected bool IsDropAfterOver { get; private set; }
 
     protected bool IsSelected => SelectedPrivilegeId == Node.IdPrivilege;
+    protected bool IsDraggingAny => DraggedPrivilegeId is not null && DraggedPrivilegeId != Node.IdPrivilege;
 
     protected async Task HandleCheckboxChangedAsync(ChangeEventArgs e)
     {
@@ -73,6 +91,8 @@ public partial class RolePrivilegeTreeNode : ComponentBase
     protected async Task HandleDragEnd()
     {
         IsDragOver = false;
+        IsDropBeforeOver = false;
+        IsDropAfterOver = false;
         await OnDragEndNode.InvokeAsync();
     }
 
@@ -100,5 +120,77 @@ public partial class RolePrivilegeTreeNode : ComponentBase
         }
 
         await OnDropOnNode.InvokeAsync(Node.IdPrivilege);
+    }
+
+    protected async Task HandleMoveUpAsync()
+    {
+        if (!CanReparent || IsSaving || IsFirstSibling)
+        {
+            return;
+        }
+
+        await OnMoveUpNode.InvokeAsync(Node.IdPrivilege);
+    }
+
+    protected async Task HandleMoveDownAsync()
+    {
+        if (!CanReparent || IsSaving || IsLastSibling)
+        {
+            return;
+        }
+
+        await OnMoveDownNode.InvokeAsync(Node.IdPrivilege);
+    }
+
+    protected void HandleDropBeforeDragOver()
+    {
+        if (!CanReparent || IsSaving || DraggedPrivilegeId is null || DraggedPrivilegeId == Node.IdPrivilege)
+        {
+            return;
+        }
+
+        IsDropBeforeOver = true;
+    }
+
+    protected void HandleDropBeforeDragLeave()
+    {
+        IsDropBeforeOver = false;
+    }
+
+    protected async Task HandleDropBeforeAsync()
+    {
+        IsDropBeforeOver = false;
+        if (!CanReparent || IsSaving)
+        {
+            return;
+        }
+
+        await OnDropReorderNode.InvokeAsync((Node.IdPrivilege, false));
+    }
+
+    protected void HandleDropAfterDragOver()
+    {
+        if (!CanReparent || IsSaving || DraggedPrivilegeId is null || DraggedPrivilegeId == Node.IdPrivilege)
+        {
+            return;
+        }
+
+        IsDropAfterOver = true;
+    }
+
+    protected void HandleDropAfterDragLeave()
+    {
+        IsDropAfterOver = false;
+    }
+
+    protected async Task HandleDropAfterAsync()
+    {
+        IsDropAfterOver = false;
+        if (!CanReparent || IsSaving)
+        {
+            return;
+        }
+
+        await OnDropReorderNode.InvokeAsync((Node.IdPrivilege, true));
     }
 }

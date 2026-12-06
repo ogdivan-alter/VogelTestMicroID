@@ -1,0 +1,41 @@
+.adm-role-tree-drop-slot {
+    height: 6px;
+    margin: 1px 0;
+    border-radius: 4px;
+    background: transparent;
+    transition: background-color 0.12s ease, height 0.12s ease;
+}
+
+.adm-role-tree-drop-slot--visible {
+    height: 8px;
+    background: rgba(148, 163, 184, 0.25);
+}
+
+.adm-role-tree-drop-slot--active {
+    height: 10px;
+    background: #2563eb;
+}
+
+.adm-role-tree-row__order-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
+.adm-role-tree-row__order-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+}
+
+.adm-role-tree-row__order-btn .vogel-icon-btn__icon {
+    width: 14px;
+    height: 14px;
+}
+
+.adm-role-tree-row__order-btn:hover:not(:disabled) {
+    background: #2563eb;
+    border-color: #1d4ed8;
+}

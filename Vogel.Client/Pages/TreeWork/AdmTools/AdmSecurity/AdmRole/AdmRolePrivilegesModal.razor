@@ -45,7 +45,7 @@
             @if (CanReparent)
             {
                 <div id="rolePrivsReparentNotice" class="adm-role-privs-notice" role="note">
-                    <strong>Jerarquía global:</strong> Arrastrar un privilegio hacia otro nodo o hacia la raíz actualiza la jerarquía del catálogo del sistema para todos los roles al pulsar <em>Aceptar cambios</em>.
+                    <strong>Jerarquía y orden global:</strong> Arrastrar un privilegio o usar los botones de subir/bajar actualiza la jerarquía y el orden (<code>sort_order</code>) del catálogo del sistema para todos los roles al pulsar <em>Aceptar cambios</em>.
                 </div>
             }
 
@@ -96,19 +96,25 @@
                             else
                             {
                                 <ul class="adm-role-tree-root">
-                                    @foreach (var root in RootNodes)
+                                    @for (var i = 0; i < RootNodes.Count; i++)
                                     {
+                                        var root = RootNodes[i];
                                         <RolePrivilegeTreeNode Node="@root"
                                                                SelectedPrivilegeId="@SelectedPrivilegeId"
                                                                DraggedPrivilegeId="@DraggedPrivilegeId"
                                                                CanModify="@CanModify"
                                                                CanReparent="@CanReparent"
                                                                IsSaving="@IsSaving"
+                                                               IsFirstSibling="@(i == 0)"
+                                                               IsLastSibling="@(i == RootNodes.Count - 1)"
                                                                OnToggleAssign="HandleToggleAssign"
                                                                OnSelectNode="HandleSelectNode"
                                                                OnDragStartNode="HandleDragStartNode"
                                                                OnDragEndNode="HandleDragEndNode"
-                                                               OnDropOnNode="HandleDropOnNode" />
+                                                               OnDropOnNode="HandleDropOnNode"
+                                                               OnMoveUpNode="HandleMoveUpNode"
+                                                               OnMoveDownNode="HandleMoveDownNode"
+                                                               OnDropReorderNode="HandleDropReorderNode" />
                                     }
                                 </ul>
                             }
@@ -137,6 +143,7 @@
                                         <span><strong>Grupo:</strong> @SelectedNode.GroupName</span>
                                         <span><strong>Acción:</strong> @SelectedNode.Action</span>
                                         <span><strong>Padre:</strong> @GetParentDisplayName(SelectedNode)</span>
+                                        <span><strong>Orden:</strong> @SelectedNode.SortOrder</span>
                                     </div>
                                 </div>
 

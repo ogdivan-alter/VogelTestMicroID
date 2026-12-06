@@ -16,10 +16,12 @@ public sealed class RolePrivilegeNodeViewModel
     public string? Icon { get; init; }
 
     public int InitialIdParent { get; set; }
+    public int InitialSortOrder { get; set; }
     public bool InitialIsAssigned { get; set; }
     public PrivilegeAccessDto InitialAccess { get; set; } = PrivilegeAccessDto.None();
 
     public int IdParent { get; set; }
+    public int SortOrder { get; set; }
     public bool IsAssigned { get; set; }
     public PrivilegeAccessDto Access { get; set; } = PrivilegeAccessDto.None();
 

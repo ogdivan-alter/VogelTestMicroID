@@ -1,6 +1,17 @@
 @namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmRole
 
 <li class="adm-role-tree-item">
+    @if (CanReparent)
+    {
+        <div class="adm-role-tree-drop-slot @(IsDropBeforeOver ? "adm-role-tree-drop-slot--active" : string.Empty) @(IsDraggingAny ? "adm-role-tree-drop-slot--visible" : string.Empty)"
+             data-drop-before-privilege-id="@Node.IdPrivilege"
+             @ondragover="HandleDropBeforeDragOver"
+             @ondragover:preventDefault="true"
+             @ondragleave="HandleDropBeforeDragLeave"
+             @ondrop="HandleDropBeforeAsync"
+             @ondrop:stopPropagation="true"></div>
+    }
+
     <div class="adm-role-tree-row @(IsSelected ? "adm-role-tree-row--selected" : string.Empty) @(IsDragOver ? "adm-role-tree-row--dragover" : string.Empty) @(CanReparent ? "adm-role-tree-row--draggable" : string.Empty)"
          data-privilege-id="@Node.IdPrivilege"
          draggable="@(CanReparent && !IsSaving ? "true" : "false")"
@@ -29,25 +40,68 @@
                 <span class="adm-role-tree-row__badge" title="Privilegio huérfano ubicado en raíz">Raíz</span>
             }
         </button>
+
+        @if (CanReparent)
+        {
+            <div class="adm-role-tree-row__order-actions">
+                <button type="button"
+                        id="@($"btnMoveUpPriv_{Node.IdPrivilege}")"
+                        class="vogel-icon-btn adm-role-tree-row__order-btn"
+                        title="Subir privilegio"
+                        aria-label="@($"Subir {Node.Title}")"
+                        disabled="@(IsFirstSibling || IsSaving)"
+                        @onclick="HandleMoveUpAsync"
+                        @onclick:stopPropagation="true">
+                    <img src="icons/chevron-up.svg" alt="" aria-hidden="true" class="vogel-icon-btn__icon" />
+                </button>
+                <button type="button"
+                        id="@($"btnMoveDownPriv_{Node.IdPrivilege}")"
+                        class="vogel-icon-btn adm-role-tree-row__order-btn"
+                        title="Bajar privilegio"
+                        aria-label="@($"Bajar {Node.Title}")"
+                        disabled="@(IsLastSibling || IsSaving)"
+                        @onclick="HandleMoveDownAsync"
+                        @onclick:stopPropagation="true">
+                    <img src="icons/chevron-down.svg" alt="" aria-hidden="true" class="vogel-icon-btn__icon" />
+                </button>
+            </div>
+        }
     </div>
 
     @if (Node.Children.Count > 0)
     {
         <ul class="adm-role-tree-children" role="group">
-            @foreach (var child in Node.Children)
+            @for (var i = 0; i < Node.Children.Count; i++)
             {
+                var child = Node.Children[i];
                 <RolePrivilegeTreeNode Node="@child"
                                        SelectedPrivilegeId="@SelectedPrivilegeId"
                                        DraggedPrivilegeId="@DraggedPrivilegeId"
                                        CanModify="@CanModify"
                                        CanReparent="@CanReparent"
                                        IsSaving="@IsSaving"
+                                       IsFirstSibling="@(i == 0)"
+                                       IsLastSibling="@(i == Node.Children.Count - 1)"
                                        OnToggleAssign="OnToggleAssign"
                                        OnSelectNode="OnSelectNode"
                                        OnDragStartNode="OnDragStartNode"
                                        OnDragEndNode="OnDragEndNode"
-                                       OnDropOnNode="OnDropOnNode" />
+                                       OnDropOnNode="OnDropOnNode"
+                                       OnMoveUpNode="OnMoveUpNode"
+                                       OnMoveDownNode="OnMoveDownNode"
+                                       OnDropReorderNode="OnDropReorderNode" />
             }
         </ul>
+    }
+
+    @if (CanReparent && IsLastSibling)
+    {
+        <div class="adm-role-tree-drop-slot @(IsDropAfterOver ? "adm-role-tree-drop-slot--active" : string.Empty) @(IsDraggingAny ? "adm-role-tree-drop-slot--visible" : string.Empty)"
+             data-drop-after-privilege-id="@Node.IdPrivilege"
+             @ondragover="HandleDropAfterDragOver"
+             @ondragover:preventDefault="true"
+             @ondragleave="HandleDropAfterDragLeave"
+             @ondrop="HandleDropAfterAsync"
+             @ondrop:stopPropagation="true"></div>
     }
 </li>
