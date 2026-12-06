@@ -14,7 +14,7 @@
 | **Fase 2** | Creación de íconos SVG faltantes y homologación de íconos/botones en vistas | Completada | Dev Frontend |
 | **Fase 3** | Migración de confirmación de salida, mensajes de éxito y error a `HeaderWork` en todos los formularios | Completada | Dev Frontend |
 | **Fase 4** | Pruebas automatizadas (integridad de íconos SVG + bUnit de `HeaderWork` y formularios) | Completada | Dev / QA |
-| **Fase 5** | Auditoría de Seguridad de la Información (`vogel-infosec-guardian`) | Pendiente | InfoSec |
+| **Fase 5** | Auditoría de Seguridad de la Información (`vogel-infosec-guardian`) | Completada | InfoSec |
 | **Fase 6** | Verificación QA End-to-End (`vogel-qa-verifier`) y cierre RFC / PR | Pendiente | QA / Analista |
 
 ---
@@ -53,8 +53,8 @@
 - [x] **T4.4** Ejecutar `dotnet test` sobre toda la solución y confirmar 100% de pruebas en verde.
 
 ### Fase 5 — Auditoría InfoSec (`vogel-infosec-guardian`)
-- [ ] **T5.1** Ejecutar auditoría de `vogel-infosec-guardian` sobre los cambios de `HeaderWork`, formularios, CSS y todos los archivos `.svg` nuevos.
-- [ ] **T5.2** Remediar cualquier hallazgo reportado y registrar dictamen **APROBADO**.
+- [x] **T5.1** Ejecutar auditoría de `vogel-infosec-guardian` sobre los cambios de `HeaderWork`, formularios, CSS y todos los archivos `.svg` nuevos.
+- [x] **T5.2** Remediar cualquier hallazgo reportado y registrar dictamen **APROBADO**.
 
 ### Fase 6 — Verificación QA End-to-End (`vogel-qa-verifier`) y Cierre
 - [ ] **T6.1** Ejecutar verificación QA End-to-End en navegador real (formularios con scroll largo, clic en Salir con cambios sin guardar, guardado exitoso, verificación de 0 errores 404 en carga de íconos y pruebas responsive).
@@ -71,3 +71,4 @@
 | 2026-12-06 | Fase 2 | Creados 10 íconos SVG faltantes/semilla (`entre_aqui`, `work`, `op2`, `rep_daily`, `rep_monthly`, `calendar`, `shield`, `user`, `building`, `person-check`), agregado `IconPathHelper` para normalizar nombres simples en menús y reemplazados `<svg>` inline en filtros y `FormMockView`. |
 | 2026-12-06 | Fase 3 | Migrados `ShowExitConfirm`, `SuccessMessage` y `ErrorMessage` al `BannerContent` de `HeaderWork` en `AdmPrivForm`, `AdmRoleForm`, `AdmSystemForm`, `AdmUserForm` y `FormMockView` (`c516eac`). |
 | 2026-12-06 | Fase 4 | `HeaderWorkAndIconsTests.cs`: integridad de catálogo SVG + `IconPathHelper` + `HeaderWork` + verificación de los 5 formularios (`dotnet build -c Release` 0 errores/0 advertencias; `dotnet test` 384/384 en verde). |
+| 2026-12-06 | Fase 5 | `vogel-infosec-guardian`: remediado hallazgo en `IconPathHelper.ResolveIconSrc` con allowlist estricta (`^[a-zA-Z0-9_-]+$` y `^/?icons/[a-zA-Z0-9_-]+\.svg$`), ampliadas pruebas de vectores maliciosos y eliminado duplicado untracked (`379/379` pruebas en verde) → dictamen **APROBADO** (0 Críticos, 0 Altos, 0 Medios). |
