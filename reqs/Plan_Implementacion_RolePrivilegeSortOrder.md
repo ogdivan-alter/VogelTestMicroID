@@ -7,7 +7,7 @@
 | Fase 1 | Contratos compartidos (`Vogel.Shared`) y `MockDataService` | `[x]` Completada |
 | Fase 2 | Backend BFF (`Vogel.Server`: modelos MicroID, servicio y controlador) | `[x]` Completada |
 | Fase 3 | Frontend Blazor Code-Behind (`Vogel.Client`: ícono, tree node y modal) | `[x]` Completada |
-| Fase 4 | Pruebas Unitarias (`Vogel.Tests`) y compilación limpia | `[ ]` Pendiente |
+| Fase 4 | Pruebas Unitarias (`Vogel.Tests`) y compilación limpia | `[x]` Completada |
 | Fase 5 | Auditoría InfoSec (`vogel-infosec-guardian`) | `[ ]` Pendiente |
 | Fase 6 | Verificación QA End-to-End contra MicroID y Mock (`vogel-qa-verifier`) | `[ ]` Pendiente |
 
@@ -30,9 +30,9 @@
 - `[x]` **T3.4:** Actualizar `AdmRolePrivilegesModal.razor` / `.razor.cs` / `.razor.css` con ordenamiento por `SortOrder`, lógica de intercambio/reindexación secuencial (`TryMovePrivilege`, `TryReorderDrop`), resumen de cambios pendientes, visualización de `SortOrder` y envío de `SortOrderChanges`.
 
 ## Fase 4: Pruebas Unitarias (`Vogel.Tests`)
-- `[ ]` **T4.1:** Agregar pruebas en `AdmRolePrivilegesControllerAndProviderTests` para `SortOrder` en consulta, autorización `403` sin permiso en `/admsec/priv`, validación `sort_order < 0` y persistencia en `MicroIdRoleAdminService` y `MockDataService`.
-- `[ ]` **T4.2:** Agregar pruebas en `AdmUserRolesAndRolePrivilegesClientTests` para ordenamiento por `SortOrder`, mover arriba/abajo, reordenamiento por Drag & Drop, ausencia de botones en DOM cuando `!CanReparent` y envío de `SortOrderChanges`.
-- `[ ]` **T4.3:** Ejecutar `dotnet build Vogel.slnx` (0 errores, 0 advertencias) y `dotnet test Vogel.slnx --no-build` (100% superado).
+- `[x]` **T4.1:** Agregar pruebas en `AdmRolePrivilegesControllerAndProviderTests` para `SortOrder` en consulta, autorización `403` sin permiso en `/admsec/priv`, validación `sort_order < 0` y persistencia en `MicroIdRoleAdminService` y `MockDataService`.
+- `[x]` **T4.2:** Agregar pruebas en `AdmUserRolesAndRolePrivilegesClientTests` para ordenamiento por `SortOrder`, mover arriba/abajo, reordenamiento por Drag & Drop, ausencia de botones en DOM cuando `!CanReparent` y envío de `SortOrderChanges`.
+- `[x]` **T4.3:** Ejecutar `dotnet build Vogel.slnx` (0 errores, 0 advertencias) y `dotnet test Vogel.slnx --no-build` (100% superado).
 
 ## Fase 5: Auditoría InfoSec
 - `[ ]` **T5.1:** Invocar a `vogel-infosec-guardian` para auditar contratos, autorización fail-closed, prevención BOLA/IDOR, ausencia en DOM y ausencia de XSS.
@@ -49,3 +49,4 @@
 - *2026-12-06:* Fase 1 completada (`Vogel.Shared`: `PrivilegeAdminDtos`, `RoleAdminDtos`, `MockDataService`).
 - *2026-12-06:* Fase 2 completada (`Vogel.Server`: modelos MicroID, `MicroIdRoleAdminService`, `MockRoleAdminService`, `RolesController`).
 - *2026-12-06:* Fase 3 completada (`Vogel.Client`: `chevron-up.svg`, `RolePrivilegeNodeViewModel`, `RolePrivilegeTreeNode`, `AdmRolePrivilegesModal`).
+- *2026-12-06:* Fase 4 completada (`Vogel.Tests`: 5 nuevas pruebas agregadas; `dotnet build` 0 advertencias/0 errores; `dotnet test` 342/342 en verde).

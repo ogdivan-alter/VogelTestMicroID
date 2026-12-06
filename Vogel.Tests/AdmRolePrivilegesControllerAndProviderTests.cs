@@ -246,6 +246,94 @@ public class AdmRolePrivilegesControllerAndProviderTests
         Assert.Equal(422, cycle.StatusCode);
     }
 
+    [Fact]
+    public async Task RolesController_SyncPrivileges_WithSortOrderChanges_WithoutPrivModifyPermission_ShouldReturn403()
+    {
+        var provider = new RecordingRolePrivilegesProvider();
+        var privAuth = new StubPrivAuth(("/admsec/role", PrivilegeAction.Modify));
+        var controller = CreateRolesController(provider, StubSysAdmin.Allow(), privAuth);
+
+        AssertStatus(403, await controller.SyncPrivileges(1, new SyncRolePrivilegesRequestDto
+        {
+            SortOrderChanges = [new PrivilegeSortOrderItemDto { IdPrivilege = 10, NewSortOrder = 2 }]
+        }));
+        Assert.Equal(0, provider.Calls);
+    }
+
+    [Fact]
+    public async Task MicroIdRoleAdminService_SortOrder_ShouldMapOrderValidateAndMergeWithReparent()
+    {
+        var api = new StubMicroIdApiClient();
+        api.Register("role/get", new MicroIdRoleDetailResponse(1, 1, "sys_admin", "Admin", null, "A", true, DateTimeOffset.UtcNow, "seed"));
+        api.Register("role/listpriv", new MicroIdListRolePrivilegesResponse(
+            1, 1,
+            [
+                new MicroIdRolePrivilegeItemResponse(100, 10, 0, "second", "Seg", "Segundo", "/s", null, "A", new MicroIdPrivilegeAccess(Read: true), DateTimeOffset.UtcNow, "seed", SortOrder: 2),
+                new MicroIdRolePrivilegeItemResponse(101, 11, 0, "first", "Seg", "Primero", "/f", null, "A", new MicroIdPrivilegeAccess(Read: true), DateTimeOffset.UtcNow, "seed", SortOrder: 0)
+            ],
+            2));
+        api.Register("role/oplistpriv", new MicroIdOpListRolePrivilegesResponse(
+            1, 1,
+            [
+                new MicroIdPrivilegeDetailResponse(12, 1, 0, "middle", "Seg", "Medio", "/m", null, "A", DateTimeOffset.UtcNow, "seed", SortOrder: 1)
+            ],
+            1));
+        api.Register("priv/update", new MicroIdUpdatePrivilegeResponse(10, true, DateTimeOffset.UtcNow));
+
+        var sut = CreateMicroIdRoleService(api);
+
+        var tree = await sut.GetRolePrivilegesTreeAsync("jwt-token", 1);
+        Assert.True(tree.Success);
+        Assert.Equal([11, 12, 10], tree.Data!.Items.Select(i => i.IdPrivilege).ToArray());
+        Assert.Equal([0, 1, 2], tree.Data.Items.Select(i => i.SortOrder).ToArray());
+
+        // Validar rechazo de sort_order negativo -> 400
+        var invalidSort = await sut.SyncRolePrivilegesAsync("jwt-token", 1, new SyncRolePrivilegesRequestDto
+        {
+            SortOrderChanges = [new PrivilegeSortOrderItemDto { IdPrivilege = 10, NewSortOrder = -1 }]
+        });
+        Assert.False(invalidSort.Success);
+        Assert.Equal(400, invalidSort.StatusCode);
+
+        // Combinar ReparentChanges + SortOrderChanges sobre el mismo privilegio 10 -> una sola llamada a priv/update
+        var sync = await sut.SyncRolePrivilegesAsync("jwt-token", 1, new SyncRolePrivilegesRequestDto
+        {
+            ReparentChanges = [new PrivilegeReparentItemDto { IdPrivilege = 10, NewIdParent = 11 }],
+            SortOrderChanges =
+            [
+                new PrivilegeSortOrderItemDto { IdPrivilege = 10, NewSortOrder = 0 },
+                new PrivilegeSortOrderItemDto { IdPrivilege = 12, NewSortOrder = 3 }
+            ]
+        });
+
+        Assert.True(sync.Success);
+        Assert.Equal(1, sync.Data!.ReparentedCount);
+        Assert.Equal(2, sync.Data.ReorderedCount);
+        Assert.Equal(2, api.CalledEndpoints.Count(e => e == "priv/update"));
+    }
+
+    [Fact]
+    public async Task MockRoleAdminService_SyncRolePrivileges_ShouldPersistSortOrderChangesAndSortTree()
+    {
+        var mockData = new MockDataService();
+        var sessionStore = new MockSessionStore();
+        var sut = new MockRoleAdminService(mockData, sessionStore, NullLogger<MockRoleAdminService>.Instance);
+
+        var sync = await sut.SyncRolePrivilegesAsync("mock-token", 1, new SyncRolePrivilegesRequestDto
+        {
+            SortOrderChanges =
+            [
+                new PrivilegeSortOrderItemDto { IdPrivilege = 3, NewSortOrder = 5 },
+                new PrivilegeSortOrderItemDto { IdPrivilege = 300, NewSortOrder = 1 }
+            ]
+        }, targetSystemId: 1);
+
+        Assert.True(sync.Success);
+        Assert.Equal(2, sync.Data!.ReorderedCount);
+        Assert.Equal(5, sync.Data.Items.Single(p => p.IdPrivilege == 3).SortOrder);
+        Assert.Equal(1, sync.Data.Items.Single(p => p.IdPrivilege == 300).SortOrder);
+    }
+
     // =========================================================================
     // Helpers
     // =========================================================================
