@@ -8,7 +8,7 @@
 | Fase 2 | Ajustes CSS de layout fijo sin espacio superior y scroll aislado (`app.css`, `AdmPrivList`, `OpSecundariaListFrame`) | `[x]` Completada |
 | Fase 3 | Pruebas Automatizadas (`Vogel.Tests`) y compilación limpia | `[x]` Completada |
 | Fase 4 | Auditoría de Seguridad de la Información (`vogel-infosec-guardian`) | `[x]` Completada |
-| Fase 5 | Verificación QA End-to-End en modos `Api` y `Mock` (`vogel-qa-verifier`) | `[ ]` Pendiente |
+| Fase 5 | Verificación QA End-to-End en modos `Api` y `Mock` (`vogel-qa-verifier`) | `[x]` Completada |
 
 ---
 
@@ -42,8 +42,8 @@
 - `[x]` **T4.2:** Aplicar correcciones inmediatas si se reportan hallazgos.
 
 ## Fase 5: Verificación QA End-to-End
-- `[ ]` **T5.1:** Invocar a `vogel-qa-verifier` para validar compilación Release, suite completa de pruebas y comportamiento End-to-End en modos `Api` (MicroID) y `Mock` sobre `/admsec/system`, `/admsec/role`, `/admsec/user`, `/admsec/priv`, `/work/blockwork-demo` y `/work/auto/op-secundaria`.
-- `[ ]` **T5.2:** Documentar las evidencias obtenidas en el Registro de Seguimiento.
+- `[x]` **T5.1:** Invocar a `vogel-qa-verifier` para validar compilación Release, suite completa de pruebas y comportamiento End-to-End en modos `Api` (MicroID) y `Mock` sobre `/admsec/system`, `/admsec/role`, `/admsec/user`, `/admsec/priv`, `/work/blockwork-demo` y `/work/auto/op-secundaria`.
+- `[x]` **T5.2:** Documentar las evidencias obtenidas en el Registro de Seguimiento.
 
 ---
 
@@ -54,3 +54,4 @@
 - *2026-12-06:* Fase 2 completada (`app.css` y `AdmPrivList.razor.css`: eliminado espacio superior `2rem` bajo `HeaderWork`, fijado `WorkViewFrame` al alto del viewport sin scroll de página, scroll aislado en `.vogel-list-view-frame__table-wrapper` y `.adm-priv-tree-wrap` con encabezados `sticky` y paginación fija).
 - *2026-12-06:* Fase 3 completada (`WorkViewFrameTests.cs`: 3 nuevas pruebas de orden DOM, omisión de `.vogel-work-master-sticky` y reglas CSS; `dotnet build -c Release` 0 errores/0 advertencias; `dotnet test` 353/353 en verde).
 - *2026-12-06:* Fase 4 completada (`vogel-infosec-guardian`: **APROBADO** — 0 Críticos, 0 Altos, 0 Medios, 0 Bajos; restricciones RBAC en DOM, CSP, cero XSS e integridad de `MICROID` verificados).
+- *2026-12-06:* Fase 5 completada (`vogel-qa-verifier`: **APROBADO** — `dotnet build -c Release` 0 errores/0 advertencias; `dotnet test` 353/353; `200 OK` en `/admsec/system`, `/admsec/role`, `/admsec/user`, `/admsec/priv`, `/work/blockwork-demo`, `/work/auto/op-secundaria` y `/css/app.css` con las nuevas reglas de layout/scroll; modo `Mock` verificado con login `200` y `/api/systems`, `/api/roles`, `/api/users`, `/api/privileges` `200 OK`; `MICROID` limpio y 0 procesos residuales).
