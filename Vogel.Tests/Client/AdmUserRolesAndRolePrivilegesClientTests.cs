@@ -364,6 +364,49 @@ public class AdmUserRolesAndRolePrivilegesClientTests
         Assert.DoesNotContain("data-drop-before-privilege-id=", htmlDenied);
     }
 
+    [Fact]
+    public void RolePrivilegeTreeNodeCss_ShouldIsolateNodeRulesAndModalCssShouldNotContainOrphanNodeRules()
+    {
+        var repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
+        var nodeCssPath = Path.Combine(repoRoot, "Vogel.Client", "Pages", "TreeWork", "AdmTools", "AdmSecurity", "AdmRole", "RolePrivilegeTreeNode.razor.css");
+        var modalCssPath = Path.Combine(repoRoot, "Vogel.Client", "Pages", "TreeWork", "AdmTools", "AdmSecurity", "AdmRole", "AdmRolePrivilegesModal.razor.css");
+
+        var nodeCss = File.ReadAllText(nodeCssPath);
+        var modalCss = File.ReadAllText(modalCssPath);
+
+        Assert.Contains(".adm-role-tree-children", nodeCss, StringComparison.Ordinal);
+        Assert.Contains(".adm-role-tree-row", nodeCss, StringComparison.Ordinal);
+        Assert.Contains(".adm-role-tree-row--selected", nodeCss, StringComparison.Ordinal);
+        Assert.Contains(".adm-role-tree-row__select", nodeCss, StringComparison.Ordinal);
+        Assert.Contains(".adm-role-tree-row__badge", nodeCss, StringComparison.Ordinal);
+        Assert.Contains(".adm-role-tree-row__checkbox", nodeCss, StringComparison.Ordinal);
+
+        Assert.Contains(".adm-role-tree-root", modalCss, StringComparison.Ordinal);
+        Assert.DoesNotContain(".adm-role-tree-children", modalCss, StringComparison.Ordinal);
+        Assert.DoesNotContain(".adm-role-tree-row", modalCss, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AdmRolePrivilegesModal_TryReparentNode_WhenTargetParentUnchanged_ShouldReturnFalseNoOp()
+    {
+        var roleState = CreateSampleRoleState();
+        var session = BuildAdminSession(privAccess: new PrivilegeAccess { Read = true, Modify = true });
+        var modal = new InspectableAdmRolePrivilegesModal(roleState, session)
+        {
+            IdRole = 1,
+            TargetSystemId = 1,
+            CanModify = true
+        };
+
+        await modal.LoadAsync();
+
+        // 101 ya tiene IdParent == 100 -> debe ser no-op (false)
+        Assert.False(modal.TryReparentNode(101, 100));
+        // 100 ya tiene IdParent == 0 -> debe ser no-op (false)
+        Assert.False(modal.TryReparentNode(100, 0));
+        Assert.Null(modal.ErrorMessagePublic);
+    }
+
     // =========================================================================
     // Helpers & Stubs
     // =========================================================================

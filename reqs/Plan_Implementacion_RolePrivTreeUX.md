@@ -11,7 +11,7 @@
 | Fase | Descripción | Estado | Responsable |
 | --- | --- | --- | --- |
 | Fase 1 | Corrección de aislamiento CSS y paridad visual/interactiva del árbol en `AdmRole` | `[x]` Completada | Desarrollo Frontend (`Vogel.Client`) |
-| Fase 2 | Pruebas unitarias y de regresión de componentes (`Vogel.Tests`) | `[ ]` Pendiente | Desarrollo / Testing |
+| Fase 2 | Pruebas unitarias y de regresión de componentes (`Vogel.Tests`) | `[x]` Completada | Desarrollo / Testing |
 | Fase 3 | Auditoría de Seguridad de la Información (InfoSec) | `[ ]` Pendiente | `vogel-infosec-guardian` |
 | Fase 4 | Verificación QA End-to-End (funcional y visual comparativa en navegador) | `[ ]` Pendiente | `vogel-qa-verifier` |
 
@@ -28,10 +28,10 @@
 
 ## Fase 2: Pruebas Automatizadas y de Regresión (`Vogel.Tests`)
 
-- `[ ]` **T2.1** Agregar pruebas de regresión en `Vogel.Tests/Client/AdmUserRolesAndRolePrivilegesClientTests.cs` verificando:
+- `[x]` **T2.1** Agregar pruebas de regresión en `Vogel.Tests/Client/AdmUserRolesAndRolePrivilegesClientTests.cs` verificando:
   - Que `RolePrivilegeTreeNode.razor.css` contiene las reglas aisladas requeridas para el árbol (`.adm-role-tree-children`, `.adm-role-tree-row`, `.adm-role-tree-row--selected`, `.adm-role-tree-row__select`, `.adm-role-tree-row__badge`, `.adm-role-tree-row__checkbox`) y que `AdmRolePrivilegesModal.razor.css` no duplica reglas huérfanas de nodos hijos.
   - Que `TryReparentNode` retorna `false` sin modificar estado cuando el padre destino es igual al padre actual.
-- `[ ]` **T2.2** Ejecutar `dotnet test` sobre toda la suite de `Vogel.Tests` y confirmar 100% de pruebas en verde.
+- `[x]` **T2.2** Ejecutar `dotnet test` sobre toda la suite de `Vogel.Tests` y confirmar 100% de pruebas en verde.
 
 ---
 
@@ -58,3 +58,4 @@
 | --- | --- | --- |
 | 2026-12-06 | Levantamiento | Issue #25 analizado, rama `role-priv-tree-ux` creada desde `origin/main` y documentación formalizada en `reqs/`. |
 | 2026-12-06 | Fase 1 | Reglas CSS del nodo movidas a `RolePrivilegeTreeNode.razor.css` en paridad con `AdmPrivTreeNode.razor.css`, eliminadas reglas huérfanas de `AdmRolePrivilegesModal.razor.css` y agregada guarda no-op en `TryReparentNode`. |
+| 2026-12-06 | Fase 2 | Agregadas 2 pruebas de regresión en `AdmUserRolesAndRolePrivilegesClientTests.cs` (`dotnet build -c Release` 0 errores/0 advertencias; `dotnet test` 381/381 en verde). |
