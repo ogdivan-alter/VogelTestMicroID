@@ -6,7 +6,7 @@
 |---|---|---|
 | Fase 1 | Reestructuración de `WorkViewFrame` y `ListViewFrame` (`Vogel.Client`) | `[x]` Completada |
 | Fase 2 | Ajustes CSS de layout fijo sin espacio superior y scroll aislado (`app.css`, `AdmPrivList`, `OpSecundariaListFrame`) | `[x]` Completada |
-| Fase 3 | Pruebas Automatizadas (`Vogel.Tests`) y compilación limpia | `[ ]` Pendiente |
+| Fase 3 | Pruebas Automatizadas (`Vogel.Tests`) y compilación limpia | `[x]` Completada |
 | Fase 4 | Auditoría de Seguridad de la Información (`vogel-infosec-guardian`) | `[ ]` Pendiente |
 | Fase 5 | Verificación QA End-to-End en modos `Api` y `Mock` (`vogel-qa-verifier`) | `[ ]` Pendiente |
 
@@ -30,12 +30,12 @@
 - `[x]` **T2.3:** Ajustar `Vogel.Client/Pages/TreeWork/AdmTools/AdmSecurity/AdmPriv/AdmPrivList.razor.css` y `.vogel-op-secundaria-list` (`app.css` / `OpSecundariaListFrame.razor`) para que operen con `flex: 1 1 auto; min-height: 0`, manteniendo fijos los títulos de panel/filtros y desplazando exclusivamente los nodos del árbol o las filas de tabla.
 
 ## Fase 3: Pruebas Automatizadas (`Vogel.Tests`)
-- `[ ]` **T3.1:** Extender `Vogel.Tests/WorkViewFrameTests.cs` (o agregar pruebas cliente con `HtmlRenderer`) validando:
+- `[x]` **T3.1:** Extender `Vogel.Tests/WorkViewFrameTests.cs` (o agregar pruebas cliente con `HtmlRenderer`) validando:
   - Orden exacto en el HTML renderizado: `vogel-work-section--info` → `vogel-work-section--capture` → `vogel-work-section--filter` → `vogel-work-section--list` tanto con `RenderFragment` directos como mediante resolución dinámica de `BlockWork.ViewSet`.
   - Ubicación de `vogel-work-section--filter` fuera de `.vogel-work-master-sticky`.
   - Omisión de `.vogel-work-master-sticky` cuando `ShowInfo = false` y `ShowActionToolbar = false` sin mensajes activos.
   - Verificación de reglas estructurales en `app.css` y `AdmPrivList.razor.css` (`padding-top: 0` antes de `__container`, `overflow-y: auto` en `__table-wrapper`, `position: sticky` en encabezados de tabla).
-- `[ ]` **T3.2:** Ejecutar `dotnet build Vogel.slnx -c Release` (`0` errores, `0` advertencias) y `dotnet test Vogel.slnx -c Release --no-build` (`100%` de pruebas superadas).
+- `[x]` **T3.2:** Ejecutar `dotnet build Vogel.slnx -c Release` (`0` errores, `0` advertencias) y `dotnet test Vogel.slnx -c Release --no-build` (`100%` de pruebas superadas).
 
 ## Fase 4: Auditoría InfoSec
 - `[ ]` **T4.1:** Invocar a `vogel-infosec-guardian` para auditar los cambios en `Vogel.Client` y `Vogel.Tests` (preservación de restricciones RBAC en DOM, ausencia de ocultamiento inseguro por CSS de controles no autorizados, cumplimiento CSP y cero XSS).
@@ -52,3 +52,4 @@
 - *2026-12-06:* Commit inicial de documentos base en `reqs/` junto con la eliminación del filtro por autorregistro en `AdmSystemFilter.razor` (`2f47079`).
 - *2026-12-06:* Fase 1 completada (`WorkViewFrame.razor` / `.razor.cs` reordenado a `Info` → `Capture` → `Filter` → `List` con `HasMasterContent`; overlay de carga en `ListViewFrame.razor` fijado al contenedor externo).
 - *2026-12-06:* Fase 2 completada (`app.css` y `AdmPrivList.razor.css`: eliminado espacio superior `2rem` bajo `HeaderWork`, fijado `WorkViewFrame` al alto del viewport sin scroll de página, scroll aislado en `.vogel-list-view-frame__table-wrapper` y `.adm-priv-tree-wrap` con encabezados `sticky` y paginación fija).
+- *2026-12-06:* Fase 3 completada (`WorkViewFrameTests.cs`: 3 nuevas pruebas de orden DOM, omisión de `.vogel-work-master-sticky` y reglas CSS; `dotnet build -c Release` 0 errores/0 advertencias; `dotnet test` 353/353 en verde).
