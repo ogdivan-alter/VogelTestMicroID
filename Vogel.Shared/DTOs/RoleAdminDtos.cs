@@ -273,7 +273,7 @@ public sealed class PrivilegeSortOrderItemDto
     [Range(1, int.MaxValue, ErrorMessage = "El identificador del privilegio debe ser mayor a 0.")]
     public int IdPrivilege { get; set; }
 
-    [Range(0, int.MaxValue, ErrorMessage = "El orden del privilegio (sort_order) debe ser mayor o igual a 0.")]
+    [Range(0, int.MaxValue, ErrorMessage = "El orden del privilegio debe ser mayor o igual a 0.")]
     public int NewSortOrder { get; set; }
 }
 
@@ -407,7 +407,7 @@ public sealed class SyncRolePrivilegesRequestDto : IValidatableObject
         if (sortOrderList.Any(item => item is not null && item.NewSortOrder < 0))
         {
             yield return new ValidationResult(
-                "El orden del privilegio (sort_order) debe ser mayor o igual a 0.",
+                "El orden del privilegio debe ser mayor o igual a 0.",
                 new[] { nameof(SortOrderChanges) });
         }
 

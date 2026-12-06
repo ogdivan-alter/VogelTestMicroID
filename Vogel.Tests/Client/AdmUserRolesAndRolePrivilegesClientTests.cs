@@ -349,15 +349,18 @@ public class AdmUserRolesAndRolePrivilegesClientTests
         var roleState = CreateSampleRoleState();
 
         var htmlAllowed = await RenderRolePrivilegesModalAsync(roleState, new PrivilegeAccess { Read = true, Modify = true });
-        Assert.Contains("btnMoveUpPriv_100", htmlAllowed);
-        Assert.Contains("btnMoveDownPriv_100", htmlAllowed);
+        Assert.Contains("btnMoveSelectedPrivilegeUp", htmlAllowed);
+        Assert.Contains("btnMoveSelectedPrivilegeDown", htmlAllowed);
+        Assert.DoesNotContain("btnMoveUpPriv_", htmlAllowed);
+        Assert.DoesNotContain("btnMoveDownPriv_", htmlAllowed);
+        Assert.DoesNotContain("sort_order", htmlAllowed, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("icons/chevron-up.svg", htmlAllowed);
         Assert.Contains("icons/chevron-down.svg", htmlAllowed);
         Assert.Contains("data-drop-before-privilege-id=\"100\"", htmlAllowed);
 
         var htmlDenied = await RenderRolePrivilegesModalAsync(roleState, new PrivilegeAccess { Read = true, Modify = false });
-        Assert.DoesNotContain("btnMoveUpPriv_100", htmlDenied);
-        Assert.DoesNotContain("btnMoveDownPriv_100", htmlDenied);
+        Assert.DoesNotContain("btnMoveSelectedPrivilegeUp", htmlDenied);
+        Assert.DoesNotContain("btnMoveSelectedPrivilegeDown", htmlDenied);
         Assert.DoesNotContain("data-drop-before-privilege-id=", htmlDenied);
     }
 

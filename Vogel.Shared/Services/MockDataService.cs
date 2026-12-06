@@ -1503,7 +1503,7 @@ public class MockDataService : IMockDataService
                 {
                     return Task.FromResult(MockDataOperationResult<SyncRolePrivilegesResponseDto>.Fail(
                         400,
-                        "El orden del privilegio (sort_order) debe ser mayor o igual a 0."));
+                        "El orden del privilegio debe ser mayor o igual a 0."));
                 }
             }
 

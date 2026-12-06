@@ -40,32 +40,6 @@
                 <span class="adm-role-tree-row__badge" title="Privilegio huérfano ubicado en raíz">Raíz</span>
             }
         </button>
-
-        @if (CanReparent)
-        {
-            <div class="adm-role-tree-row__order-actions">
-                <button type="button"
-                        id="@($"btnMoveUpPriv_{Node.IdPrivilege}")"
-                        class="vogel-icon-btn adm-role-tree-row__order-btn"
-                        title="Subir privilegio"
-                        aria-label="@($"Subir {Node.Title}")"
-                        disabled="@(IsFirstSibling || IsSaving)"
-                        @onclick="HandleMoveUpAsync"
-                        @onclick:stopPropagation="true">
-                    <img src="icons/chevron-up.svg" alt="" aria-hidden="true" class="vogel-icon-btn__icon" />
-                </button>
-                <button type="button"
-                        id="@($"btnMoveDownPriv_{Node.IdPrivilege}")"
-                        class="vogel-icon-btn adm-role-tree-row__order-btn"
-                        title="Bajar privilegio"
-                        aria-label="@($"Bajar {Node.Title}")"
-                        disabled="@(IsLastSibling || IsSaving)"
-                        @onclick="HandleMoveDownAsync"
-                        @onclick:stopPropagation="true">
-                    <img src="icons/chevron-down.svg" alt="" aria-hidden="true" class="vogel-icon-btn__icon" />
-                </button>
-            </div>
-        }
     </div>
 
     @if (Node.Children.Count > 0)
@@ -80,15 +54,12 @@
                                        CanModify="@CanModify"
                                        CanReparent="@CanReparent"
                                        IsSaving="@IsSaving"
-                                       IsFirstSibling="@(i == 0)"
                                        IsLastSibling="@(i == Node.Children.Count - 1)"
                                        OnToggleAssign="OnToggleAssign"
                                        OnSelectNode="OnSelectNode"
                                        OnDragStartNode="OnDragStartNode"
                                        OnDragEndNode="OnDragEndNode"
                                        OnDropOnNode="OnDropOnNode"
-                                       OnMoveUpNode="OnMoveUpNode"
-                                       OnMoveDownNode="OnMoveDownNode"
                                        OnDropReorderNode="OnDropReorderNode" />
             }
         </ul>

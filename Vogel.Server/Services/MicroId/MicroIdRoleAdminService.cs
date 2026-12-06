@@ -880,7 +880,7 @@ public sealed class MicroIdRoleAdminService : IRoleAdminProviderService
                         false,
                         StatusCodes.Status400BadRequest,
                         null,
-                        new BackendErrorDto(StatusCodes.Status400BadRequest, "El orden del privilegio (sort_order) debe ser mayor o igual a 0."));
+                        new BackendErrorDto(StatusCodes.Status400BadRequest, "El orden del privilegio debe ser mayor o igual a 0."));
                 }
 
                 if (sortOrderMap.TryAdd(sortChange.IdPrivilege, sortChange.NewSortOrder) && !reparentMap.ContainsKey(sortChange.IdPrivilege))

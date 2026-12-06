@@ -89,6 +89,36 @@ public partial class AdmRolePrivilegesModal : ComponentBase
     protected bool CanEditSelectedPermissions =>
         CanModify && !IsLoading && !IsSaving && SelectedNode is { IsAssigned: true };
 
+    protected bool CanMoveSelectedUp
+    {
+        get
+        {
+            if (!CanReparent || IsLoading || IsSaving || SelectedNode is null)
+            {
+                return false;
+            }
+
+            var siblings = GetOrderedSiblings(SelectedNode.IdParent);
+            var index = siblings.FindIndex(n => n.IdPrivilege == SelectedNode.IdPrivilege);
+            return index > 0;
+        }
+    }
+
+    protected bool CanMoveSelectedDown
+    {
+        get
+        {
+            if (!CanReparent || IsLoading || IsSaving || SelectedNode is null)
+            {
+                return false;
+            }
+
+            var siblings = GetOrderedSiblings(SelectedNode.IdParent);
+            var index = siblings.FindIndex(n => n.IdPrivilege == SelectedNode.IdPrivilege);
+            return index >= 0 && index < siblings.Count - 1;
+        }
+    }
+
     private List<RolePrivilegeMutationItemDto> PendingAddPrivileges =>
         _nodesById.Values
             .Where(n => !n.InitialIsAssigned && n.IsAssigned)
@@ -444,14 +474,20 @@ public partial class AdmRolePrivilegesModal : ComponentBase
         TryReparentNode(draggedId, 0);
     }
 
-    protected void HandleMoveUpNode(int idPrivilege)
+    protected void HandleMoveSelectedUp()
     {
-        TryMovePrivilegeUp(idPrivilege);
+        if (SelectedNode is not null)
+        {
+            TryMovePrivilegeUp(SelectedNode.IdPrivilege);
+        }
     }
 
-    protected void HandleMoveDownNode(int idPrivilege)
+    protected void HandleMoveSelectedDown()
     {
-        TryMovePrivilegeDown(idPrivilege);
+        if (SelectedNode is not null)
+        {
+            TryMovePrivilegeDown(SelectedNode.IdPrivilege);
+        }
     }
 
     protected void HandleDropReorderNode((int TargetPrivilegeId, bool InsertAfter) args)

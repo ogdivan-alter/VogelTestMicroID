@@ -26,9 +26,6 @@ public partial class RolePrivilegeTreeNode : ComponentBase
     public bool IsSaving { get; set; }
 
     [Parameter]
-    public bool IsFirstSibling { get; set; }
-
-    [Parameter]
     public bool IsLastSibling { get; set; }
 
     [Parameter]
@@ -45,12 +42,6 @@ public partial class RolePrivilegeTreeNode : ComponentBase
 
     [Parameter]
     public EventCallback<int> OnDropOnNode { get; set; }
-
-    [Parameter]
-    public EventCallback<int> OnMoveUpNode { get; set; }
-
-    [Parameter]
-    public EventCallback<int> OnMoveDownNode { get; set; }
 
     [Parameter]
     public EventCallback<(int TargetPrivilegeId, bool InsertAfter)> OnDropReorderNode { get; set; }
@@ -120,26 +111,6 @@ public partial class RolePrivilegeTreeNode : ComponentBase
         }
 
         await OnDropOnNode.InvokeAsync(Node.IdPrivilege);
-    }
-
-    protected async Task HandleMoveUpAsync()
-    {
-        if (!CanReparent || IsSaving || IsFirstSibling)
-        {
-            return;
-        }
-
-        await OnMoveUpNode.InvokeAsync(Node.IdPrivilege);
-    }
-
-    protected async Task HandleMoveDownAsync()
-    {
-        if (!CanReparent || IsSaving || IsLastSibling)
-        {
-            return;
-        }
-
-        await OnMoveDownNode.InvokeAsync(Node.IdPrivilege);
     }
 
     protected void HandleDropBeforeDragOver()

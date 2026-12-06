@@ -45,7 +45,7 @@
             @if (CanReparent)
             {
                 <div id="rolePrivsReparentNotice" class="adm-role-privs-notice" role="note">
-                    <strong>Jerarquía y orden global:</strong> Arrastrar un privilegio o usar los botones de subir/bajar actualiza la jerarquía y el orden (<code>sort_order</code>) del catálogo del sistema para todos los roles al pulsar <em>Aceptar cambios</em>.
+                    <strong>Jerarquía y orden global:</strong> Arrastrar un privilegio o usar los botones de subir/bajar actualiza la jerarquía y el orden del catálogo del sistema para todos los roles al pulsar <em>Aceptar cambios</em>.
                 </div>
             }
 
@@ -58,7 +58,7 @@
             }
             else
             {
-                <div class="adm-role-privs-grid">
+                <div class="adm-role-privs-grid @(CanReparent ? "adm-role-privs-grid--with-order" : string.Empty)">
                     <!-- Panel Izquierdo: Árbol de Privilegios -->
                     <section class="adm-role-privs-panel" aria-labelledby="heading-priv-tree">
                         <div class="adm-role-privs-panel__header">
@@ -105,21 +105,42 @@
                                                                CanModify="@CanModify"
                                                                CanReparent="@CanReparent"
                                                                IsSaving="@IsSaving"
-                                                               IsFirstSibling="@(i == 0)"
                                                                IsLastSibling="@(i == RootNodes.Count - 1)"
                                                                OnToggleAssign="HandleToggleAssign"
                                                                OnSelectNode="HandleSelectNode"
                                                                OnDragStartNode="HandleDragStartNode"
                                                                OnDragEndNode="HandleDragEndNode"
                                                                OnDropOnNode="HandleDropOnNode"
-                                                               OnMoveUpNode="HandleMoveUpNode"
-                                                               OnMoveDownNode="HandleMoveDownNode"
                                                                OnDropReorderNode="HandleDropReorderNode" />
                                     }
                                 </ul>
                             }
                         </div>
                     </section>
+
+                    @if (CanReparent)
+                    {
+                        <div class="adm-role-privs-order-col" role="group" aria-label="Ordenar privilegio seleccionado">
+                            <button type="button"
+                                    id="btnMoveSelectedPrivilegeUp"
+                                    class="vogel-icon-btn adm-role-privs-order-btn"
+                                    title="Subir privilegio seleccionado"
+                                    aria-label="Subir privilegio seleccionado"
+                                    disabled="@(!CanMoveSelectedUp)"
+                                    @onclick="HandleMoveSelectedUp">
+                                <img src="icons/chevron-up.svg" alt="" aria-hidden="true" class="vogel-icon-btn__icon" />
+                            </button>
+                            <button type="button"
+                                    id="btnMoveSelectedPrivilegeDown"
+                                    class="vogel-icon-btn adm-role-privs-order-btn"
+                                    title="Bajar privilegio seleccionado"
+                                    aria-label="Bajar privilegio seleccionado"
+                                    disabled="@(!CanMoveSelectedDown)"
+                                    @onclick="HandleMoveSelectedDown">
+                                <img src="icons/chevron-down.svg" alt="" aria-hidden="true" class="vogel-icon-btn__icon" />
+                            </button>
+                        </div>
+                    }
 
                     <!-- Panel Derecho: Permisos Granulares -->
                     <section class="adm-role-privs-panel" aria-labelledby="heading-priv-granular">

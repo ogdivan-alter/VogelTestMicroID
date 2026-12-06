@@ -24,8 +24,9 @@ MicroID ya expone y persiste el atributo `sort_order` (`INTEGER NOT NULL DEFAULT
   - Agregar el ícono `Vogel.Client/wwwroot/icons/chevron-up.svg` siguiendo el catálogo oficial (`24x24`, `stroke="#ffffff"`, `stroke-width="2"`).
   - Actualizar `RolePrivilegeNodeViewModel`, `RolePrivilegeTreeNode` (`.razor` / `.razor.cs`) y `AdmRolePrivilegesModal` (`.razor` / `.razor.cs` / `.razor.css`):
     - Ordenar siempre el árbol por `SortOrder` ascendente (con desempates deterministas por `GroupName`, `Title`, `Codename`, `IdPrivilege`).
-    - Renderizar los botones solo-ícono **Subir** (`chevron-up.svg`) y **Bajar** (`chevron-down.svg`) en cada fila únicamente cuando `CanReparent` sea verdadero (ausentes del DOM si no tiene permiso).
-    - Deshabilitar **Subir** en el primer hermano y **Bajar** en el último hermano de cada nivel.
+    - Renderizar un par de botones solo-ícono **Subir** (`chevron-up.svg`) y **Bajar** (`chevron-down.svg`) en una columna central **entre los dos paneles** (árbol de privilegios y permisos granulares) únicamente cuando `CanReparent` sea verdadero (ausentes del DOM si no tiene permiso), habilitados según el privilegio seleccionado.
+    - Deshabilitar **Subir** cuando el privilegio seleccionado sea el primer hermano (o no haya selección) y **Bajar** cuando sea el último hermano de su nivel.
+    - No exponer nombres técnicos de campos (como `sort_order`) en textos ni mensajes visibles en la interfaz.
     - Habilitar zonas de soltado (*drop slots*) antes de cada nodo y al final de cada lista de hermanos para reordenar mediante Drag & Drop (además de mantener el Drag & Drop sobre filas para cambiar de padre y sobre `#dropZoneRoot` para mover a raíz).
     - Mostrar el valor actual de `SortOrder` en el panel de detalle del nodo seleccionado y reflejar los cambios pendientes en el resumen inferior antes de pulsar **Aceptar cambios**.
 
@@ -69,7 +70,7 @@ MicroID ya expone y persiste el atributo `sort_order` (`INTEGER NOT NULL DEFAULT
 
 ## 5. Criterios de Aceptación
 - **CA-01:** Al abrir **"Privilegios del Rol"**, el árbol se muestra ordenado por `SortOrder` ascendente dentro de cada nivel jerárquico (y desempate determinista).
-- **CA-02:** Si el usuario cumple `CanReparent`, cada nodo muestra los botones solo-ícono **Subir** y **Bajar**, deshabilitando Subir en el primero y Bajar en el último de su nivel.
+- **CA-02:** Si el usuario cumple `CanReparent`, entre los dos paneles (árbol y permisos) se muestran los botones solo-ícono **Subir** y **Bajar** para el privilegio seleccionado (sin botones por fila ni nombres técnicos de campo en la UI), deshabilitando Subir si es el primero y Bajar si es el último de su nivel.
 - **CA-03:** Si el usuario no cumple `CanReparent`, ni los botones Subir/Bajar ni las zonas de Drag & Drop existen en el DOM.
 - **CA-04:** Pulsar Subir o Bajar reubica el privilegio inmediatamente en memoria, actualiza `SortOrder` secuencialmente (`>= 0`) y habilita el guardado diferido en **Aceptar cambios**.
 - **CA-05:** Arrastrar un privilegio a una zona entre hermanos lo reubica en esa posición (actualizando `SortOrder` y, si aplica, `IdParent` con validación anti-ciclos); arrastrar sobre un nodo o sobre `#dropZoneRoot` conserva el comportamiento de cambio de padre.
