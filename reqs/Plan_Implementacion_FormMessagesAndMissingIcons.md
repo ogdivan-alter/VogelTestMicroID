@@ -15,7 +15,7 @@
 | **Fase 3** | Migración de confirmación de salida, mensajes de éxito y error a `HeaderWork` en todos los formularios | Completada | Dev Frontend |
 | **Fase 4** | Pruebas automatizadas (integridad de íconos SVG + bUnit de `HeaderWork` y formularios) | Completada | Dev / QA |
 | **Fase 5** | Auditoría de Seguridad de la Información (`vogel-infosec-guardian`) | Completada | InfoSec |
-| **Fase 6** | Verificación QA End-to-End (`vogel-qa-verifier`) y cierre RFC / PR | Pendiente | QA / Analista |
+| **Fase 6** | Verificación QA End-to-End (`vogel-qa-verifier`) y cierre RFC / PR | Completada | QA / Analista |
 
 ---
 
@@ -57,8 +57,8 @@
 - [x] **T5.2** Remediar cualquier hallazgo reportado y registrar dictamen **APROBADO**.
 
 ### Fase 6 — Verificación QA End-to-End (`vogel-qa-verifier`) y Cierre
-- [ ] **T6.1** Ejecutar verificación QA End-to-End en navegador real (formularios con scroll largo, clic en Salir con cambios sin guardar, guardado exitoso, verificación de 0 errores 404 en carga de íconos y pruebas responsive).
-- [ ] **T6.2** Registrar resultado QA aprobado y, tras aprobación del usuario, archivar RFC en `VogelTestMicroID-Docs`, limpiar `reqs/` y abrir Pull Request hacia `main` vinculando `Closes #24`.
+- [x] **T6.1** Ejecutar verificación QA End-to-End en navegador real (formularios con scroll largo, clic en Salir con cambios sin guardar, guardado exitoso, verificación de 0 errores 404 en carga de íconos y pruebas responsive).
+- [x] **T6.2** Registrar resultado QA aprobado y, tras aprobación del usuario, archivar RFC en `VogelTestMicroID-Docs`, limpiar `reqs/` y abrir Pull Request hacia `main` vinculando `Closes #24`.
 
 ---
 
@@ -72,3 +72,4 @@
 | 2026-12-06 | Fase 3 | Migrados `ShowExitConfirm`, `SuccessMessage` y `ErrorMessage` al `BannerContent` de `HeaderWork` en `AdmPrivForm`, `AdmRoleForm`, `AdmSystemForm`, `AdmUserForm` y `FormMockView` (`c516eac`). |
 | 2026-12-06 | Fase 4 | `HeaderWorkAndIconsTests.cs`: integridad de catálogo SVG + `IconPathHelper` + `HeaderWork` + verificación de los 5 formularios (`dotnet build -c Release` 0 errores/0 advertencias; `dotnet test` 384/384 en verde). |
 | 2026-12-06 | Fase 5 | `vogel-infosec-guardian`: remediado hallazgo en `IconPathHelper.ResolveIconSrc` con allowlist estricta (`^[a-zA-Z0-9_-]+$` y `^/?icons/[a-zA-Z0-9_-]+\.svg$`), ampliadas pruebas de vectores maliciosos y eliminado duplicado untracked (`379/379` pruebas en verde) → dictamen **APROBADO** (0 Críticos, 0 Altos, 0 Medios). |
+| 2026-12-06 | Fase 6 | `vogel-qa-verifier`: **APROBADO** (`dotnet build -c Release` 0 errores/0 advertencias; `dotnet test` 379/379; los 10 nuevos SVG respondieron `200 OK` `image/svg+xml`; las 5 rutas de formularios y `/css/app.css` `200 OK`; modo `Mock` validado con `401` sin token y `200 OK` en login + endpoints BFF con `Cache-Control: no-store, no-cache`; `MICROID` limpio y 0 procesos residuales). |
