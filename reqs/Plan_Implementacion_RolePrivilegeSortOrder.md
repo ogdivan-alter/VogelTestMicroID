@@ -9,7 +9,7 @@
 | Fase 3 | Frontend Blazor Code-Behind (`Vogel.Client`: ícono, tree node y modal) | `[x]` Completada |
 | Fase 4 | Pruebas Unitarias (`Vogel.Tests`) y compilación limpia | `[x]` Completada |
 | Fase 5 | Auditoría InfoSec (`vogel-infosec-guardian`) | `[x]` Completada |
-| Fase 6 | Verificación QA End-to-End contra MicroID y Mock (`vogel-qa-verifier`) | `[ ]` Pendiente |
+| Fase 6 | Verificación QA End-to-End contra MicroID y Mock (`vogel-qa-verifier`) | `[x]` Completada |
 
 ---
 
@@ -39,8 +39,8 @@
 - `[x]` **T5.2:** Aplicar remediaciones si existieran hallazgos.
 
 ## Fase 6: Verificación QA End-to-End
-- `[ ]` **T6.1:** Invocar a `vogel-qa-verifier` para validar compilación, pruebas unitarias y flujo real contra MicroID (`http://localhost:8021`) y modo `Mock`.
-- `[ ]` **T6.2:** Registrar resultados observados en el seguimiento del plan.
+- `[x]` **T6.1:** Invocar a `vogel-qa-verifier` para validar compilación, pruebas unitarias y flujo real contra MicroID (`http://localhost:8021`) y modo `Mock`.
+- `[x]` **T6.2:** Registrar resultados observados en el seguimiento del plan.
 
 ---
 
@@ -51,3 +51,4 @@
 - *2026-12-06:* Fase 3 completada (`Vogel.Client`: `chevron-up.svg`, `RolePrivilegeNodeViewModel`, `RolePrivilegeTreeNode`, `AdmRolePrivilegesModal`).
 - *2026-12-06:* Fase 4 completada (`Vogel.Tests`: 5 nuevas pruebas agregadas; `dotnet build` 0 advertencias/0 errores; `dotnet test` 342/342 en verde).
 - *2026-12-06:* Fase 5 completada (`vogel-infosec-guardian`: 0 Críticos, 0 Altos, 1 Medio en `chevron-up.svg` remediado → dictamen **APROBADO**).
+- *2026-12-06:* Fase 6 completada (`vogel-qa-verifier`: **APROBADO** — `dotnet build` 0 errores/0 advertencias; `dotnet test` 342/342; `GET /icons/chevron-up.svg` `200 OK` (218 bytes); `GET /api/roles/1/privileges` sin token `401` con cabeceras de seguridad contra MicroID; flujo completo `GET`/`PUT` `sortOrderChanges`, rechazo `newSortOrder = -1` con `400` y persistencia verificados en modo `Mock`; `MICROID` intacto y sin procesos residuales).
