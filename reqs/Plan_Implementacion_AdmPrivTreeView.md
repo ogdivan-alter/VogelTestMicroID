@@ -5,7 +5,7 @@
 | Fase | Descripción | Estado |
 |---|---|---|
 | Fase 1 | Contratos compartidos (`Vogel.Shared`) y `MockDataService` | `[x]` Completada |
-| Fase 2 | Backend BFF (`Vogel.Server`: `IPrivilegeAdminProviderService`, `Api`/`Mock`, `PrivilegesController`) | `[ ]` Pendiente |
+| Fase 2 | Backend BFF (`Vogel.Server`: `IPrivilegeAdminProviderService`, `Api`/`Mock`, `PrivilegesController`) | `[x]` Completada |
 | Fase 3 | Frontend Blazor Code-Behind (`Vogel.Client`: `AdmPrivStateService`, `AdmPrivTreeNode`, `AdmPrivList`) | `[ ]` Pendiente |
 | Fase 4 | Pruebas Unitarias (`Vogel.Tests`) y compilación limpia | `[ ]` Pendiente |
 | Fase 5 | Auditoría InfoSec (`vogel-infosec-guardian`) | `[ ]` Pendiente |
@@ -18,10 +18,10 @@
 - `[x]` **T1.2:** Implementar `SyncPrivilegesHierarchyAsync` en `MockDataService` (validando sistema activo, privilegios activos, anti-ciclos, `NewSortOrder >= 0` y ordenamiento por `SortOrder`).
 
 ## Fase 2: Backend BFF (`Vogel.Server`)
-- `[ ]` **T2.1:** Extender `IPrivilegeAdminProviderService` con `SyncPrivilegesHierarchyResult` y `SyncHierarchyAsync(...)`.
-- `[ ]` **T2.2:** Mapear `SortOrder` en `MicroIdPrivilegeAdminService.MapToAdminItemDto`, ordenar `ListPrivilegesAsync` por `SortOrder` e implementar `SyncHierarchyAsync` (ownership/sistema, anti-ciclos y consolidación hacia `POST priv/update`).
-- `[ ]` **T2.3:** Actualizar `MockPrivilegeAdminService` para ordenar por `SortOrder` e implementar `SyncHierarchyAsync` de forma thread-safe.
-- `[ ]` **T2.4:** Agregar `PUT /api/privileges/hierarchy` en `PrivilegesController` con `[EnableRateLimiting("AdminMutation")]` y autorización fail-closed (`PrivilegeAction.Modify` sobre `/admsec/priv`).
+- `[x]` **T2.1:** Extender `IPrivilegeAdminProviderService` con `SyncPrivilegesHierarchyResult` y `SyncHierarchyAsync(...)`.
+- `[x]` **T2.2:** Mapear `SortOrder` en `MicroIdPrivilegeAdminService.MapToAdminItemDto`, ordenar `ListPrivilegesAsync` por `SortOrder` e implementar `SyncHierarchyAsync` (ownership/sistema, anti-ciclos y consolidación hacia `POST priv/update`).
+- `[x]` **T2.3:** Actualizar `MockPrivilegeAdminService` para ordenar por `SortOrder` e implementar `SyncHierarchyAsync` de forma thread-safe.
+- `[x]` **T2.4:** Agregar `PUT /api/privileges/hierarchy` en `PrivilegesController` con `[EnableRateLimiting("AdminMutation")]` y autorización fail-closed (`PrivilegeAction.Modify` sobre `/admsec/priv`).
 
 ## Fase 3: Frontend Blazor Code-Behind (`Vogel.Client`)
 - `[ ]` **T3.1:** Extender `IAdmPrivStateService` y `AdmPrivStateService` con `SyncHierarchyAsync(...)` y ordenamiento por `SortOrder`.
@@ -46,3 +46,4 @@
 ## Registro de Seguimiento
 - *2026-12-06:* Creación de rama `adm-priv-tree-view` desde `origin/main` y generación de documentos de requerimiento y plan para aprobación.
 - *2026-12-06:* Fase 1 completada (`Vogel.Shared`: `SyncPrivilegesHierarchyRequestDto`/`ResponseDto`, `IMockDataService`, `MockDataService` + `SortOrder` en `CloneAdminPrivilegeItem`).
+- *2026-12-06:* Fase 2 completada (`Vogel.Server`: `IPrivilegeAdminProviderService`, `MicroIdPrivilegeAdminService`, `MockPrivilegeAdminService`, `PrivilegesController` `PUT /api/privileges/hierarchy`).

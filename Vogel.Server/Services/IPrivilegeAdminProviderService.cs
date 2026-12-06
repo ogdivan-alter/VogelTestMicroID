@@ -57,6 +57,15 @@ public sealed record ReactivatePrivilegeResult(
     BackendErrorDto? Error);
 
 /// <summary>
+/// Resultado normalizado de la reorganización en lote de jerarquía y orden de privilegios en el BFF.
+/// </summary>
+public sealed record SyncPrivilegesHierarchyResult(
+    bool Success,
+    int StatusCode,
+    SyncPrivilegesHierarchyResponseDto? Data,
+    BackendErrorDto? Error);
+
+/// <summary>
 /// Abstracción genérica de proveedor para administración de privilegios del sistema en el BFF.
 /// Permite intercambiar la fuente de datos (API externa, Mock, etc.) sin acoplar los controladores.
 /// </summary>
@@ -115,6 +124,15 @@ public interface IPrivilegeAdminProviderService
     Task<ReactivatePrivilegeResult> ReactivatePrivilegeAsync(
         string token,
         int idPrivilege,
+        CancellationToken cancellationToken = default,
+        int? targetSystemId = null);
+
+    /// <summary>
+    /// Sincroniza cambios de jerarquía (IdParent) y/o orden (SortOrder) sobre privilegios activos del sistema objetivo.
+    /// </summary>
+    Task<SyncPrivilegesHierarchyResult> SyncHierarchyAsync(
+        string token,
+        SyncPrivilegesHierarchyRequestDto request,
         CancellationToken cancellationToken = default,
         int? targetSystemId = null);
 }

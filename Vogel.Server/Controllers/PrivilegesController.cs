@@ -311,6 +311,52 @@ public class PrivilegesController : ControllerBase
         return Ok(result.Data);
     }
 
+    /// <summary>
+    /// Reorganiza la jerarquía (padre) y/o el orden de privilegios activos en el sistema objetivo.
+    /// Exige token de sesión, rol activo de administrador y permiso Modify sobre el módulo.
+    /// </summary>
+    [HttpPut("hierarchy")]
+    [EnableRateLimiting("AdminMutation")]
+    public async Task<IActionResult> SyncHierarchy(
+        [FromBody] SyncPrivilegesHierarchyRequestDto? request,
+        [FromQuery] int? idSystem = null)
+    {
+        var token = ExtractSessionToken();
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            _logger.LogWarning("Solicitud a PUT /api/privileges/hierarchy rechazada: token de sesión no proporcionado.");
+            return Unauthorized(new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        var (targetSystemId, authFailure) = await AuthorizeModuleActionAsync(token, PrivilegeAction.Modify, idSystem);
+        if (authFailure is not null)
+        {
+            return authFailure;
+        }
+
+        if (request is null || !ModelState.IsValid)
+        {
+            var firstError = ModelState.Values
+                .SelectMany(v => v.Errors)
+                .Select(e => e.ErrorMessage)
+                .FirstOrDefault(m => !string.IsNullOrWhiteSpace(m));
+
+            return BadRequest(new BackendErrorDto(
+                StatusCodes.Status400BadRequest,
+                firstError ?? "La solicitud de organización de privilegios no es válida."));
+        }
+
+        var result = await _privilegeAdminProvider.SyncHierarchyAsync(token, request, HttpContext.RequestAborted, targetSystemId);
+        if (!result.Success || result.Data is null)
+        {
+            return StatusCode(
+                result.StatusCode,
+                result.Error ?? new BackendErrorDto(result.StatusCode, "Error al organizar los privilegios."));
+        }
+
+        return Ok(result.Data);
+    }
+
     private async Task<(int? TargetSystemId, IActionResult? Failure)> AuthorizeModuleActionAsync(
         string token,
         PrivilegeAction requiredAction,
