@@ -16,8 +16,8 @@
 | **Fase 3** | Frontend Blazor (`Vogel.Client`): Estado, `AdmUserRolesModal` y botón `"Ver Roles"` en `AdmUserForm` | Completada | Frontend |
 | **Fase 4** | Frontend Blazor (`Vogel.Client`): Estado, `AdmRolePrivilegesModal` (Árbol + Drag & Drop + Panel Granular) y botón `"Ver Privilegios"` en `AdmRoleForm` | Completada | Frontend |
 | **Fase 5** | Pruebas automatizadas en `Vogel.Tests` (Backend `Api`/`Mock`, Controladores/RBAC y bUnit Frontend) | Completada | Desarrollo / QA |
-| **Fase 6** | Auditoría de Seguridad de la Información (`vogel-infosec-guardian`) y remediación | En progreso | `vogel-infosec-guardian` |
-| **Fase 7** | Verificación QA End-to-End (`vogel-qa-verifier`) en modo `Mock` y `Api` | Pendiente | `vogel-qa-verifier` |
+| **Fase 6** | Auditoría de Seguridad de la Información (`vogel-infosec-guardian`) y remediación | Completada | `vogel-infosec-guardian` |
+| **Fase 7** | Verificación QA End-to-End (`vogel-qa-verifier`) en modo `Mock` y `Api` | En progreso | `vogel-qa-verifier` |
 | **Fase 8** | Archivo en `VogelTestMicroID-Docs`, limpieza de `reqs/` y Pull Request hacia `main` | Pendiente | Gestor de Flujo |
 
 ---
@@ -110,8 +110,8 @@
 ---
 
 ### Fase 6: Auditoría InfoSec (`vogel-infosec-guardian`)
-- [ ] **T6.1** Ejecutar auditoría de `vogel-infosec-guardian` sobre los cambios de la rama `adm-user-roles-privs` (RBAC fail-closed, escalada en `ReparentChanges`, restricción DOM, rate limiting, sanitización de errores/logs, cero URLs hardcodeadas).
-- [ ] **T6.2** Remediar cualquier hallazgo y revalidar hasta obtener dictamen **APROBADO**.
+- [x] **T6.1** Ejecutar auditoría de `vogel-infosec-guardian` sobre los cambios de la rama `adm-user-roles-privs` (RBAC fail-closed, escalada en `ReparentChanges`, restricción DOM, rate limiting, sanitización de errores/logs, cero URLs hardcodeadas).
+- [x] **T6.2** Remediar cualquier hallazgo y revalidar hasta obtener dictamen **APROBADO**.
 
 ---
 
@@ -139,4 +139,5 @@
 | 2026-12-05 | Fase 3 | Completada (`Vogel.Client` — `AdmUser`): `AdmUserStateService`, `AdmUserRolesModal` (edición + borrador en creación) y botón `"Ver Roles"` en `AdmUserForm` con persistencia post-creación. Build 0 errores, 315/315 tests OK. |
 | 2026-12-05 | Fase 4 | Completada (`Vogel.Client` — `AdmRole`): `AdmRoleStateService`, `RolePrivilegeTreeNode`, `AdmRolePrivilegesModal` (árbol con huérfanos en raíz, 7 permisos granulares, Drag & Drop condicional con prevención de ciclos y guardado diferido) y botón `"Ver Privilegios"` en `AdmRoleForm`. Build 0 errores, 315/315 tests OK. |
 | 2026-12-05 | Fase 5 | Completada (`Vogel.Tests`): +22 pruebas nuevas (`AdmUserRolesControllerAndProviderTests`, `AdmRolePrivilegesControllerAndProviderTests`, `AdmUserRolesAndRolePrivilegesClientTests`). Build 0 errores/0 warnings, 337/337 tests OK. |
+| 2026-12-05 | Fase 6 | Completada (InfoSec **APROBADO**): 0 hallazgos (0 Críticos/Altos/Medios/Bajos). Validados RBAC fail-closed, escalada en `ReparentChanges`, anti-BOLA/IDOR, prevención de ciclos, restricción DOM y sanitización de logs. |
 | 2026-12-05 | Fase 1 | Contratos compartidos en `Vogel.Shared` (`UserAdminDtos.cs`, `RoleAdminDtos.cs`) y soporte completo thread-safe en `IMockDataService` / `MockDataService` implementados. `dotnet build` (0 errores, 0 advertencias) y `dotnet test` (315/315 en verde). |
