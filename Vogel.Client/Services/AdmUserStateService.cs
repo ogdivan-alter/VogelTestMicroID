@@ -882,6 +882,198 @@ public sealed class AdmUserStateService : IAdmUserStateService
         }
     }
 
+    public async Task<UserOperationResult<IReadOnlyList<UserRoleAssignmentItemDto>>> GetAssignableRolesAsync(
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, "api/users/assignable-roles");
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorMessage = await ExtractErrorMessageAsync(
+                    response,
+                    "No fue posible consultar los roles activos disponibles del sistema.");
+
+                await _logger.LogWarningAsync(
+                    $"Consulta a api/users/assignable-roles rechazada con código {(int)response.StatusCode}.",
+                    nameof(AdmUserStateService));
+
+                return new UserOperationResult<IReadOnlyList<UserRoleAssignmentItemDto>>(
+                    false,
+                    null,
+                    (int)response.StatusCode,
+                    errorMessage);
+            }
+
+            var data = await response.Content.ReadFromJsonAsync<List<UserRoleAssignmentItemDto>>(cancellationToken: cancellationToken);
+            return new UserOperationResult<IReadOnlyList<UserRoleAssignmentItemDto>>(
+                true,
+                data ?? new List<UserRoleAssignmentItemDto>(),
+                (int)response.StatusCode,
+                null);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            await _logger.LogErrorAsync(
+                "Error inesperado al consultar api/users/assignable-roles.",
+                ex,
+                nameof(AdmUserStateService));
+
+            return new UserOperationResult<IReadOnlyList<UserRoleAssignmentItemDto>>(
+                false,
+                null,
+                (int)HttpStatusCode.InternalServerError,
+                "Ocurrió un error al consultar los roles disponibles del sistema.");
+        }
+    }
+
+    public async Task<UserOperationResult<UserRolesResponseDto>> GetUserRolesAsync(
+        int idUser,
+        CancellationToken cancellationToken = default)
+    {
+        if (idUser <= 0)
+        {
+            return new UserOperationResult<UserRolesResponseDto>(
+                false,
+                null,
+                (int)HttpStatusCode.BadRequest,
+                "El identificador del usuario no es válido.");
+        }
+
+        try
+        {
+            using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, $"api/users/{idUser}/roles");
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorMessage = await ExtractErrorMessageAsync(
+                    response,
+                    "No fue posible consultar los roles del usuario.");
+
+                await _logger.LogWarningAsync(
+                    $"Consulta a api/users/{idUser}/roles rechazada con código {(int)response.StatusCode}.",
+                    nameof(AdmUserStateService));
+
+                return new UserOperationResult<UserRolesResponseDto>(
+                    false,
+                    null,
+                    (int)response.StatusCode,
+                    errorMessage);
+            }
+
+            var data = await response.Content.ReadFromJsonAsync<UserRolesResponseDto>(cancellationToken: cancellationToken);
+            if (data is null)
+            {
+                return new UserOperationResult<UserRolesResponseDto>(
+                    false,
+                    null,
+                    (int)HttpStatusCode.InternalServerError,
+                    "Respuesta vacía del servidor al consultar los roles del usuario.");
+            }
+
+            return new UserOperationResult<UserRolesResponseDto>(true, data, (int)response.StatusCode, null);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            await _logger.LogErrorAsync(
+                $"Error inesperado al consultar api/users/{idUser}/roles.",
+                ex,
+                nameof(AdmUserStateService));
+
+            return new UserOperationResult<UserRolesResponseDto>(
+                false,
+                null,
+                (int)HttpStatusCode.InternalServerError,
+                "Ocurrió un error al consultar los roles del usuario.");
+        }
+    }
+
+    public async Task<UserOperationResult<SyncUserRolesResponseDto>> SyncUserRolesAsync(
+        int idUser,
+        SyncUserRolesRequestDto requestDto,
+        CancellationToken cancellationToken = default)
+    {
+        if (idUser <= 0)
+        {
+            return new UserOperationResult<SyncUserRolesResponseDto>(
+                false,
+                null,
+                (int)HttpStatusCode.BadRequest,
+                "El identificador del usuario no es válido.");
+        }
+
+        try
+        {
+            using var request = await CreateAuthenticatedRequestAsync(
+                HttpMethod.Put,
+                $"api/users/{idUser}/roles",
+                requestDto);
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorMessage = await ExtractErrorMessageAsync(
+                    response,
+                    "No fue posible actualizar los roles del usuario.");
+
+                await _logger.LogWarningAsync(
+                    $"Solicitud PUT api/users/{idUser}/roles rechazada con código {(int)response.StatusCode}.",
+                    nameof(AdmUserStateService));
+
+                return new UserOperationResult<SyncUserRolesResponseDto>(
+                    false,
+                    null,
+                    (int)response.StatusCode,
+                    errorMessage);
+            }
+
+            var data = await response.Content.ReadFromJsonAsync<SyncUserRolesResponseDto>(cancellationToken: cancellationToken);
+            if (data is null)
+            {
+                return new UserOperationResult<SyncUserRolesResponseDto>(
+                    false,
+                    null,
+                    (int)HttpStatusCode.InternalServerError,
+                    "Respuesta vacía del servidor al actualizar los roles del usuario.");
+            }
+
+            if (CanReloadCatalog())
+            {
+                await LoadAsync();
+            }
+
+            return new UserOperationResult<SyncUserRolesResponseDto>(true, data, (int)response.StatusCode, null);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            await _logger.LogErrorAsync(
+                $"Error inesperado al actualizar roles en api/users/{idUser}/roles.",
+                ex,
+                nameof(AdmUserStateService));
+
+            return new UserOperationResult<SyncUserRolesResponseDto>(
+                false,
+                null,
+                (int)HttpStatusCode.InternalServerError,
+                "Ocurrió un error al actualizar los roles del usuario.");
+        }
+    }
+
     public void SetModuleCodename(string? codename)
     {
         var normalized = codename?.Trim() ?? string.Empty;

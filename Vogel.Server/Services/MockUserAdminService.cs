@@ -1035,6 +1035,180 @@ public sealed class MockUserAdminService : IUserAdminProviderService
         }
     }
 
+    public async Task<UserAdminAssignableRolesResult> ListAssignableRolesAsync(
+        string token,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new UserAdminAssignableRolesResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        var result = await _mockDataService.GetAssignableRolesAsync(_configuredSystemId);
+        if (!result.Success || result.Data is null)
+        {
+            return new UserAdminAssignableRolesResult(
+                false,
+                result.StatusCode,
+                null,
+                new BackendErrorDto(result.StatusCode, result.ErrorMessage ?? "Error al consultar los roles asignables del sistema."));
+        }
+
+        return new UserAdminAssignableRolesResult(true, StatusCodes.Status200OK, result.Data, null);
+    }
+
+    public async Task<UserAdminRolesResult> GetUserRolesAsync(
+        string token,
+        int idUser,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new UserAdminRolesResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        if (idUser <= 0)
+        {
+            return new UserAdminRolesResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
+        }
+
+        await EnsureInitializedAsync(cancellationToken);
+
+        UserAdminItemDto? userSnapshot;
+        List<int> linkedSystems;
+        await _syncLock.WaitAsync(cancellationToken);
+        try
+        {
+            userSnapshot = _users.FirstOrDefault(u => u.IdUser == idUser);
+            linkedSystems = _userSystemLinks
+                .Where(l => l.IdUser == idUser)
+                .Select(l => l.IdSystem)
+                .ToList();
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+
+        if (userSnapshot is not null)
+        {
+            await _mockDataService.UpsertAdminUserAsync(CloneItem(userSnapshot), linkedSystems);
+        }
+
+        var result = await _mockDataService.GetUserRolesAsync(idUser, _configuredSystemId);
+        if (!result.Success || result.Data is null)
+        {
+            return new UserAdminRolesResult(
+                false,
+                result.StatusCode,
+                null,
+                new BackendErrorDto(result.StatusCode, result.ErrorMessage ?? "Error al consultar los roles del usuario."));
+        }
+
+        return new UserAdminRolesResult(true, StatusCodes.Status200OK, result.Data, null);
+    }
+
+    public async Task<UserAdminSyncRolesResult> SyncUserRolesAsync(
+        string token,
+        int idUser,
+        SyncUserRolesRequestDto request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new UserAdminSyncRolesResult(
+                false,
+                StatusCodes.Status401Unauthorized,
+                null,
+                new BackendErrorDto(StatusCodes.Status401Unauthorized, "Token de sesión no proporcionado."));
+        }
+
+        if (idUser <= 0)
+        {
+            return new UserAdminSyncRolesResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "El identificador del usuario debe ser mayor a 0."));
+        }
+
+        if (request is null)
+        {
+            return new UserAdminSyncRolesResult(
+                false,
+                StatusCodes.Status400BadRequest,
+                null,
+                new BackendErrorDto(StatusCodes.Status400BadRequest, "La solicitud de sincronización de roles es obligatoria."));
+        }
+
+        await EnsureInitializedAsync(cancellationToken);
+
+        UserAdminItemDto? userSnapshot;
+        List<int> linkedSystems;
+        await _syncLock.WaitAsync(cancellationToken);
+        try
+        {
+            userSnapshot = _users.FirstOrDefault(u => u.IdUser == idUser);
+            linkedSystems = _userSystemLinks
+                .Where(l => l.IdUser == idUser)
+                .Select(l => l.IdSystem)
+                .ToList();
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+
+        if (userSnapshot is not null)
+        {
+            await _mockDataService.UpsertAdminUserAsync(CloneItem(userSnapshot), linkedSystems);
+        }
+
+        var result = await _mockDataService.SyncUserRolesAsync(idUser, _configuredSystemId, request);
+        if (!result.Success || result.Data is null)
+        {
+            return new UserAdminSyncRolesResult(
+                false,
+                result.StatusCode,
+                null,
+                new BackendErrorDto(result.StatusCode, result.ErrorMessage ?? "No fue posible sincronizar los roles del usuario."));
+        }
+
+        if (result.Data.AddedCount > 0)
+        {
+            await _syncLock.WaitAsync(cancellationToken);
+            try
+            {
+                _userSystemLinks.Add((idUser, _configuredSystemId));
+            }
+            finally
+            {
+                _syncLock.Release();
+            }
+        }
+
+        _logger.LogInformation(
+            "Sincronización de roles exitosa para usuario {UserId} en proveedor Mock BFF (sistema: {SystemId}, agregados: {AddedCount}, removidos: {RemovedCount}).",
+            idUser,
+            _configuredSystemId,
+            result.Data.AddedCount,
+            result.Data.RemovedCount);
+
+        return new UserAdminSyncRolesResult(true, StatusCodes.Status200OK, result.Data, null);
+    }
+
     private UserSystemsResponseDto BuildUserSystemsSnapshot(int idUser)
     {
         var activeSystems = _systems

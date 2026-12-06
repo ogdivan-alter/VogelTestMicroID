@@ -583,6 +583,146 @@ public sealed class AdmRoleStateService : IAdmRoleStateService
         }
     }
 
+    public async Task<RoleOperationResult<RolePrivilegesTreeResponseDto>> GetRolePrivilegesAsync(
+        int idRole,
+        int? targetSystemId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (idRole <= 0)
+        {
+            return new RoleOperationResult<RolePrivilegesTreeResponseDto>(
+                false,
+                null,
+                (int)HttpStatusCode.BadRequest,
+                "El identificador del rol no es válido.");
+        }
+
+        try
+        {
+            using var request = await CreateAuthenticatedRequestAsync(
+                HttpMethod.Get,
+                AppendSystemQuery($"api/roles/{idRole}/privileges", targetSystemId));
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorMessage = await ExtractErrorMessageAsync(
+                    response,
+                    "No fue posible consultar los privilegios del rol.");
+
+                await _logger.LogWarningAsync(
+                    $"Consulta a api/roles/{idRole}/privileges rechazada con código {(int)response.StatusCode}.",
+                    nameof(AdmRoleStateService));
+
+                return new RoleOperationResult<RolePrivilegesTreeResponseDto>(
+                    false,
+                    null,
+                    (int)response.StatusCode,
+                    errorMessage);
+            }
+
+            var data = await response.Content.ReadFromJsonAsync<RolePrivilegesTreeResponseDto>(cancellationToken: cancellationToken);
+            if (data is null)
+            {
+                return new RoleOperationResult<RolePrivilegesTreeResponseDto>(
+                    false,
+                    null,
+                    (int)HttpStatusCode.InternalServerError,
+                    "Respuesta vacía del servidor al consultar los privilegios del rol.");
+            }
+
+            return new RoleOperationResult<RolePrivilegesTreeResponseDto>(true, data, (int)response.StatusCode, null);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            await _logger.LogErrorAsync(
+                $"Error inesperado al consultar api/roles/{idRole}/privileges.",
+                ex,
+                nameof(AdmRoleStateService));
+
+            return new RoleOperationResult<RolePrivilegesTreeResponseDto>(
+                false,
+                null,
+                (int)HttpStatusCode.InternalServerError,
+                "Ocurrió un error al consultar los privilegios del rol.");
+        }
+    }
+
+    public async Task<RoleOperationResult<SyncRolePrivilegesResponseDto>> SyncRolePrivilegesAsync(
+        int idRole,
+        SyncRolePrivilegesRequestDto requestDto,
+        int? targetSystemId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (idRole <= 0)
+        {
+            return new RoleOperationResult<SyncRolePrivilegesResponseDto>(
+                false,
+                null,
+                (int)HttpStatusCode.BadRequest,
+                "El identificador del rol no es válido.");
+        }
+
+        try
+        {
+            using var request = await CreateAuthenticatedRequestAsync(
+                HttpMethod.Put,
+                AppendSystemQuery($"api/roles/{idRole}/privileges", targetSystemId),
+                requestDto);
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorMessage = await ExtractErrorMessageAsync(
+                    response,
+                    "No fue posible actualizar los privilegios del rol.");
+
+                await _logger.LogWarningAsync(
+                    $"Solicitud PUT api/roles/{idRole}/privileges rechazada con código {(int)response.StatusCode}.",
+                    nameof(AdmRoleStateService));
+
+                return new RoleOperationResult<SyncRolePrivilegesResponseDto>(
+                    false,
+                    null,
+                    (int)response.StatusCode,
+                    errorMessage);
+            }
+
+            var data = await response.Content.ReadFromJsonAsync<SyncRolePrivilegesResponseDto>(cancellationToken: cancellationToken);
+            if (data is null)
+            {
+                return new RoleOperationResult<SyncRolePrivilegesResponseDto>(
+                    false,
+                    null,
+                    (int)HttpStatusCode.InternalServerError,
+                    "Respuesta vacía del servidor al actualizar los privilegios del rol.");
+            }
+
+            return new RoleOperationResult<SyncRolePrivilegesResponseDto>(true, data, (int)response.StatusCode, null);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            await _logger.LogErrorAsync(
+                $"Error inesperado al actualizar privilegios en api/roles/{idRole}/privileges.",
+                ex,
+                nameof(AdmRoleStateService));
+
+            return new RoleOperationResult<SyncRolePrivilegesResponseDto>(
+                false,
+                null,
+                (int)HttpStatusCode.InternalServerError,
+                "Ocurrió un error al actualizar los privilegios del rol.");
+        }
+    }
+
     public void SetModuleCodename(string? codename)
     {
         var normalized = codename?.Trim() ?? string.Empty;

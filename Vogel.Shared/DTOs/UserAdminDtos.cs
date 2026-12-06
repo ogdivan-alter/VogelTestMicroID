@@ -575,3 +575,108 @@ public sealed class SyncUserSystemsResponseDto
 
     public List<UserSystemAssignmentItemDto> Available { get; set; } = new();
 }
+
+/// <summary>
+/// Representa un rol activo dentro del diálogo "Ver Roles" (asignado o disponible para un usuario en un sistema).
+/// </summary>
+public sealed class UserRoleAssignmentItemDto
+{
+    public int IdRole { get; set; }
+
+    public int IdSystem { get; set; }
+
+    public string Codename { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    public string? Description { get; set; }
+
+    public bool IsAdmin { get; set; }
+
+    public string Status { get; set; } = "A";
+}
+
+/// <summary>
+/// Respuesta del BFF con los roles activos asignados y disponibles para un usuario en el sistema de sesión.
+/// </summary>
+public sealed class UserRolesResponseDto
+{
+    public int IdUser { get; set; }
+
+    public int IdSystem { get; set; }
+
+    public List<UserRoleAssignmentItemDto> Assigned { get; set; } = new();
+
+    public List<UserRoleAssignmentItemDto> Available { get; set; } = new();
+}
+
+/// <summary>
+/// Solicitud para sincronizar las asignaciones de roles activos de un usuario desde el diálogo "Ver Roles".
+/// </summary>
+public sealed class SyncUserRolesRequestDto : IValidatableObject
+{
+    public const int MaxRolesPerSync = 200;
+
+    public List<int> AssociateRoleIds { get; set; } = new();
+
+    public List<int> DisassociateRoleIds { get; set; } = new();
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        var associateIds = AssociateRoleIds ?? new List<int>();
+        var disassociateIds = DisassociateRoleIds ?? new List<int>();
+
+        if (associateIds.Count == 0 && disassociateIds.Count == 0)
+        {
+            yield return new ValidationResult(
+                "Debe seleccionar al menos un rol para asignar o desasignar.",
+                new[] { nameof(AssociateRoleIds), nameof(DisassociateRoleIds) });
+        }
+
+        if (associateIds.Count + disassociateIds.Count > MaxRolesPerSync)
+        {
+            yield return new ValidationResult(
+                $"No se pueden sincronizar más de {MaxRolesPerSync} cambios de roles en una sola operación.",
+                new[] { nameof(AssociateRoleIds), nameof(DisassociateRoleIds) });
+        }
+
+        if (associateIds.Any(id => id <= 0))
+        {
+            yield return new ValidationResult(
+                "Los roles seleccionados para asignar no son válidos.",
+                new[] { nameof(AssociateRoleIds) });
+        }
+
+        if (disassociateIds.Any(id => id <= 0))
+        {
+            yield return new ValidationResult(
+                "Los roles seleccionados para desasignar no son válidos.",
+                new[] { nameof(DisassociateRoleIds) });
+        }
+
+        if (associateIds.Intersect(disassociateIds).Any())
+        {
+            yield return new ValidationResult(
+                "No es posible asignar y desasignar el mismo rol en la misma operación.",
+                new[] { nameof(AssociateRoleIds), nameof(DisassociateRoleIds) });
+        }
+    }
+}
+
+/// <summary>
+/// Respuesta del BFF tras sincronizar las asignaciones de roles activos de un usuario.
+/// </summary>
+public sealed class SyncUserRolesResponseDto
+{
+    public int IdUser { get; set; }
+
+    public int IdSystem { get; set; }
+
+    public List<UserRoleAssignmentItemDto> Assigned { get; set; } = new();
+
+    public List<UserRoleAssignmentItemDto> Available { get; set; } = new();
+
+    public int AddedCount { get; set; }
+
+    public int RemovedCount { get; set; }
+}

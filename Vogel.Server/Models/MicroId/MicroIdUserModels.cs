@@ -225,3 +225,61 @@ public sealed record MicroIdListUserRolesResponse(
     [property: JsonPropertyName("id_user")] int IdUser,
     [property: JsonPropertyName("items")] IReadOnlyList<MicroIdUserRoleItemResponse> Items,
     [property: JsonPropertyName("total")] int Total);
+
+/// <summary>
+/// Filtro opcional para POST /user/oplistrole en MicroID.
+/// </summary>
+public sealed record MicroIdOpListUserRolesFilter(
+    [property: JsonPropertyName("is_admin")] bool? IsAdmin = null,
+    [property: JsonPropertyName("search")] string? Search = null);
+
+/// <summary>
+/// Payload de solicitud para POST /user/oplistrole en MicroID (roles activos del sistema no asignados al usuario).
+/// </summary>
+public sealed record MicroIdOpListUserRolesRequest(
+    [property: JsonPropertyName("id_system")] int IdSystem,
+    [property: JsonPropertyName("id_user")] int IdUser,
+    [property: JsonPropertyName("filter")] MicroIdOpListUserRolesFilter? Filter = null);
+
+/// <summary>
+/// Respuesta de POST /user/oplistrole en MicroID.
+/// </summary>
+public sealed record MicroIdOpListUserRolesResponse(
+    [property: JsonPropertyName("id_system")] int IdSystem,
+    [property: JsonPropertyName("id_user")] int IdUser,
+    [property: JsonPropertyName("items")] IReadOnlyList<MicroIdRoleDetailResponse> Items,
+    [property: JsonPropertyName("total")] int Total);
+
+/// <summary>
+/// Payload de solicitud para POST /user/addrole en MicroID.
+/// </summary>
+public sealed record MicroIdAddRoleToUserRequest(
+    [property: JsonPropertyName("id_system")] int IdSystem,
+    [property: JsonPropertyName("id_user")] int IdUser,
+    [property: JsonPropertyName("id_roles")] IReadOnlyList<int> IdRoles);
+
+/// <summary>
+/// Respuesta de POST /user/addrole en MicroID.
+/// </summary>
+public sealed record MicroIdAddRoleToUserResponse(
+    [property: JsonPropertyName("id_system")] int IdSystem,
+    [property: JsonPropertyName("id_user")] int IdUser,
+    [property: JsonPropertyName("assigned_roles")] IReadOnlyList<int> AssignedRoles,
+    [property: JsonPropertyName("omitted_roles")] IReadOnlyList<int> OmittedRoles);
+
+/// <summary>
+/// Payload de solicitud para POST /user/removerole en MicroID.
+/// </summary>
+public sealed record MicroIdRemoveRoleFromUserRequest(
+    [property: JsonPropertyName("id_system")] int IdSystem,
+    [property: JsonPropertyName("id_user")] int IdUser,
+    [property: JsonPropertyName("id_roles")] IReadOnlyList<int> IdRoles,
+    [property: JsonPropertyName("del_description")] string? DelDescription = null);
+
+/// <summary>
+/// Respuesta de POST /user/removerole en MicroID.
+/// </summary>
+public sealed record MicroIdRemoveRoleFromUserResponse(
+    [property: JsonPropertyName("id_system")] int IdSystem,
+    [property: JsonPropertyName("id_user")] int IdUser,
+    [property: JsonPropertyName("removed_roles")] IReadOnlyList<int> RemovedRoles);

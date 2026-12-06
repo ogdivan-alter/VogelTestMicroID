@@ -39,6 +39,7 @@ public partial class AdmRoleForm : ComponentBase, IDisposable
     protected bool LoadFailed { get; private set; }
     protected bool ShowDeactivateConfirm { get; private set; }
     protected bool ShowExitConfirm { get; private set; }
+    protected bool IsPrivilegesModalOpen { get; private set; }
 
     protected string? SuccessMessage { get; private set; }
     protected string? ErrorMessage { get; private set; }
@@ -85,6 +86,17 @@ public partial class AdmRoleForm : ComponentBase, IDisposable
     protected bool CanSubmitForm => !LoadFailed && !IsDeactivated && (IsEditMode ? CanModify : CanCreate);
 
     protected bool CanShowDeactivateSection => IsEditMode && CanDelete && !IsDeactivated && !LoadFailed;
+
+    protected bool CanShowViewPrivilegesButton =>
+        IsEditMode &&
+        IdRole > 0 &&
+        SessionState.IsSystemAdmin &&
+        CanModify &&
+        !IsDeactivated &&
+        !LoadFailed &&
+        string.Equals(Status, "A", StringComparison.OrdinalIgnoreCase);
+
+    protected int? TargetSystemIdForPrivileges => EffectiveIdSystem > 0 ? EffectiveIdSystem : null;
 
     protected bool IsRouteAuthorized =>
         SessionState.IsAuthenticated &&
@@ -495,6 +507,32 @@ public partial class AdmRoleForm : ComponentBase, IDisposable
     protected void ClearSuccessMessage() => SuccessMessage = null;
 
     protected void ClearErrorMessage() => ErrorMessage = null;
+
+    protected void OpenPrivilegesModal()
+    {
+        if (!CanShowViewPrivilegesButton || IsSaving || IsDeactivating)
+        {
+            return;
+        }
+
+        ErrorMessage = null;
+        IsPrivilegesModalOpen = true;
+    }
+
+    protected void ClosePrivilegesModal()
+    {
+        IsPrivilegesModalOpen = false;
+    }
+
+    protected void HandlePrivilegesSaved(string message)
+    {
+        IsPrivilegesModalOpen = false;
+        if (!string.IsNullOrWhiteSpace(message))
+        {
+            SuccessMessage = message;
+            ErrorMessage = null;
+        }
+    }
 
     protected bool HasFieldError(string fieldName) => _fieldErrors.ContainsKey(fieldName);
 

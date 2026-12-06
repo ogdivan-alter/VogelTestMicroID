@@ -93,6 +93,33 @@ public sealed record UserAdminSyncSystemsResult(
     BackendErrorDto? Error);
 
 /// <summary>
+/// Resultado normalizado de la consulta de roles activos asignables del sistema actual en el BFF.
+/// </summary>
+public sealed record UserAdminAssignableRolesResult(
+    bool Success,
+    int StatusCode,
+    List<UserRoleAssignmentItemDto>? Data,
+    BackendErrorDto? Error);
+
+/// <summary>
+/// Resultado normalizado de la consulta de roles activos asignados y disponibles de un usuario en el BFF.
+/// </summary>
+public sealed record UserAdminRolesResult(
+    bool Success,
+    int StatusCode,
+    UserRolesResponseDto? Data,
+    BackendErrorDto? Error);
+
+/// <summary>
+/// Resultado normalizado de la sincronización de roles activos asignados y disponibles de un usuario en el BFF.
+/// </summary>
+public sealed record UserAdminSyncRolesResult(
+    bool Success,
+    int StatusCode,
+    SyncUserRolesResponseDto? Data,
+    BackendErrorDto? Error);
+
+/// <summary>
 /// Abstracción genérica de proveedor para administración de usuarios del sistema configurado en el BFF.
 /// Permite intercambiar la fuente de datos (MicroID Api, Mock) sin acoplar el controlador.
 /// </summary>
@@ -158,5 +185,20 @@ public interface IUserAdminProviderService
         string token,
         int idUser,
         SyncUserSystemsRequestDto request,
+        CancellationToken cancellationToken = default);
+
+    Task<UserAdminAssignableRolesResult> ListAssignableRolesAsync(
+        string token,
+        CancellationToken cancellationToken = default);
+
+    Task<UserAdminRolesResult> GetUserRolesAsync(
+        string token,
+        int idUser,
+        CancellationToken cancellationToken = default);
+
+    Task<UserAdminSyncRolesResult> SyncUserRolesAsync(
+        string token,
+        int idUser,
+        SyncUserRolesRequestDto request,
         CancellationToken cancellationToken = default);
 }

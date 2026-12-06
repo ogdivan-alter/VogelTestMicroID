@@ -1,0 +1,257 @@
+@namespace Vogel.Client.Pages.TreeWork.AdmTools.AdmSecurity.AdmRole
+
+<div class="adm-role-privs-overlay"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="adm-role-privs-title"
+     tabindex="-1"
+     @onkeydown="HandleKeyDownAsync">
+    <div class="adm-role-privs-modal" @onclick:stopPropagation="true">
+        <div class="adm-role-privs-header">
+            <div class="adm-role-privs-header__title-wrap">
+                <img src="icons/privileges.svg" alt="" aria-hidden="true" class="adm-role-privs-header__icon" />
+                <div>
+                    <h2 id="adm-role-privs-title" class="adm-role-privs-header__title">Privilegios del Rol</h2>
+                    @if (!string.IsNullOrWhiteSpace(HeaderSubtitle))
+                    {
+                        <span class="adm-role-privs-header__subtitle">@HeaderSubtitle</span>
+                    }
+                </div>
+            </div>
+            <button type="button"
+                    id="btnCloseRolePrivilegesModal"
+                    class="adm-role-privs-close"
+                    title="Cerrar"
+                    aria-label="Cerrar diálogo de privilegios"
+                    disabled="@IsSaving"
+                    @onclick="HandleCloseAsync">
+                &times;
+            </button>
+        </div>
+
+        <div class="adm-role-privs-body">
+            @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+            {
+                <div id="rolePrivsErrorAlert" class="vogel-form-alert-error adm-role-privs-alert" role="alert">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="12" y1="8" x2="12" y2="12"></line>
+                        <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                    </svg>
+                    <span>@ErrorMessage</span>
+                </div>
+            }
+
+            @if (CanReparent)
+            {
+                <div id="rolePrivsReparentNotice" class="adm-role-privs-notice" role="note">
+                    <strong>Jerarquía global:</strong> Arrastrar un privilegio hacia otro nodo o hacia la raíz actualiza la jerarquía del catálogo del sistema para todos los roles al pulsar <em>Aceptar cambios</em>.
+                </div>
+            }
+
+            @if (IsLoading)
+            {
+                <div class="vogel-form-loading" role="status" aria-live="polite">
+                    <span class="vogel-spinner-small"></span>
+                    <span>Cargando árbol de privilegios del sistema...</span>
+                </div>
+            }
+            else
+            {
+                <div class="adm-role-privs-grid">
+                    <!-- Panel Izquierdo: Árbol de Privilegios -->
+                    <section class="adm-role-privs-panel" aria-labelledby="heading-priv-tree">
+                        <div class="adm-role-privs-panel__header">
+                            <h3 id="heading-priv-tree" class="adm-role-privs-panel__title">Árbol de Privilegios</h3>
+                            <span class="adm-role-privs-panel__count">@AssignedCount / @TotalCount asociados</span>
+                        </div>
+
+                        <div class="adm-role-privs-panel__search">
+                            <input id="txtFilterRolePrivileges"
+                                   type="text"
+                                   class="vogel-form-input"
+                                   placeholder="Filtrar privilegios por título o código..."
+                                   value="@SearchFilter"
+                                   @oninput="HandleSearchFilterInput"
+                                   disabled="@IsSaving" />
+                        </div>
+
+                        @if (CanReparent)
+                        {
+                            <div id="dropZoneRoot"
+                                 class="adm-role-privs-root-drop @(IsRootDragOver ? "adm-role-privs-root-drop--active" : string.Empty)"
+                                 @ondragover="HandleRootDragOver"
+                                 @ondragover:preventDefault="true"
+                                 @ondragleave="HandleRootDragLeave"
+                                 @ondrop="HandleDropOnRootAsync">
+                                Soltar aquí para mover a la Raíz (sin padre)
+                            </div>
+                        }
+
+                        <div class="adm-role-privs-tree-wrap" role="tree" aria-label="Árbol de privilegios del sistema">
+                            @if (RootNodes.Count == 0)
+                            {
+                                <div class="adm-role-privs-empty">No hay privilegios activos para mostrar.</div>
+                            }
+                            else
+                            {
+                                <ul class="adm-role-tree-root">
+                                    @foreach (var root in RootNodes)
+                                    {
+                                        <RolePrivilegeTreeNode Node="@root"
+                                                               SelectedPrivilegeId="@SelectedPrivilegeId"
+                                                               DraggedPrivilegeId="@DraggedPrivilegeId"
+                                                               CanModify="@CanModify"
+                                                               CanReparent="@CanReparent"
+                                                               IsSaving="@IsSaving"
+                                                               OnToggleAssign="HandleToggleAssign"
+                                                               OnSelectNode="HandleSelectNode"
+                                                               OnDragStartNode="HandleDragStartNode"
+                                                               OnDragEndNode="HandleDragEndNode"
+                                                               OnDropOnNode="HandleDropOnNode" />
+                                    }
+                                </ul>
+                            }
+                        </div>
+                    </section>
+
+                    <!-- Panel Derecho: Permisos Granulares -->
+                    <section class="adm-role-privs-panel" aria-labelledby="heading-priv-granular">
+                        <div class="adm-role-privs-panel__header">
+                            <h3 id="heading-priv-granular" class="adm-role-privs-panel__title">Permisos Granulares</h3>
+                        </div>
+
+                        @if (SelectedNode is null)
+                        {
+                            <div class="adm-role-privs-empty-detail">
+                                Seleccione un privilegio del árbol para visualizar o editar sus permisos granulares.
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="adm-role-privs-detail">
+                                <div class="adm-role-privs-detail__meta">
+                                    <div class="adm-role-privs-detail__title">@SelectedNode.Title</div>
+                                    <div class="adm-role-privs-detail__sub">
+                                        <span><strong>Código:</strong> @SelectedNode.Codename</span>
+                                        <span><strong>Grupo:</strong> @SelectedNode.GroupName</span>
+                                        <span><strong>Acción:</strong> @SelectedNode.Action</span>
+                                        <span><strong>Padre:</strong> @GetParentDisplayName(SelectedNode)</span>
+                                    </div>
+                                </div>
+
+                                @if (!SelectedNode.IsAssigned)
+                                {
+                                    <div id="privNotAssignedNotice" class="adm-role-privs-unassigned-note">
+                                        Este privilegio no está asociado al rol. Marque su casilla en el árbol para asociarlo y habilitar la edición de permisos.
+                                    </div>
+                                }
+
+                                <div class="adm-role-privs-permissions" role="group" aria-label="Matriz de permisos granulares">
+                                    <label class="adm-role-privs-perm-item">
+                                        <input id="chkPermRead"
+                                               type="checkbox"
+                                               checked="@SelectedNode.Access.Read"
+                                               disabled="@(!CanEditSelectedPermissions)"
+                                               @onchange="@(e => UpdatePermission(p => p with { Read = e.Value is bool b && b }))" />
+                                        <span>Consultar</span>
+                                    </label>
+                                    <label class="adm-role-privs-perm-item">
+                                        <input id="chkPermCreate"
+                                               type="checkbox"
+                                               checked="@SelectedNode.Access.Create"
+                                               disabled="@(!CanEditSelectedPermissions)"
+                                               @onchange="@(e => UpdatePermission(p => p with { Create = e.Value is bool b && b }))" />
+                                        <span>Crear</span>
+                                    </label>
+                                    <label class="adm-role-privs-perm-item">
+                                        <input id="chkPermModify"
+                                               type="checkbox"
+                                               checked="@SelectedNode.Access.Modify"
+                                               disabled="@(!CanEditSelectedPermissions)"
+                                               @onchange="@(e => UpdatePermission(p => p with { Modify = e.Value is bool b && b }))" />
+                                        <span>Modificar</span>
+                                    </label>
+                                    <label class="adm-role-privs-perm-item">
+                                        <input id="chkPermDelete"
+                                               type="checkbox"
+                                               checked="@SelectedNode.Access.Delete"
+                                               disabled="@(!CanEditSelectedPermissions)"
+                                               @onchange="@(e => UpdatePermission(p => p with { Delete = e.Value is bool b && b }))" />
+                                        <span>Eliminar</span>
+                                    </label>
+                                    <label class="adm-role-privs-perm-item">
+                                        <input id="chkPermValidate"
+                                               type="checkbox"
+                                               checked="@SelectedNode.Access.Validate"
+                                               disabled="@(!CanEditSelectedPermissions)"
+                                               @onchange="@(e => UpdatePermission(p => p with { Validate = e.Value is bool b && b }))" />
+                                        <span>Validar</span>
+                                    </label>
+                                    <label class="adm-role-privs-perm-item">
+                                        <input id="chkPermExecute"
+                                               type="checkbox"
+                                               checked="@SelectedNode.Access.Execute"
+                                               disabled="@(!CanEditSelectedPermissions)"
+                                               @onchange="@(e => UpdatePermission(p => p with { Execute = e.Value is bool b && b }))" />
+                                        <span>Ejecutar</span>
+                                    </label>
+                                    <label class="adm-role-privs-perm-item">
+                                        <input id="chkPermApprove"
+                                               type="checkbox"
+                                               checked="@SelectedNode.Access.Approve"
+                                               disabled="@(!CanEditSelectedPermissions)"
+                                               @onchange="@(e => UpdatePermission(p => p with { Approve = e.Value is bool b && b }))" />
+                                        <span>Aprobar</span>
+                                    </label>
+                                </div>
+                            </div>
+                        }
+                    </section>
+                </div>
+            }
+        </div>
+
+        <div class="adm-role-privs-footer">
+            <div class="adm-role-privs-footer__summary">
+                @if (!CanModify)
+                {
+                    <span class="adm-role-privs-footer__readonly">Modo solo lectura</span>
+                }
+                else if (HasPendingChanges)
+                {
+                    <span class="adm-role-privs-footer__pending">@PendingSummaryText</span>
+                }
+                else
+                {
+                    <span class="adm-role-privs-footer__neutral">Sin cambios pendientes</span>
+                }
+            </div>
+
+            <div class="adm-role-privs-footer__actions">
+                <button type="button"
+                        id="btnCancelRolePrivilegesModal"
+                        class="vogel-btn-form-cancel"
+                        disabled="@IsSaving"
+                        @onclick="HandleCloseAsync">
+                    @(CanModify ? "Cancelar" : "Cerrar")
+                </button>
+
+                @if (CanModify)
+                {
+                    <button type="button"
+                            id="btnAcceptRolePrivilegeChanges"
+                            class="vogel-btn-form-save"
+                            disabled="@(!CanAcceptChanges)"
+                            @onclick="HandleAcceptChangesAsync">
+                        @if (IsSaving)
+                        {
+                            <span class="vogel-spinner-small"></span>
+                        }
+                        <span>Aceptar cambios</span>
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+</div>

@@ -2937,6 +2937,13 @@ h1:focus { outline: none; }
     justify-content: space-between;
 }
 
+.vogel-form-actions__secondary-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: center;
+}
+
 .vogel-btn-form-secondary {
     background: #1e293b;
     color: #ffffff;

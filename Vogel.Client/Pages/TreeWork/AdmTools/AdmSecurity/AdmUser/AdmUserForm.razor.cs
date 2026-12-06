@@ -64,6 +64,7 @@ public partial class AdmUserForm : ComponentBase, IDisposable
     protected bool ShowReactivateConfirm { get; private set; }
     protected bool ShowExitConfirm { get; private set; }
     protected bool IsSystemsModalOpen { get; private set; }
+    protected bool IsRolesModalOpen { get; private set; }
 
     protected string? SuccessMessage { get; private set; }
     protected string? ErrorMessage { get; private set; }
@@ -90,6 +91,7 @@ public partial class AdmUserForm : ComponentBase, IDisposable
 
     private readonly Dictionary<string, string> _fieldErrors = new(StringComparer.Ordinal);
     private HashSet<int> _pendingCreateSystemIds = new();
+    private HashSet<int> _pendingCreateRoleIds = new();
     private CancellationTokenSource? _searchCts;
     private string? _lastInitializedRouteKey;
 
@@ -155,6 +157,24 @@ public partial class AdmUserForm : ComponentBase, IDisposable
         !IsEditMode && !IsExistingUserSelected && _pendingCreateSystemIds.Count > 0
             ? $"Ver Sistemas ({_pendingCreateSystemIds.Count})"
             : "Ver Sistemas";
+
+    protected bool CanShowViewRolesButton =>
+        SessionState.IsSystemAdmin &&
+        !LoadFailed &&
+        !IsDeactivated &&
+        !IsReadOnlyView &&
+        (IsEditMode ? CanModify : CanCreate);
+
+    protected int RolesModalUserId => IsEditMode ? IdUser : 0;
+
+    protected bool CanModifyRolesModal => IsEditMode ? CanModify : CanCreate;
+
+    protected IReadOnlyCollection<int> PendingCreateRoleIds => _pendingCreateRoleIds;
+
+    protected string ViewRolesButtonText =>
+        !IsEditMode && _pendingCreateRoleIds.Count > 0
+            ? $"Ver Roles ({_pendingCreateRoleIds.Count})"
+            : "Ver Roles";
 
     protected bool IsRouteAuthorized =>
         SessionState.IsAuthenticated &&
@@ -223,6 +243,7 @@ public partial class AdmUserForm : ComponentBase, IDisposable
         ShowReactivateConfirm = false;
         ShowExitConfirm = false;
         IsSystemsModalOpen = false;
+        IsRolesModalOpen = false;
         DelDescription = string.Empty;
         Password = string.Empty;
         LoadFailed = false;
@@ -380,6 +401,7 @@ public partial class AdmUserForm : ComponentBase, IDisposable
 
         CancelPendingSearch();
         IsSystemsModalOpen = false;
+        IsRolesModalOpen = false;
         ShowReactivateConfirm = false;
         ErrorMessage = null;
         SuccessMessage = null;
@@ -480,6 +502,7 @@ public partial class AdmUserForm : ComponentBase, IDisposable
         ShowPredictiveDropdown = false;
         ShowReactivateConfirm = false;
         _pendingCreateSystemIds.Clear();
+        _pendingCreateRoleIds.Clear();
         _fieldErrors.Clear();
     }
 
@@ -564,7 +587,8 @@ public partial class AdmUserForm : ComponentBase, IDisposable
                     return;
                 }
 
-                SuccessMessage = $"Usuario '{result.Data.Username}' creado y vinculado exitosamente (ID: {result.Data.IdUser}).";
+                var baseSuccessMessage = $"Usuario '{result.Data.Username}' creado y vinculado exitosamente (ID: {result.Data.IdUser}).";
+                await AssignPendingRolesAfterCreateAsync(result.Data.IdUser, baseSuccessMessage);
                 ResetCreateFormFields();
             }
             else
@@ -676,9 +700,10 @@ public partial class AdmUserForm : ComponentBase, IDisposable
 
             var enrolledUsername = Username;
             ShowReactivateConfirm = false;
-            SuccessMessage = result.Data.Reactivated
+            var baseSuccessMessage = result.Data.Reactivated
                 ? $"Usuario '{enrolledUsername}' reactivado, actualizado y asociado exitosamente al sistema actual (ID: {result.Data.IdUser})."
                 : $"Usuario '{enrolledUsername}' actualizado y asociado exitosamente al sistema actual (ID: {result.Data.IdUser}).";
+            await AssignPendingRolesAfterCreateAsync(result.Data.IdUser, baseSuccessMessage);
             ResetCreateFormFields();
         }
         finally
@@ -701,6 +726,7 @@ public partial class AdmUserForm : ComponentBase, IDisposable
     protected void CloseSystemsModal()
     {
         IsSystemsModalOpen = false;
+        IsRolesModalOpen = false;
     }
 
     protected void HandleSystemsSaved(string message)
@@ -717,6 +743,71 @@ public partial class AdmUserForm : ComponentBase, IDisposable
         _pendingCreateSystemIds = selectedSystemIds is null
             ? new HashSet<int>()
             : new HashSet<int>(selectedSystemIds.Where(id => id > 0));
+    }
+
+    protected void OpenRolesModal()
+    {
+        if (!CanShowViewRolesButton || IsSaving || IsDeactivating)
+        {
+            return;
+        }
+
+        ErrorMessage = null;
+        IsRolesModalOpen = true;
+    }
+
+    protected void CloseRolesModal()
+    {
+        IsRolesModalOpen = false;
+    }
+
+    protected void HandleRolesSaved(string message)
+    {
+        IsRolesModalOpen = false;
+        if (!string.IsNullOrWhiteSpace(message))
+        {
+            SuccessMessage = message;
+            ErrorMessage = null;
+        }
+    }
+
+    protected void HandleDraftRolesConfirmed(IReadOnlyCollection<int> selectedRoleIds)
+    {
+        _pendingCreateRoleIds = selectedRoleIds is null
+            ? new HashSet<int>()
+            : new HashSet<int>(selectedRoleIds.Where(id => id > 0));
+        IsRolesModalOpen = false;
+    }
+
+    private async Task AssignPendingRolesAfterCreateAsync(int idUser, string baseSuccessMessage)
+    {
+        if (!CanShowViewRolesButton || _pendingCreateRoleIds.Count == 0)
+        {
+            SuccessMessage = baseSuccessMessage;
+            return;
+        }
+
+        var roleSyncResult = await AdmUserState.SyncUserRolesAsync(
+            idUser,
+            new SyncUserRolesRequestDto
+            {
+                AssociateRoleIds = _pendingCreateRoleIds.OrderBy(id => id).ToList()
+            });
+
+        if (!roleSyncResult.Success)
+        {
+            if (roleSyncResult.StatusCode == (int)HttpStatusCode.Unauthorized)
+            {
+                await HandleUnauthorizedAsync();
+                return;
+            }
+
+            SuccessMessage = baseSuccessMessage;
+            ErrorMessage = $"El usuario (ID: {idUser}) fue guardado, pero falló la asignación inicial de roles: {roleSyncResult.ErrorMessage ?? "Error inesperado."}";
+            return;
+        }
+
+        SuccessMessage = $"{baseSuccessMessage} Roles asignados: {roleSyncResult.Data?.AddedCount ?? _pendingCreateRoleIds.Count}.";
     }
 
     protected void RequestDeactivateConfirmation()
@@ -790,6 +881,7 @@ public partial class AdmUserForm : ComponentBase, IDisposable
 
             IsDeactivated = true;
             IsSystemsModalOpen = false;
+        IsRolesModalOpen = false;
             ShowDeactivateConfirm = false;
             ShowExitConfirm = false;
 
@@ -805,6 +897,7 @@ public partial class AdmUserForm : ComponentBase, IDisposable
     {
         Password = string.Empty;
         IsSystemsModalOpen = false;
+        IsRolesModalOpen = false;
         CancelPendingSearch();
         AdmUserState.ClearSelectedEditId();
         await SecureStorage.ClearAsync();
@@ -833,6 +926,7 @@ public partial class AdmUserForm : ComponentBase, IDisposable
         Password = string.Empty;
         ShowExitConfirm = false;
         IsSystemsModalOpen = false;
+        IsRolesModalOpen = false;
         CancelPendingSearch();
         AdmUserState.ClearSelectedEditId();
         NavigationManager.NavigateTo("/admsec/user");

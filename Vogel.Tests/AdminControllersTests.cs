@@ -649,6 +649,18 @@ public class AdminControllersTests
             TotalCalls++;
             return Task.FromResult(new ReactivateRoleResult(true, 200, new ReactivateRoleResponseDto { IdRole = idRole, Status = "A" }, null));
         }
+
+        public Task<RolePrivilegesTreeResult> GetRolePrivilegesTreeAsync(string token, int idRole, CancellationToken cancellationToken = default, int? targetSystemId = null)
+        {
+            TotalCalls++;
+            return Task.FromResult(new RolePrivilegesTreeResult(true, 200, new RolePrivilegesTreeResponseDto { IdRole = idRole }, null));
+        }
+
+        public Task<SyncRolePrivilegesResult> SyncRolePrivilegesAsync(string token, int idRole, SyncRolePrivilegesRequestDto request, CancellationToken cancellationToken = default, int? targetSystemId = null)
+        {
+            TotalCalls++;
+            return Task.FromResult(new SyncRolePrivilegesResult(true, 200, new SyncRolePrivilegesResponseDto { IdRole = idRole }, null));
+        }
     }
 
     private sealed class StubUserProvider : IUserAdminProviderService
@@ -713,6 +725,24 @@ public class AdminControllersTests
         {
             TotalCalls++;
             return Task.FromResult(new UserAdminSyncSystemsResult(true, 200, new SyncUserSystemsResponseDto { IdUser = idUser }, null));
+        }
+
+        public Task<UserAdminAssignableRolesResult> ListAssignableRolesAsync(string token, CancellationToken cancellationToken = default)
+        {
+            TotalCalls++;
+            return Task.FromResult(new UserAdminAssignableRolesResult(true, 200, new List<UserRoleAssignmentItemDto>(), null));
+        }
+
+        public Task<UserAdminRolesResult> GetUserRolesAsync(string token, int idUser, CancellationToken cancellationToken = default)
+        {
+            TotalCalls++;
+            return Task.FromResult(new UserAdminRolesResult(true, 200, new UserRolesResponseDto { IdUser = idUser }, null));
+        }
+
+        public Task<UserAdminSyncRolesResult> SyncUserRolesAsync(string token, int idUser, SyncUserRolesRequestDto request, CancellationToken cancellationToken = default)
+        {
+            TotalCalls++;
+            return Task.FromResult(new UserAdminSyncRolesResult(true, 200, new SyncUserRolesResponseDto { IdUser = idUser }, null));
         }
     }
 }

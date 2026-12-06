@@ -440,19 +440,36 @@
                         </div>
                     }
 
-                    @if (CanSubmitForm || CanShowViewSystemsButton)
+                    @if (CanSubmitForm || CanShowViewSystemsButton || CanShowViewRolesButton)
                     {
-                        <div class="vogel-form-actions @(CanShowViewSystemsButton ? "vogel-form-actions--split" : string.Empty)">
-                            @if (CanShowViewSystemsButton)
+                        <div class="vogel-form-actions @((CanShowViewSystemsButton || CanShowViewRolesButton) ? "vogel-form-actions--split" : string.Empty)">
+                            @if (CanShowViewSystemsButton || CanShowViewRolesButton)
                             {
-                                <button type="button"
-                                        id="btnViewUserSystems"
-                                        class="vogel-btn-form-secondary"
-                                        @onclick="OpenSystemsModal"
-                                        disabled="@(IsSaving || IsDeactivating)">
-                                    <img src="icons/systems.svg" alt="" aria-hidden="true" class="vogel-btn-form-secondary__icon" />
-                                    <span>@ViewSystemsButtonText</span>
-                                </button>
+                                <div class="vogel-form-actions__secondary-group">
+                                    @if (CanShowViewSystemsButton)
+                                    {
+                                        <button type="button"
+                                                id="btnViewUserSystems"
+                                                class="vogel-btn-form-secondary"
+                                                @onclick="OpenSystemsModal"
+                                                disabled="@(IsSaving || IsDeactivating)">
+                                            <img src="icons/systems.svg" alt="" aria-hidden="true" class="vogel-btn-form-secondary__icon" />
+                                            <span>@ViewSystemsButtonText</span>
+                                        </button>
+                                    }
+
+                                    @if (CanShowViewRolesButton)
+                                    {
+                                        <button type="button"
+                                                id="btnViewUserRoles"
+                                                class="vogel-btn-form-secondary"
+                                                @onclick="OpenRolesModal"
+                                                disabled="@(IsSaving || IsDeactivating)">
+                                            <img src="icons/roles.svg" alt="" aria-hidden="true" class="vogel-btn-form-secondary__icon" />
+                                            <span>@ViewRolesButtonText</span>
+                                        </button>
+                                    }
+                                </div>
                             }
 
                             @if (CanSubmitForm)
@@ -486,5 +503,17 @@
                          OnClose="CloseSystemsModal"
                          OnUnauthorized="HandleUnauthorizedAsync"
                          OnSaved="HandleSystemsSaved" />
+}
+
+@if (IsRolesModalOpen && CanShowViewRolesButton)
+{
+    <AdmUserRolesModal IdUser="@RolesModalUserId"
+                       Username="@Username"
+                       CanModify="@CanModifyRolesModal"
+                       PreselectedRoleIds="@PendingCreateRoleIds"
+                       OnDraftSelectionConfirmed="HandleDraftRolesConfirmed"
+                       OnClose="CloseRolesModal"
+                       OnUnauthorized="HandleUnauthorizedAsync"
+                       OnSaved="HandleRolesSaved" />
 }
 }
