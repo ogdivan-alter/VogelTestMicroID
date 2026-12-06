@@ -10,19 +10,21 @@
     <HeaderWork Title="Control de Acceso"
                 Color="#0c0e14"
                 TextExit="Salir"
-                ActionExit="/" />
+                ActionExit="/">
+        <BannerContent>
+            @if (_showSuccessAlert)
+            {
+                <div class="vogel-header-banner vogel-header-banner--success" role="alert">
+                    <img src="icons/check-circle.svg" alt="" aria-hidden="true" class="vogel-header-banner__icon" />
+                    <span>Los cambios se han guardado exitosamente.</span>
+                    <button type="button" class="vogel-alert-close" aria-label="Cerrar alerta" @onclick="() => _showSuccessAlert = false">&times;</button>
+                </div>
+            }
+        </BannerContent>
+    </HeaderWork>
 
     <main class="vogel-form-mock-body" role="main">
         <div class="vogel-form-mock-container">
-            @if (_showSuccessAlert)
-            {
-                <div class="vogel-form-alert-success" role="alert">
-                    <img src="icons/check-circle.svg" alt="" aria-hidden="true" class="vogel-alert-icon" />
-                    <span>Los cambios se han guardado exitosamente.</span>
-                    <button type="button" class="vogel-alert-close" @onclick="() => _showSuccessAlert = false">&times;</button>
-                </div>
-            }
-
             <div class="vogel-form-card">
                 <!-- SECCIÓN 1: DATOS GENERALES -->
                 <section class="vogel-form-section" aria-labelledby="section-datos-generales">
