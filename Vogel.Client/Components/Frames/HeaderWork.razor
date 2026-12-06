@@ -1,10 +1,17 @@
 @namespace Vogel.Client.Components
 
-<header class="vogel-header-work" style="background-color: @Color;" role="banner">
+<header class="vogel-header-work @(BannerContent != null ? "vogel-header-work--has-banner" : string.Empty)" style="background-color: @Color;" role="banner">
     <div class="vogel-header-work__container">
         <div class="vogel-header-work__title-wrapper">
             <h2 class="vogel-header-work__title">@Title</h2>
         </div>
+
+        @if (BannerContent != null)
+        {
+            <div class="vogel-header-work__banner">
+                @BannerContent
+            </div>
+        }
 
         <div class="vogel-header-work__actions">
             <button type="button"

@@ -10,7 +10,7 @@
 
 | Fase | Descripción | Estado | Responsable |
 |---|---|---|---|
-| **Fase 1** | Extensión de `HeaderWork` y estilos CSS responsive para mensajes en la franja superior | Pendiente | Dev Frontend |
+| **Fase 1** | Extensión de `HeaderWork` y estilos CSS responsive para mensajes en la franja superior | Completada | Dev Frontend |
 | **Fase 2** | Creación de íconos SVG faltantes y homologación de íconos/botones en vistas | Pendiente | Dev Frontend |
 | **Fase 3** | Migración de confirmación de salida, mensajes de éxito y error a `HeaderWork` en todos los formularios | Pendiente | Dev Frontend |
 | **Fase 4** | Pruebas automatizadas (integridad de íconos SVG + bUnit de `HeaderWork` y formularios) | Pendiente | Dev / QA |
@@ -22,9 +22,9 @@
 ## Detalle de Fases y Tareas
 
 ### Fase 1 — Extensión de `HeaderWork` y Estilos CSS
-- [ ] **T1.1** Agregar el parámetro `[Parameter] public RenderFragment? BannerContent { get; set; }` en `Vogel.Client/Components/Frames/HeaderWork.razor.cs` y renderizar el contenedor `.vogel-header-work__banner` dentro de `.vogel-header-work__container` en `HeaderWork.razor`.
-- [ ] **T1.2** Incorporar estilos en `Vogel.Client/wwwroot/css/app.css` para `.vogel-header-work--has-banner`, `.vogel-header-work__banner`, `.vogel-header-banner--confirm`, `.vogel-header-banner--success`, `.vogel-header-banner--error` y su comportamiento responsive (`flex-wrap: wrap`, `min-height: var(--header-work-height)`, alto contraste y botones compactos).
-- [ ] **T1.3** Verificar que `HeaderWork` sin `BannerContent` conserve intacta su geometría y comportamiento en `WorkViewFrame`, `SecondaryMenuPage` y `SecondaryView`.
+- [x] **T1.1** Agregar el parámetro `[Parameter] public RenderFragment? BannerContent { get; set; }` en `Vogel.Client/Components/Frames/HeaderWork.razor.cs` y renderizar el contenedor `.vogel-header-work__banner` dentro de `.vogel-header-work__container` en `HeaderWork.razor`.
+- [x] **T1.2** Incorporar estilos en `Vogel.Client/wwwroot/css/app.css` para `.vogel-header-work--has-banner`, `.vogel-header-work__banner`, `.vogel-header-banner--confirm`, `.vogel-header-banner--success`, `.vogel-header-banner--error` y su comportamiento responsive (`flex-wrap: wrap`, `min-height: var(--header-work-height)`, alto contraste y botones compactos).
+- [x] **T1.3** Verificar que `HeaderWork` sin `BannerContent` conserve intacta su geometría y comportamiento en `WorkViewFrame`, `SecondaryMenuPage` y `SecondaryView`.
 
 ### Fase 2 — Creación de Íconos SVG Faltantes y Homologación
 - [ ] **T2.1** Crear los 5 íconos SVG faltantes referenciados en código dentro de `Vogel.Client/wwwroot/icons/`:
@@ -67,3 +67,4 @@
 | Fecha | Fase | Evento / Evidencia |
 |---|---|---|
 | 2026-12-06 | Levantamiento | Issue `#24` analizado, rama `ui-form-messages-icons` creada desde `origin/main` y documentos iniciales generados en `reqs/` pendientes de aprobación del usuario. |
+| 2026-12-06 | Fase 1 | `HeaderWork.razor` / `.razor.cs` extendido con `BannerContent` y estilos responsive `.vogel-header-banner--confirm/success/error` en `app.css`. |
