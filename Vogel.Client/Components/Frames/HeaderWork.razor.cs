@@ -43,6 +43,13 @@ public partial class HeaderWork : ComponentBase
     public EventCallback OnExit { get; set; }
 
     /// <summary>
+    /// Contenido opcional de mensajes o confirmación inline renderizado en la misma franja del encabezado,
+    /// junto al botón Salir, para garantizar visibilidad permanente sin depender del scroll del formulario.
+    /// </summary>
+    [Parameter]
+    public RenderFragment? BannerContent { get; set; }
+
+    /// <summary>
     /// Control de estado ocupado para evitar doble clic accidental en el botón de salida.
     /// </summary>
     protected bool _isProcessing = false;

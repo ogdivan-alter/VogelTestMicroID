@@ -11,25 +11,23 @@
                 Color="#0c0e14"
                 TextExit="Salir"
                 ActionExit="/admsec/user"
-                OnExit="HandleExitRequest" />
-
-    <main class="vogel-form-mock-body" role="main">
-        <div class="vogel-form-mock-container">
+                OnExit="HandleExitRequest">
+        <BannerContent>
             @if (ShowExitConfirm)
             {
-                <div class="vogel-form-danger-confirm" role="alertdialog" aria-labelledby="confirm-exit-user-title" style="margin-bottom: 1rem;">
-                    <p id="confirm-exit-user-title" class="vogel-form-danger-confirm__text">
+                <div class="vogel-header-banner vogel-header-banner--confirm" role="alertdialog" aria-labelledby="confirm-exit-user-title">
+                    <span id="confirm-exit-user-title" class="vogel-header-banner__text">
                         ¿Desea salir del formulario? Los cambios no guardados se perderán.
-                    </p>
-                    <div class="vogel-form-danger-confirm__buttons">
+                    </span>
+                    <div class="vogel-header-banner__actions">
                         <button type="button"
-                                class="vogel-btn-form-danger"
+                                class="vogel-btn vogel-btn--danger vogel-btn--sm"
                                 @onclick="ConfirmExit"
                                 disabled="@(IsSaving || IsDeactivating)">
                             Salir sin guardar
                         </button>
                         <button type="button"
-                                class="vogel-btn-form-cancel"
+                                class="vogel-btn vogel-btn--secondary vogel-btn--sm"
                                 @onclick="CancelExitConfirmation"
                                 disabled="@(IsSaving || IsDeactivating)">
                             Continuar editando
@@ -37,32 +35,27 @@
                     </div>
                 </div>
             }
-
             @if (!string.IsNullOrWhiteSpace(SuccessMessage))
             {
-                <div class="vogel-form-alert-success" role="alert">
-                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-                        <polyline points="22 4 12 14.01 9 11.01"></polyline>
-                    </svg>
+                <div class="vogel-header-banner vogel-header-banner--success" role="alert">
+                    <img src="icons/check-circle.svg" alt="" aria-hidden="true" class="vogel-header-banner__icon" />
                     <span>@SuccessMessage</span>
                     <button type="button" class="vogel-alert-close" aria-label="Cerrar alerta" @onclick="ClearSuccessMessage">&times;</button>
                 </div>
             }
-
             @if (!string.IsNullOrWhiteSpace(ErrorMessage))
             {
-                <div class="vogel-form-alert-error" role="alert">
-                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                        <circle cx="12" cy="12" r="10"></circle>
-                        <line x1="12" y1="8" x2="12" y2="12"></line>
-                        <line x1="12" y1="16" x2="12.01" y2="16"></line>
-                    </svg>
+                <div class="vogel-header-banner vogel-header-banner--error" role="alert">
+                    <img src="icons/alert-circle.svg" alt="" aria-hidden="true" class="vogel-header-banner__icon" />
                     <span>@ErrorMessage</span>
                     <button type="button" class="vogel-alert-close" aria-label="Cerrar alerta" @onclick="ClearErrorMessage">&times;</button>
                 </div>
             }
+        </BannerContent>
+    </HeaderWork>
 
+    <main class="vogel-form-mock-body" role="main">
+        <div class="vogel-form-mock-container">
             <div class="vogel-form-card">
                 @if (IsLoadingInitial)
                 {

@@ -7,9 +7,12 @@
      aria-label="@Title"
      title="@Title">
     <div class="vogel-secondary-card__icon-container">
-        @if (!string.IsNullOrWhiteSpace(Icon))
+        @{
+            var resolvedIcon = Vogel.Client.Services.IconPathHelper.ResolveIconSrc(Icon);
+        }
+        @if (!string.IsNullOrWhiteSpace(resolvedIcon))
         {
-            <img src="@Icon" alt="@Title" class="vogel-secondary-card__icon" loading="lazy" />
+            <img src="@resolvedIcon" alt="@Title" class="vogel-secondary-card__icon" loading="lazy" />
         }
         else if (Title.Equals("Usuarios", StringComparison.OrdinalIgnoreCase))
         {

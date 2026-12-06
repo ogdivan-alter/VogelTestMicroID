@@ -11,25 +11,23 @@
                 Color="#0c0e14"
                 TextExit="Salir"
                 ActionExit="/admsec/priv"
-                OnExit="HandleExitRequest" />
-
-    <main class="vogel-form-mock-body" role="main">
-        <div class="vogel-form-mock-container">
+                OnExit="HandleExitRequest">
+        <BannerContent>
             @if (ShowExitConfirm)
             {
-                <div class="vogel-form-danger-confirm" role="alertdialog" aria-labelledby="confirm-exit-title" style="margin-bottom: 1rem;">
-                    <p id="confirm-exit-title" class="vogel-form-danger-confirm__text">
+                <div class="vogel-header-banner vogel-header-banner--confirm" role="alertdialog" aria-labelledby="confirm-exit-title">
+                    <span id="confirm-exit-title" class="vogel-header-banner__text">
                         ¿Desea salir del formulario? Los cambios no guardados se perderán.
-                    </p>
-                    <div class="vogel-form-danger-confirm__buttons">
+                    </span>
+                    <div class="vogel-header-banner__actions">
                         <button type="button"
-                                class="vogel-btn vogel-btn--danger"
+                                class="vogel-btn vogel-btn--danger vogel-btn--sm"
                                 @onclick="ConfirmExit"
                                 disabled="@(IsSaving || IsDeactivating)">
                             Salir sin guardar
                         </button>
                         <button type="button"
-                                class="vogel-btn vogel-btn--secondary"
+                                class="vogel-btn vogel-btn--secondary vogel-btn--sm"
                                 @onclick="CancelExitConfirmation"
                                 disabled="@(IsSaving || IsDeactivating)">
                             Continuar editando
@@ -39,22 +37,25 @@
             }
             @if (!string.IsNullOrWhiteSpace(SuccessMessage))
             {
-                <div class="vogel-form-alert-success" role="alert">
-                    <img src="icons/check-circle.svg" alt="" aria-hidden="true" class="vogel-alert-icon" />
+                <div class="vogel-header-banner vogel-header-banner--success" role="alert">
+                    <img src="icons/check-circle.svg" alt="" aria-hidden="true" class="vogel-header-banner__icon" />
                     <span>@SuccessMessage</span>
                     <button type="button" class="vogel-alert-close" aria-label="Cerrar alerta" @onclick="ClearSuccessMessage">&times;</button>
                 </div>
             }
-
             @if (!string.IsNullOrWhiteSpace(ErrorMessage))
             {
-                <div class="vogel-form-alert-error" role="alert">
-                    <img src="icons/alert-circle.svg" alt="" aria-hidden="true" class="vogel-alert-icon" />
+                <div class="vogel-header-banner vogel-header-banner--error" role="alert">
+                    <img src="icons/alert-circle.svg" alt="" aria-hidden="true" class="vogel-header-banner__icon" />
                     <span>@ErrorMessage</span>
                     <button type="button" class="vogel-alert-close" aria-label="Cerrar alerta" @onclick="ClearErrorMessage">&times;</button>
                 </div>
             }
+        </BannerContent>
+    </HeaderWork>
 
+    <main class="vogel-form-mock-body" role="main">
+        <div class="vogel-form-mock-container">
             <div class="vogel-form-card">
                 @if (IsLoadingInitial)
                 {
