@@ -1439,6 +1439,7 @@ public class MockDataService : IMockDataService
         var updateList = request.UpdatePrivileges ?? new List<RolePrivilegeMutationItemDto>();
         var removeList = request.RemovePrivilegeIds ?? new List<int>();
         var reparentList = request.ReparentChanges ?? new List<PrivilegeReparentItemDto>();
+        var sortOrderList = request.SortOrderChanges ?? new List<PrivilegeSortOrderItemDto>();
 
         lock (_usersLock)
         {
@@ -1488,6 +1489,23 @@ public class MockDataService : IMockDataService
             var existingRolePrivileges = _mockRolePrivilegeLinks
                 .Where(rp => rp.IdRole == role.IdRole)
                 .ToDictionary(rp => rp.IdPrivilege);
+
+            // 1.b Validar SortOrderChanges (existencia, activo, mismo idSystem y sort_order >= 0)
+            foreach (var sortChange in sortOrderList)
+            {
+                var privError = ValidateActiveSystemPrivilegeUnsafe(privilegesById, sortChange.IdPrivilege, role.IdSystem);
+                if (privError is not null)
+                {
+                    return Task.FromResult(MockDataOperationResult<SyncRolePrivilegesResponseDto>.Fail(422, privError));
+                }
+
+                if (sortChange.NewSortOrder < 0)
+                {
+                    return Task.FromResult(MockDataOperationResult<SyncRolePrivilegesResponseDto>.Fail(
+                        400,
+                        "El orden del privilegio (sort_order) debe ser mayor o igual a 0."));
+                }
+            }
 
             // 2. Validar bajas (RemovePrivilegeIds)
             foreach (var removeId in removeList)
@@ -1541,6 +1559,16 @@ public class MockDataService : IMockDataService
                 reparentedCount = reparentList.Count;
             }
 
+            var reorderedCount = 0;
+            foreach (var sortChange in sortOrderList)
+            {
+                if (privilegesById.TryGetValue(sortChange.IdPrivilege, out var priv))
+                {
+                    priv.SortOrder = sortChange.NewSortOrder;
+                    reorderedCount++;
+                }
+            }
+
             var removedCount = 0;
             foreach (var removeId in removeList)
             {
@@ -1582,7 +1610,8 @@ public class MockDataService : IMockDataService
                 AddedCount = addedCount,
                 UpdatedCount = updatedCount,
                 RemovedCount = removedCount,
-                ReparentedCount = reparentedCount
+                ReparentedCount = reparentedCount,
+                ReorderedCount = reorderedCount
             };
 
             return Task.FromResult(MockDataOperationResult<SyncRolePrivilegesResponseDto>.Ok(response));
@@ -1769,7 +1798,10 @@ public class MockDataService : IMockDataService
 
         return _mockAdminPrivileges
             .Where(p => p.IdSystem == idSystem && IsActiveStatus(p.Status))
-            .OrderBy(p => p.GroupName, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(p => p.IdParent)
+            .ThenBy(p => p.SortOrder)
+            .ThenBy(p => p.GroupName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(p => p.Title, StringComparer.OrdinalIgnoreCase)
             .ThenBy(p => p.Codename, StringComparer.OrdinalIgnoreCase)
             .ThenBy(p => p.IdPrivilege)
             .Select(p =>
@@ -1785,6 +1817,7 @@ public class MockDataService : IMockDataService
                     Title = p.Title,
                     Action = p.Action,
                     Icon = p.Icon,
+                    SortOrder = p.SortOrder,
                     Status = p.Status,
                     IsAssigned = isAssigned,
                     Access = isAssigned && access is not null ? access.Copy() : PrivilegeAccessDto.None()
