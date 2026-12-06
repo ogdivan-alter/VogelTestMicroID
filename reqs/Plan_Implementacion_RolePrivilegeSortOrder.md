@@ -8,7 +8,7 @@
 | Fase 2 | Backend BFF (`Vogel.Server`: modelos MicroID, servicio y controlador) | `[x]` Completada |
 | Fase 3 | Frontend Blazor Code-Behind (`Vogel.Client`: ícono, tree node y modal) | `[x]` Completada |
 | Fase 4 | Pruebas Unitarias (`Vogel.Tests`) y compilación limpia | `[x]` Completada |
-| Fase 5 | Auditoría InfoSec (`vogel-infosec-guardian`) | `[ ]` Pendiente |
+| Fase 5 | Auditoría InfoSec (`vogel-infosec-guardian`) | `[x]` Completada |
 | Fase 6 | Verificación QA End-to-End contra MicroID y Mock (`vogel-qa-verifier`) | `[ ]` Pendiente |
 
 ---
@@ -35,8 +35,8 @@
 - `[x]` **T4.3:** Ejecutar `dotnet build Vogel.slnx` (0 errores, 0 advertencias) y `dotnet test Vogel.slnx --no-build` (100% superado).
 
 ## Fase 5: Auditoría InfoSec
-- `[ ]` **T5.1:** Invocar a `vogel-infosec-guardian` para auditar contratos, autorización fail-closed, prevención BOLA/IDOR, ausencia en DOM y ausencia de XSS.
-- `[ ]` **T5.2:** Aplicar remediaciones si existieran hallazgos.
+- `[x]` **T5.1:** Invocar a `vogel-infosec-guardian` para auditar contratos, autorización fail-closed, prevención BOLA/IDOR, ausencia en DOM y ausencia de XSS.
+- `[x]` **T5.2:** Aplicar remediaciones si existieran hallazgos.
 
 ## Fase 6: Verificación QA End-to-End
 - `[ ]` **T6.1:** Invocar a `vogel-qa-verifier` para validar compilación, pruebas unitarias y flujo real contra MicroID (`http://localhost:8021`) y modo `Mock`.
@@ -50,3 +50,4 @@
 - *2026-12-06:* Fase 2 completada (`Vogel.Server`: modelos MicroID, `MicroIdRoleAdminService`, `MockRoleAdminService`, `RolesController`).
 - *2026-12-06:* Fase 3 completada (`Vogel.Client`: `chevron-up.svg`, `RolePrivilegeNodeViewModel`, `RolePrivilegeTreeNode`, `AdmRolePrivilegesModal`).
 - *2026-12-06:* Fase 4 completada (`Vogel.Tests`: 5 nuevas pruebas agregadas; `dotnet build` 0 advertencias/0 errores; `dotnet test` 342/342 en verde).
+- *2026-12-06:* Fase 5 completada (`vogel-infosec-guardian`: 0 Críticos, 0 Altos, 1 Medio en `chevron-up.svg` remediado → dictamen **APROBADO**).
